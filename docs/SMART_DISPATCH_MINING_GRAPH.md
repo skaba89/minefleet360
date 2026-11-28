@@ -1,6 +1,8 @@
 # Smart Dispatch — contrat du référentiel cartographique minier
 
-Statut : proposition à qualifier, pas une migration appliquée. Dépendance au solveur PR #559 après validation. Ne pas réserver de numéro Alembic avant synchronisation de main (travaux IoT parallèles).
+Statut au 28 novembre 2026 : modèle DRAFT et boucle de preuve/revue appliqués jusqu'à la
+migration 0091 sur `main`. La Phase 10 ajoute la publication `APPROVED` via 0092. La mise en
+service opérationnelle (ACTIVE), la suspension et le retrait restent volontairement hors de ce lot.
 
 ## Modèle cible
 
@@ -62,3 +64,18 @@ autorisée. Un véhicule d'un autre tenant est indiscernable d'un véhicule
 inconnu (404), un véhicule garé ailleurs est un refus de permission (403),
 l'absence de preuve technique est une référence insoluble (422). L'aperçu reste
 advisory : jamais une autorisation opérationnelle ni un calcul d'ETA contractuel.
+
+## Publication d'une preuve approuvée (Phase 10)
+
+`POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish`
+est réservé à `DIRECTION` sous `dispatch.readiness.publish`. La transition atomique
+`DRAFT → APPROVED` exige : rapport sans anomalie, décisions `TECHNICAL` puis `HSE`
+approuvées, qualification de tolérance toujours courante, empreinte des preuves inchangée
+et quatre acteurs distincts (auteur, relecteur technique, relecteur HSE, publieur).
+
+La base revérifie les invariants et inscrit le rapport, le publieur et l'instant de publication.
+Un audit `mining_route_revision.approve` est écrit dans la même transaction. Une révision
+APPROVED devient immuable : nœuds, segments, restrictions et catégories autorisées ne
+peuvent plus être ajoutés, modifiés ou supprimés. Elle reste consultable dans l'aperçu pour
+examen. APPROVED signifie « preuve technique publiée », pas « réseau autorisé en opération » ;
+l'activation ACTIVE doit faire l'objet d'un lot et d'un gate terrain séparés.

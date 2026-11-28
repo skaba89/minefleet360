@@ -32,9 +32,13 @@ class ReportSummary:
 class RevisionSummary:
     revision_id: UUID
     version: int
+    status: str
     provenance: str
     created_at: datetime
     report_count: int
+    approved_report_id: UUID | None
+    approved_by: UUID | None
+    approved_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,20 @@ def _summary(row: Row[Any]) -> ReportSummary:
         row.created_at,
         row.finding_count,
         row.tolerance_qualification_id,
+    )
+
+
+def _revision_summary(row: Row[Any]) -> RevisionSummary:
+    return RevisionSummary(
+        row.revision_id,
+        row.version,
+        row.status,
+        row.provenance,
+        row.created_at,
+        row.report_count,
+        row.approved_report_id,
+        row.approved_by,
+        row.approved_at,
     )
 
 
@@ -135,7 +153,8 @@ def list_site_revisions(
     rows = auth.db.execute(
         text(
             """
-            SELECT v.revision_id, v.version, v.provenance, v.created_at,
+            SELECT v.revision_id, v.version, v.status, v.provenance, v.created_at,
+                   v.approved_report_id, v.approved_by, v.approved_at,
                    (SELECT count(*) FROM mining_readiness_report r
                     WHERE r.tenant_id = v.tenant_id AND r.site_id = v.site_id
                       AND r.revision_id = v.revision_id) AS report_count
@@ -146,10 +165,29 @@ def list_site_revisions(
         ),
         {"tenant": auth.tenant_id, "site": site_id, "limit": limit},
     ).all()
-    return [
-        RevisionSummary(row.revision_id, row.version, row.provenance, row.created_at, row.report_count)
-        for row in rows
-    ]
+    return [_revision_summary(row) for row in rows]
+
+
+def get_site_revision(auth: Authorized, *, site_id: UUID, revision_id: UUID) -> RevisionSummary:
+    """Read one scoped revision without relying on a bounded collection page."""
+    _require_read(auth, site_id)
+    row = auth.db.execute(
+        text(
+            """
+            SELECT v.revision_id, v.version, v.status, v.provenance, v.created_at,
+                   v.approved_report_id, v.approved_by, v.approved_at,
+                   (SELECT count(*) FROM mining_readiness_report r
+                    WHERE r.tenant_id = v.tenant_id AND r.site_id = v.site_id
+                      AND r.revision_id = v.revision_id) AS report_count
+            FROM mining_route_revision v
+            WHERE v.tenant_id = :tenant AND v.site_id = :site AND v.revision_id = :revision
+            """
+        ),
+        {"tenant": auth.tenant_id, "site": site_id, "revision": revision_id},
+    ).one_or_none()
+    if row is None:
+        raise AppError("NOT_FOUND")
+    return _revision_summary(row)
 
 
 def get_readiness_report(

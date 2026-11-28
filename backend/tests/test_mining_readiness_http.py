@@ -8,8 +8,10 @@ routes declared in the matrix, status codes, payloads and audit staging.
 from datetime import date, timedelta
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.authz.dependencies import Authorized
 from app.authz.principal import Grant, Principal, evaluate
@@ -318,3 +320,120 @@ def test_stale_evidence_and_retired_qualification(api: Api) -> None:
         json={"stage": "TECHNICAL", "reason": "Qualification retirée"},
     )
     assert (retired.status_code, retired.json()["code"]) == (409, "CONFLICT")
+
+
+def test_publish_reviewed_revision_and_freeze_graph(api: Api) -> None:
+    tenant, site, revision, ops, hse, dispatcher, _, qualification = _base(api)
+    direction = api.user(tenant, "DIRECTION", "TENANT")
+    report_id = _record(api.client, dispatcher.headers, site, revision, qualification)["summary"]["report_id"]
+    publication_url = f"{_base_url(site, revision)}/{report_id}/publish"
+
+    missing_reviews = api.client.post(publication_url, headers=direction.headers)
+    assert (missing_reviews.status_code, missing_reviews.json()["code"]) == (409, "CONFLICT")
+    denied = api.client.post(publication_url, headers=dispatcher.headers)
+    assert (denied.status_code, denied.json()["code"]) == (403, "PERMISSION_DENIED")
+
+    for actor, stage in ((ops, "TECHNICAL"), (hse, "HSE")):
+        approved = api.client.post(
+            f"{_base_url(site, revision)}/{report_id}/approve",
+            headers=actor.headers,
+            json={"stage": stage, "reason": f"Validation {stage.lower()} indépendante"},
+        )
+        assert approved.status_code == 201, approved.text
+
+    # La séparation des quatre acteurs est aussi imposée par PostgreSQL, même
+    # si un appelant tente de contourner le service de publication.
+    with new_session() as db:
+        set_tenant_context(db, tenant.tenant_id)
+        with pytest.raises(DBAPIError) as same_reviewer:
+            db.execute(
+                text(
+                    "UPDATE mining_route_revision SET status = 'APPROVED', approved_report_id = :report, "
+                    "approved_by = :actor, approved_at = now() WHERE tenant_id = :tenant "
+                    "AND site_id = :site AND revision_id = :revision"
+                ),
+                {
+                    "tenant": tenant.tenant_id,
+                    "site": site,
+                    "revision": revision,
+                    "report": report_id,
+                    "actor": ops.user_id,
+                },
+            )
+        assert same_reviewer.value.orig.sqlstate == "23514"
+        db.rollback()
+
+    published = api.client.post(publication_url, headers=direction.headers)
+    assert published.status_code == 200, published.text
+    body = published.json()
+    assert body["status"] == "APPROVED"
+    assert body["approved_report_id"] == report_id
+    assert body["approved_by"] == str(direction.user_id)
+    assert body["approved_at"] is not None
+
+    duplicate = api.client.post(publication_url, headers=direction.headers)
+    assert (duplicate.status_code, duplicate.json()["code"]) == (409, "CONFLICT")
+
+    with new_session() as db:
+        set_tenant_context(db, tenant.tenant_id)
+        assert (
+            db.execute(
+                text(
+                    "SELECT count(*) FROM audit_event WHERE action = 'mining_route_revision.approve' "
+                    "AND entity_id = :revision AND actor_user_id = :actor"
+                ),
+                {"revision": revision, "actor": direction.user_id},
+            ).scalar_one()
+            == 1
+        )
+        route = db.execute(
+            text(
+                "SELECT origin_id, destination_id FROM mining_route_segment WHERE tenant_id = :tenant "
+                "AND site_id = :site AND revision_id = :revision"
+            ),
+            {"tenant": tenant.tenant_id, "site": site, "revision": revision},
+        ).one()
+        with pytest.raises(DBAPIError) as immutable:
+            db.execute(
+                text(
+                    "INSERT INTO mining_route_node (tenant_id, site_id, revision_id, position, provenance) "
+                    "VALUES (:tenant, :site, :revision, ST_SetSRID(ST_Point(-13.4, 9.5), 4326), 'Late')"
+                ),
+                {"tenant": tenant.tenant_id, "site": site, "revision": revision},
+            )
+        assert immutable.value.orig.sqlstate == "23514"
+        db.rollback()
+
+    frozen_mutations = (
+        "UPDATE mining_route_node SET provenance = provenance WHERE tenant_id = :tenant "
+        "AND site_id = :site AND revision_id = :revision",
+        "DELETE FROM mining_route_segment WHERE tenant_id = :tenant "
+        "AND site_id = :site AND revision_id = :revision",
+        "UPDATE mining_road_restriction SET provenance = provenance WHERE tenant_id = :tenant "
+        "AND site_id = :site AND revision_id = :revision",
+        "DELETE FROM mining_road_allowed_category WHERE tenant_id = :tenant "
+        "AND site_id = :site AND revision_id = :revision",
+    )
+    for statement in frozen_mutations:
+        with new_session() as db:
+            set_tenant_context(db, tenant.tenant_id)
+            with pytest.raises(DBAPIError) as frozen:
+                db.execute(
+                    text(statement),
+                    {"tenant": tenant.tenant_id, "site": site, "revision": revision},
+                )
+            assert frozen.value.orig.sqlstate == "42501"
+            db.rollback()
+
+    preview = api.client.get(
+        f"{API}/sites/{site}/mining/revisions/{revision}/route-preview",
+        headers=direction.headers,
+        params={
+            "origin_id": str(route.origin_id),
+            "destination_id": str(route.destination_id),
+            "departure": "2026-11-28T10:00:00Z",
+            "horizon": "2026-11-28T11:00:00Z",
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["found"] is True

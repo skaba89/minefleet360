@@ -218,6 +218,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `dispatch.readiness.record` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.readiness.reject` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject` | `HSE`, `OPS_MANAGER` |
 | `dispatch.readiness.approve` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve` | `HSE`, `OPS_MANAGER` |
+| `dispatch.readiness.publish` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish` | `DIRECTION` |
 | `fleet.gps.share` | 1c | `GET /me/gps/vehicles`<br>`POST /me/gps/shares`<br>`POST /me/gps/shares/{share_id}/positions`<br>`POST /me/gps/shares/{share_id}/deferred-positions`<br>`POST /me/gps/shares/{share_id}/stop` | `DISPATCHER`, `DRIVER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fleet.gps.manage` | 1c | `GET /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker/revoke` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `workforce.driver.link_account` | 1c | `GET /drivers/{driver_id}/gps-account`<br>`POST /drivers/{driver_id}/gps-account` | `TENANT_ADMIN` |
@@ -281,7 +282,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
 | `TENANT_ADMIN` | 74 | 144 |
-| `DIRECTION` | 45 | 112 |
+| `DIRECTION` | 46 | 113 |
 | `OPS_MANAGER` | 95 | 201 |
 | `DISPATCHER` | 39 | 90 |
 | `HR` | 17 | 36 |

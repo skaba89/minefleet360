@@ -15,7 +15,7 @@ type ReportSummary = Schemas["ReadinessReportSummaryOut"];
 type ReviewHistory = Schemas["ReadinessReviewHistoryOut"];
 type Stage = Schemas["ReadinessReviewCreate"]["stage"];
 
-type Panel = { kind: "reject" | "approve"; report: ReportSummary } | null;
+type Panel = { kind: "reject" | "approve"; report: ReportSummary } | { kind: "publish"; report: ReportSummary } | null;
 
 /**
  * Revue historique de préparation du réseau minier : rapports figés (preuves),
@@ -54,6 +54,7 @@ export function MiningReadinessPage() {
   });
   const tz = timezoneOf(siteId);
   const items = reports.data?.items ?? [];
+  const currentRevision = (revisions.data ?? []).find((revision) => revision.revision_id === revisionId);
   const refresh = () => {
     setPanel(null);
     void queryClient.invalidateQueries({ queryKey: ["readiness-reports"] });
@@ -67,9 +68,9 @@ export function MiningReadinessPage() {
       </div>
       <p className="muted small">
         Chaque relevé fige les preuves du réseau au moment de sa prise (empreinte, tolérance, anomalies). Une décision
-        (rejet ou approbation) est motivée, datée et attribuée : l'étape technique est portée par l'exploitation, l'étape
-        HSE par un second regard indépendant, et personne n'approuve son propre relevé. Ces archives ne valent jamais
-        autorisation opérationnelle : le serveur réévalue l'état courant à chaque mission.
+        (rejet ou approbation) est motivée, datée et attribuée : l'étape technique est portée par l'exploitation,
+        l'étape HSE par un second regard indépendant, et personne n'approuve son propre relevé. Ces archives ne valent
+        jamais autorisation opérationnelle : le serveur réévalue l'état courant à chaque mission.
       </p>
       {siteId === null && (
         <p className="warn-text" role="note">
@@ -89,8 +90,8 @@ export function MiningReadinessPage() {
               <select value={revisionId} onChange={(e) => setRevisionId(e.target.value)}>
                 {(revisions.data ?? []).map((r) => (
                   <option key={r.revision_id} value={r.revision_id}>
-                    Version {r.version} — {new Date(r.created_at).toLocaleDateString("fr-FR")} —{" "}
-                    {r.report_count} rapport(s)
+                    Version {r.version} — {new Date(r.created_at).toLocaleDateString("fr-FR")} — {r.report_count}{" "}
+                    rapport(s) — {r.status === "APPROVED" ? "publiée" : "brouillon"}
                   </option>
                 ))}
               </select>
@@ -141,26 +142,40 @@ export function MiningReadinessPage() {
           </DataState>
         </>
       )}
-      {panel !== null && (
-        <DecisionForm
-          panel={panel}
-          siteId={siteId!}
-          revisionId={revisionId}
-          tz={tz}
-          onCancel={() => setPanel(null)}
-          onDone={refresh}
-        />
-      )}
+      {panel !== null &&
+        (panel.kind === "publish" ? (
+          <PublicationForm
+            report={panel.report}
+            siteId={siteId!}
+            revisionId={revisionId}
+            onCancel={() => setPanel(null)}
+            onDone={refresh}
+          />
+        ) : (
+          <DecisionForm
+            panel={panel}
+            siteId={siteId!}
+            revisionId={revisionId}
+            tz={tz}
+            onCancel={() => setPanel(null)}
+            onDone={refresh}
+          />
+        ))}
       {readable && selected !== "" && (
         <ReportExamination
           siteId={siteId!}
           revisionId={revisionId}
           reportId={selected}
+          revisionStatus={currentRevision?.status ?? "DRAFT"}
           tz={tz}
           onClose={() => setSelected("")}
           onDecide={(kind) => {
             const report = items.find((r) => r.report_id === selected);
             if (report) setPanel({ kind, report });
+          }}
+          onPublish={() => {
+            const report = items.find((r) => r.report_id === selected);
+            if (report) setPanel({ kind: "publish", report });
           }}
         />
       )}
@@ -173,34 +188,54 @@ function ReportExamination({
   siteId,
   revisionId,
   reportId,
+  revisionStatus,
   tz,
   onClose,
   onDecide,
+  onPublish,
 }: {
   siteId: string;
   revisionId: string;
   reportId: string;
+  revisionStatus: Revision["status"];
   tz: string;
   onClose: () => void;
   onDecide: (kind: "reject" | "approve") => void;
+  onPublish: () => void;
 }) {
   const me = useMe();
   const detail = useQuery({
     queryKey: ["readiness-report", siteId, revisionId, reportId],
     queryFn: () =>
       read("/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}", {
-        path: { site_id: siteId, revision_id: revisionId, report_id: reportId },
+        path: {
+          site_id: siteId,
+          revision_id: revisionId,
+          report_id: reportId,
+        },
       }),
   });
   const review = useQuery({
     queryKey: ["readiness-review", siteId, revisionId, reportId],
     queryFn: () =>
       read("/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review", {
-        path: { site_id: siteId, revision_id: revisionId, report_id: reportId },
+        path: {
+          site_id: siteId,
+          revision_id: revisionId,
+          report_id: reportId,
+        },
       }),
   });
   const history: ReviewHistory | undefined = review.data;
   const decidedStages = new Set((history?.decisions ?? []).map((d) => d.stage));
+  const approvedStages = new Set(
+    (history?.decisions ?? []).filter((decision) => decision.decision === "APPROVED").map((decision) => decision.stage),
+  );
+  const publishable =
+    revisionStatus === "DRAFT" &&
+    detail.data?.summary.finding_count === 0 &&
+    approvedStages.has("TECHNICAL") &&
+    approvedStages.has("HSE");
   return (
     <div className="card">
       <div className="page-head">
@@ -268,6 +303,12 @@ function ReportExamination({
             </tbody>
           </table>
         )}
+        <p>
+          Statut du levé :{" "}
+          <Badge tone={revisionStatus === "APPROVED" ? "ok" : "neutral"}>
+            {revisionStatus === "APPROVED" ? "Publié et immuable" : "Brouillon"}
+          </Badge>
+        </p>
         <div className="row">
           {can(me.grants, "dispatch.readiness.reject", siteId) && (
             <button type="button" onClick={() => onDecide("reject")}>
@@ -279,14 +320,65 @@ function ReportExamination({
               Approuver ce relevé
             </button>
           )}
+          {can(me.grants, "dispatch.readiness.publish", siteId) && revisionStatus === "DRAFT" && (
+            <button type="button" className="primary" disabled={!publishable} onClick={onPublish}>
+              Publier le levé approuvé
+            </button>
+          )}
         </div>
+        {can(me.grants, "dispatch.readiness.publish", siteId) && revisionStatus === "DRAFT" && !publishable && (
+          <p className="warn-text small">
+            La publication exige un relevé sans anomalie, approuvé aux étapes technique et HSE.
+          </p>
+        )}
         {(decidedStages.has("TECHNICAL") || decidedStages.has("HSE")) && (
           <p className="muted small">
-            Chaque étape ne peut être décidée qu'une fois ; la seconde étape exige un rôle différent du premier décideur.
+            Chaque étape ne peut être décidée qu'une fois ; la seconde étape exige un rôle différent du premier
+            décideur.
           </p>
         )}
       </DataState>
     </div>
+  );
+}
+
+/** Publication DIRECTION : confirme le passage irréversible du graphe en preuve APPROVED. */
+function PublicationForm({
+  report,
+  siteId,
+  revisionId,
+  onCancel,
+  onDone,
+}: {
+  report: ReportSummary;
+  siteId: string;
+  revisionId: string;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  return (
+    <ActionForm
+      title="Publier le levé approuvé"
+      submitLabel="Confirmer la publication"
+      onCancel={onCancel}
+      onDone={onDone}
+      onSubmit={() =>
+        call("post", "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish", {
+          path: {
+            site_id: siteId,
+            revision_id: revisionId,
+            report_id: report.report_id,
+          },
+        })
+      }
+    >
+      <p>
+        Cette publication fige définitivement les nœuds, segments, restrictions et catégories autorisées de ce levé.
+      </p>
+      <p className="muted small">
+        Elle crée une preuve technique approuvée, mais n'active pas encore le réseau pour les missions opérationnelles.
+      </p>
+    </ActionForm>
   );
 }
 

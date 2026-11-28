@@ -26,6 +26,7 @@ READINESS_PERMISSIONS = (
     "dispatch.readiness.record",
     "dispatch.readiness.reject",
     "dispatch.readiness.approve",
+    "dispatch.readiness.publish",
 )
 
 EXPECTED_GRANTS = {
@@ -42,6 +43,7 @@ EXPECTED_GRANTS = {
     "dispatch.readiness.record": {"OPS_MANAGER": ("TENANT", "SITE"), "DISPATCHER": ("SITE",)},
     "dispatch.readiness.reject": {"OPS_MANAGER": ("TENANT", "SITE"), "HSE": ("TENANT", "SITE")},
     "dispatch.readiness.approve": {"OPS_MANAGER": ("TENANT", "SITE"), "HSE": ("TENANT", "SITE")},
+    "dispatch.readiness.publish": {"DIRECTION": ("TENANT",)},
 }
 
 
@@ -69,6 +71,9 @@ def test_matrix_declares_readiness_permissions() -> None:
     assert [
         (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.approve"].routes
     ] == [("POST", f"{base}/{{report_id}}/approve", 201)]
+    assert [
+        (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.publish"].routes
+    ] == [("POST", f"{base}/{{report_id}}/publish", 200)]
 
 
 def test_readiness_evaluation_grid() -> None:
@@ -77,7 +82,7 @@ def test_readiness_evaluation_grid() -> None:
         "DISPATCHER": {"read", "record"},
         "HSE": {"read", "reject", "approve"},
         "TENANT_ADMIN": {"read"},
-        "DIRECTION": {"read"},
+        "DIRECTION": {"read", "publish"},
         "WORKSHOP_CHIEF": {"read"},
         "FINANCE": {"read"},
         "AUDITOR": {"read"},

@@ -18,18 +18,26 @@ from app.dispatch.mining_review_read import HistoricalDecision, ReviewHistory
 class ReadinessRevisionOut(BaseModel):
     revision_id: UUID
     version: int
+    status: Literal["DRAFT", "APPROVED"]
     provenance: str
     created_at: datetime
     report_count: int
+    approved_report_id: UUID | None
+    approved_by: UUID | None
+    approved_at: datetime | None
 
     @classmethod
     def from_revision(cls, revision: RevisionSummary) -> "ReadinessRevisionOut":
         return cls(
             revision_id=revision.revision_id,
             version=revision.version,
+            status=revision.status,
             provenance=revision.provenance,
             created_at=revision.created_at,
             report_count=revision.report_count,
+            approved_report_id=revision.approved_report_id,
+            approved_by=revision.approved_by,
+            approved_at=revision.approved_at,
         )
 
 

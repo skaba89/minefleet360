@@ -8,7 +8,7 @@
 
 ## 1. Méthode
 
-1. Extraction déclarative : les 16 domaines de `authz_matrix.yaml` (144
+1. Extraction déclarative : les 16 domaines de `authz_matrix.yaml` (143
    permissions) et les 14 rôles réels — validés par `matrix.py` (noms, portées,
    routes uniques, rôles connus).
 2. Croisement enforcement : chaque route dispatch est protégée par
@@ -50,6 +50,7 @@ portent **aucune** permission dispatch.
 | `dispatch.readiness.record` | OPS_MANAGER (TENANT+SITE), DISPATCHER (SITE) | enregistrement des rapports ; proposition et retrait de qualification de tolérance |
 | `dispatch.readiness.reject` | OPS_MANAGER (TENANT+SITE), HSE (TENANT+SITE) | rejet motivé TECHNICAL (OPS_MANAGER) ou HSE ; le rôle attendu est revérifié par étape dans le service |
 | `dispatch.readiness.approve` | OPS_MANAGER (TENANT+SITE), HSE (TENANT+SITE) | approbation de qualification de tolérance (quatre yeux) et approbation positive du rapport — revue technique OPS_MANAGER puis HSE indépendante (`approve_readiness_report`, Phase 5) |
+| `dispatch.readiness.publish` | DIRECTION (TENANT) | publication irréversible `DRAFT → APPROVED` d'un levé propre et doublement approuvé ; l'activation opérationnelle reste distincte |
 
 Justifications ancrées dans l'existant :
 
@@ -78,6 +79,8 @@ Justifications ancrées dans l'existant :
    indépendant.
 4. Garde database : trigger sur `mining_review_decision` (auteur ≠ acteur,
    indépendance HSE, refus d'APPROVED avec anomalies).
+5. Publication : le membre DIRECTION est distinct de l'auteur et des deux
+   relecteurs ; le trigger 0092 revérifie le rapport propre et les deux décisions.
 
 ## 5. Câblage effectif après ce lot (9 points)
 
@@ -94,14 +97,15 @@ Justifications ancrées dans l'existant :
 | mining_http.py | routes REST readiness (Phases 6-9 : révisions d'un site, enregistrement, lecture, historique, rejet, approbation, aperçu d'itinéraire du brouillon, profil véhicule facultatif) | `readiness.record` / `readiness.read` / `readiness.reject` / `readiness.approve` |
 | mining_tolerance_service.py | proposition/retrait + approbation | `readiness.record` / `readiness.approve` |
 | mining_review_service.py | rejet motivé / approbation positive | `readiness.reject` / `readiness.approve` |
+| mining_publication_service.py | publication atomique du levé approuvé | `readiness.publish` |
 
 Tests d'épinglage : `backend/tests/test_mining_permissions.py` (déclarations
-exactes, grille d'évaluation 13 rôles × 4 permissions, routes déclarées par
+exactes, grille d'évaluation 13 rôles × 5 permissions, routes déclarées par
 permission, DISPATCHER lit mais ne rejette pas, PLATFORM_ADMIN refusé,
 inadéquation rôle/étape refusée), `backend/tests/test_mining_approval_service.py`
 (quatre yeux, indépendance HSE, qualification courante, concurrence, preuves
 périmées), `backend/tests/test_mining_readiness_http.py` (contrats HTTP :
-statuts, charges utiles, audit de décision),
+statuts, charges utiles, publication, immutabilité du graphe et audit transactionnel),
 `backend/tests/test_mining_route_preview_http.py` (aperçu d'itinéraire :
 résultat explicite sans itinéraire partiel, validations de fenêtre, 403/404,
 révision étrangère indiscernable),
@@ -110,7 +114,7 @@ profil compatible, dernière version de preuve gagne et échoue fermé, véhicul
 inconnu/étranger 404, véhicule garé ailleurs 403, preuve manquante 422,
 catégorie non autorisée) et
 `frontend/src/pages/MiningReadinessPage.test.tsx` (écran `/mine` : levés,
-relevés, historique, décisions gated par les permissions générées).
+relevés, historique, décisions et publication gated par les permissions générées).
 
 ## 6. Priorités et limites
 
