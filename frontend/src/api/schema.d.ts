@@ -2955,7 +2955,7 @@ export interface paths {
         put?: never;
         /**
          * Publish Mining Revision
-         * @description Approve one fully reviewed immutable survey. Operational activation is separate.
+         * @description Publish one fully reviewed immutable survey. Operational activation is separate.
          */
         post: operations["publish_mining_revision_api_v1_sites__site_id__mining_revisions__revision_id__readiness_reports__report_id__publish_post"];
         delete?: never;
