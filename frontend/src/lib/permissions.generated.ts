@@ -327,6 +327,11 @@ export const GRANTS = {
       "SITE"
     ]
   },
+  "dispatch.readiness.publish": {
+    "DIRECTION": [
+      "TENANT"
+    ]
+  },
   "dispatch.readiness.read": {
     "AUDITOR": [
       "TENANT"

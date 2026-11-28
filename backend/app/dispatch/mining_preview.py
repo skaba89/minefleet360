@@ -52,7 +52,8 @@ def preview_draft_route(
               FROM mining_route_revision r
               JOIN site s ON s.tenant_id = r.tenant_id AND s.site_id = r.site_id
               WHERE r.tenant_id = :tenant AND r.site_id = :site
-                AND r.revision_id = :revision AND r.status = 'DRAFT' AND s.status = 'ACTIVE'
+                AND r.revision_id = :revision AND r.status IN ('DRAFT', 'APPROVED')
+                AND s.status = 'ACTIVE'
             ), roads AS (
               SELECT segment_id, origin_id, destination_id, distance_m, duration_seconds
               FROM mining_route_segment

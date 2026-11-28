@@ -18,14 +18,16 @@ from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.dispatch.mining_preview import preview_draft_route
+from app.dispatch.mining_publication_service import publish_mining_revision as publish_revision_service
 from app.dispatch.mining_report_read import (
     get_readiness_report as get_report,
 )
 from app.dispatch.mining_report_read import (
-    list_readiness_reports as list_reports,
+    get_site_revision,
+    list_site_revisions,
 )
 from app.dispatch.mining_report_read import (
-    list_site_revisions,
+    list_readiness_reports as list_reports,
 )
 from app.dispatch.mining_report_schemas import (
     ReadinessDecisionOut,
@@ -53,6 +55,7 @@ ReadinessRead = Annotated[Authorized, Depends(Require("dispatch.readiness.read")
 ReadinessRecord = Annotated[Authorized, Depends(Require("dispatch.readiness.record"))]
 ReadinessReject = Annotated[Authorized, Depends(Require("dispatch.readiness.reject"))]
 ReadinessApprove = Annotated[Authorized, Depends(Require("dispatch.readiness.approve"))]
+ReadinessPublish = Annotated[Authorized, Depends(Require("dispatch.readiness.publish"))]
 
 
 @router.get(
@@ -234,6 +237,23 @@ def approve_readiness_report(
     staged = _staged_decision(auth, site_id, revision_id, report_id, decision_id)
     auth.db.commit()  # the decision service stages in the caller's transaction; the route is the caller
     return ReadinessDecisionOut.from_decision(report_id, staged)
+
+
+@router.post(
+    "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish",
+    response_model=ReadinessRevisionOut,
+)
+def publish_mining_revision(
+    site_id: uuid.UUID,
+    revision_id: uuid.UUID,
+    report_id: uuid.UUID,
+    auth: ReadinessPublish,
+) -> ReadinessRevisionOut:
+    """Publish one fully reviewed immutable survey. Operational activation is separate."""
+    publish_revision_service(auth, site_id=site_id, revision_id=revision_id, report_id=report_id)
+    approved = get_site_revision(auth, site_id=site_id, revision_id=revision_id)
+    auth.db.commit()
+    return ReadinessRevisionOut.from_revision(approved)
 
 
 def _staged_decision(

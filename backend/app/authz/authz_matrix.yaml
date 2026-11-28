@@ -998,6 +998,14 @@ permissions:
     grants:
       OPS_MANAGER: [TENANT, SITE]
       HSE: [TENANT, SITE]
+  dispatch.readiness.publish:
+    tranche: 2a
+    kind: action
+    site_bound: true
+    routes:
+      - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish", shape: item, success: 200 }
+    grants:
+      DIRECTION: [TENANT]
 
 
   # GPS : partage volontaire du compte ; conducteur limité à son affectation active côté service.

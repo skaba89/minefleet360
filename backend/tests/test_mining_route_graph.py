@@ -202,7 +202,9 @@ def test_draft_graph_constraints_and_rls(api: Api) -> None:
                 conn.execute(closure, {**closure_params, "t": second.tenant_id})
             with rejected(conn, "42501"):
                 conn.execute(text("DELETE FROM mining_route_closure"))
-            with rejected(conn, "42501"):
+            # 0092 autorise uniquement UPDATE sur l'en-tête afin que le service
+            # publie DRAFT → APPROVED ; le trigger refuse toute transition nue.
+            with rejected(conn, "23514"):
                 conn.execute(text("UPDATE mining_route_revision SET status = 'APPROVED'"))
             with rejected(conn, "42501"):
                 conn.execute(text("DELETE FROM mining_route_segment"))

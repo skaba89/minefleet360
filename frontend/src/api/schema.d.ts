@@ -2944,6 +2944,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Mining Revision
+         * @description Publish one fully reviewed immutable survey. Operational activation is separate.
+         */
+        post: operations["publish_mining_revision_api_v1_sites__site_id__mining_revisions__revision_id__readiness_reports__report_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject": {
         parameters: {
             query?: never;
@@ -9037,6 +9057,12 @@ export interface components {
         };
         /** ReadinessRevisionOut */
         ReadinessRevisionOut: {
+            /** Approved At */
+            approved_at: string | null;
+            /** Approved By */
+            approved_by: string | null;
+            /** Approved Report Id */
+            approved_report_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -9051,6 +9077,11 @@ export interface components {
              * Format: uuid
              */
             revision_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "DRAFT" | "APPROVED";
             /** Version */
             version: number;
         };
@@ -18798,6 +18829,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessDecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_mining_revision_api_v1_sites__site_id__mining_revisions__revision_id__readiness_reports__report_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+                revision_id: string;
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessRevisionOut"];
                 };
             };
             /** @description Validation Error */
