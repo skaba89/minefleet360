@@ -47,6 +47,22 @@ from app.dispatch.mining_review_service import (
 from app.dispatch.mining_review_service import (
     reject_readiness_report as reject_service,
 )
+from app.dispatch.mining_tolerance_read import list_site_qualifications
+from app.dispatch.mining_tolerance_schemas import (
+    ToleranceQualificationCreated,
+    ToleranceQualificationDecisionOut,
+    ToleranceQualificationOut,
+    ToleranceQualificationPropose,
+)
+from app.dispatch.mining_tolerance_service import (
+    approve_tolerance_qualification as approve_qualification_service,
+)
+from app.dispatch.mining_tolerance_service import (
+    propose_tolerance_qualification as propose_qualification_service,
+)
+from app.dispatch.mining_tolerance_service import (
+    retire_tolerance_qualification as retire_qualification_service,
+)
 from app.dispatch.mining_vehicle_profile_read import resolve_vehicle_profile
 
 router = APIRouter(tags=["dispatch"], route_class=SecuredRoute)
@@ -72,6 +88,83 @@ def list_mining_revisions(
         ReadinessRevisionOut.from_revision(revision)
         for revision in list_site_revisions(auth, site_id=site_id, limit=limit)
     ]
+
+
+@router.post(
+    "/sites/{site_id}/mining/tolerance-qualifications",
+    status_code=201,
+    response_model=ToleranceQualificationCreated,
+)
+def propose_mining_tolerance_qualification(
+    site_id: uuid.UUID,
+    body: ToleranceQualificationPropose,
+    auth: ReadinessRecord,
+) -> ToleranceQualificationCreated:
+    """Stage a PROPOSED survey tolerance qualification; an independent approver
+    records the approval afterwards (four eyes, service-enforced)."""
+    qualification_id = propose_qualification_service(
+        auth,
+        site_id=site_id,
+        tolerance_m=body.tolerance_m,
+        survey_source=body.survey_source,
+        measurement_method=body.measurement_method,
+        instrument_precision_m=body.instrument_precision_m,
+        surveyed_on=body.surveyed_on,
+        referential_version=body.referential_version,
+        justification=body.justification,
+        responsible_user_id=body.responsible_user_id,
+    )
+    auth.db.commit()  # the qualification service stages in the caller's transaction; the route is the caller
+    return ToleranceQualificationCreated(qualification_id=qualification_id, status="PROPOSED")
+
+
+@router.get(
+    "/sites/{site_id}/mining/tolerance-qualifications",
+    response_model=list[ToleranceQualificationOut],
+)
+def list_mining_tolerance_qualifications(
+    site_id: uuid.UUID,
+    auth: ReadinessRead,
+    limit: int = 50,
+) -> list[ToleranceQualificationOut]:
+    """Qualifications of one site, newest first, every lifecycle status included:
+    a report may only reference an APPROVED one, but history stays visible."""
+    return [
+        ToleranceQualificationOut.from_summary(summary)
+        for summary in list_site_qualifications(auth, site_id=site_id, limit=limit)
+    ]
+
+
+@router.post(
+    "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve",
+    response_model=ToleranceQualificationDecisionOut,
+)
+def approve_mining_tolerance_qualification(
+    site_id: uuid.UUID,
+    qualification_id: uuid.UUID,
+    auth: ReadinessApprove,
+) -> ToleranceQualificationDecisionOut:
+    """Approve a PROPOSED qualification; independence from proposer and
+    responsible surveyor is enforced by the service (SELF_APPROVAL_FORBIDDEN)."""
+    approved = approve_qualification_service(auth, site_id=site_id, qualification_id=qualification_id)
+    auth.db.commit()  # the qualification service stages in the caller's transaction; the route is the caller
+    return ToleranceQualificationDecisionOut(qualification_id=approved, status="APPROVED")
+
+
+@router.post(
+    "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire",
+    response_model=ToleranceQualificationDecisionOut,
+)
+def retire_mining_tolerance_qualification(
+    site_id: uuid.UUID,
+    qualification_id: uuid.UUID,
+    auth: ReadinessRecord,
+) -> ToleranceQualificationDecisionOut:
+    """Retire a qualification: history keeps its bindings, new reports must
+    reference another qualification (service-enforced)."""
+    retired = retire_qualification_service(auth, site_id=site_id, qualification_id=qualification_id)
+    auth.db.commit()  # the qualification service stages in the caller's transaction; the route is the caller
+    return ToleranceQualificationDecisionOut(qualification_id=retired, status="RETIRED")
 
 
 @router.get(

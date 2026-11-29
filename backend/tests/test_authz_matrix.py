@@ -52,6 +52,19 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
         "stage": "TECHNICAL",
         "reason": "Approbation du tour RBAC",
     },
+    ("POST", "/sites/{site_id}/mining/tolerance-qualifications"): {
+        # Phase 11 : corps littéral bien formé (le tour ne substitue pas les
+        # corps) ; un responsable inexistant tombe sur NOT_FOUND avant toute
+        # écriture (isolation), les refus RBAC s'expriment avant le service.
+        "tolerance_m": 2.0,
+        "survey_source": "Campagne topographique RBAC",
+        "measurement_method": "GNSS RTK",
+        "instrument_precision_m": 0.05,
+        "surveyed_on": "2026-11-20",
+        "referential_version": "topo-ref-v3",
+        "justification": "Levé périmétrique du réseau d'haulage",
+        "responsible_user_id": "00000000-0000-0000-0000-000000000098",
+    },
     ("POST", "/gps/alerts/{gps_alert_id}/acknowledge"): {},
     ("PUT", "/sites/{site_id}/gps-policy"): {"speed_limit_kmh": 40},
     ("PUT", "/me/alert-notifications"): {"email_enabled": False, "sms_enabled": False},

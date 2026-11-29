@@ -79,3 +79,31 @@ APPROVED devient immuable : nœuds, segments, restrictions et catégories autori
 peuvent plus être ajoutés, modifiés ou supprimés. Elle reste consultable dans l'aperçu pour
 examen. APPROVED signifie « preuve technique publiée », pas « réseau autorisé en opération » ;
 l'activation ACTIVE doit faire l'objet d'un lot et d'un gate terrain séparés.
+
+## Exposition HTTP des qualifications de tolérance (Phase 11)
+
+La boucle readiness est désormais fermée sur HTTP : sans cette surface, aucune
+qualification ne pouvait être proposée ni approuvée depuis l'API, et la saisie
+d'un rapport — qui exige une qualification APPROVED courante, elle-même
+condition de la publication (Phase 10) — restait alimentable uniquement par
+SQL direct.
+
+- `POST /sites/{site_id}/mining/tolerance-qualifications` (201, `readiness.record`) :
+  proposition PROPOSED portant la preuve complète du levé — source, méthode,
+  précision d'instrument, date (passée obligatoire), version du référentiel,
+  justification et responsable du levé. Audité `mining_tolerance_qualification.propose`.
+- `GET /sites/{site_id}/mining/tolerance-qualifications` (200, `readiness.read`) :
+  liste historique d'un site, tous statuts, plus récentes d'abord — un rapport ne
+  peut référencer qu'une qualification APPROVED, mais l'historique reste visible
+  (les rapports existants conservent leur rattachement).
+- `POST …/{qualification_id}/approve` (200, `readiness.approve`) : quatre yeux —
+  le proposeur et le responsable du levé sont refusés (422
+  `SELF_APPROVAL_FORBIDDEN`), une double approbation est un conflit (409).
+- `POST …/{qualification_id}/retire` (200, `readiness.record`) : retrait
+  historique — les rapports existants gardent leur rattachement, les nouveaux
+  sont refusés (409) tant qu'une autre qualification n'est pas référencée.
+
+Isolation : une qualification d'un autre tenant est indiscernable d'une
+qualification inconnue (404) ; pour un persona de portée SITE, un site étranger
+est d'abord refusé par la portée (403). Le premier accès SQL de chaque route est
+filtré par tenant, avant toute écriture et tout audit.

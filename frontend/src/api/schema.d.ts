@@ -3022,6 +3022,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{site_id}/mining/tolerance-qualifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mining Tolerance Qualifications
+         * @description Qualifications of one site, newest first, every lifecycle status included:
+         *     a report may only reference an APPROVED one, but history stays visible.
+         */
+        get: operations["list_mining_tolerance_qualifications_api_v1_sites__site_id__mining_tolerance_qualifications_get"];
+        put?: never;
+        /**
+         * Propose Mining Tolerance Qualification
+         * @description Stage a PROPOSED survey tolerance qualification; an independent approver
+         *     records the approval afterwards (four eyes, service-enforced).
+         */
+        post: operations["propose_mining_tolerance_qualification_api_v1_sites__site_id__mining_tolerance_qualifications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Mining Tolerance Qualification
+         * @description Approve a PROPOSED qualification; independence from proposer and
+         *     responsible surveyor is enforced by the service (SELF_APPROVAL_FORBIDDEN).
+         */
+        post: operations["approve_mining_tolerance_qualification_api_v1_sites__site_id__mining_tolerance_qualifications__qualification_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Mining Tolerance Qualification
+         * @description Retire a qualification: history keeps its bindings, new reports must
+         *     reference another qualification (service-enforced).
+         */
+        post: operations["retire_mining_tolerance_qualification_api_v1_sites__site_id__mining_tolerance_qualifications__qualification_id__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{site_id}/reactivate": {
         parameters: {
             query?: never;
@@ -10298,6 +10366,112 @@ export interface components {
              */
             token_type: "bearer";
             user: components["schemas"]["SessionUser"];
+        };
+        /** ToleranceQualificationCreated */
+        ToleranceQualificationCreated: {
+            /**
+             * Qualification Id
+             * Format: uuid
+             */
+            qualification_id: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "PROPOSED";
+        };
+        /** ToleranceQualificationDecisionOut */
+        ToleranceQualificationDecisionOut: {
+            /**
+             * Qualification Id
+             * Format: uuid
+             */
+            qualification_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "APPROVED" | "RETIRED";
+        };
+        /**
+         * ToleranceQualificationOut
+         * @description One qualification of the site listing; a report may only reference an
+         *     APPROVED one, but the listing stays historical and shows every status.
+         */
+        ToleranceQualificationOut: {
+            /** Approved At */
+            approved_at: string | null;
+            /** Approved By */
+            approved_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Instrument Precision M */
+            instrument_precision_m: number;
+            /** Justification */
+            justification: string;
+            /** Measurement Method */
+            measurement_method: string;
+            /**
+             * Proposed By
+             * Format: uuid
+             */
+            proposed_by: string;
+            /**
+             * Qualification Id
+             * Format: uuid
+             */
+            qualification_id: string;
+            /** Referential Version */
+            referential_version: string;
+            /**
+             * Responsible User Id
+             * Format: uuid
+             */
+            responsible_user_id: string;
+            /** Retired At */
+            retired_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PROPOSED" | "APPROVED" | "RETIRED";
+            /** Survey Source */
+            survey_source: string;
+            /**
+             * Surveyed On
+             * Format: date
+             */
+            surveyed_on: string;
+            /** Tolerance M */
+            tolerance_m: number;
+        };
+        /** ToleranceQualificationPropose */
+        ToleranceQualificationPropose: {
+            /** Instrument Precision M */
+            instrument_precision_m: number;
+            /** Justification */
+            justification: string;
+            /** Measurement Method */
+            measurement_method: string;
+            /** Referential Version */
+            referential_version: string;
+            /**
+             * Responsible User Id
+             * Format: uuid
+             */
+            responsible_user_id: string;
+            /** Survey Source */
+            survey_source: string;
+            /**
+             * Surveyed On
+             * Format: date
+             */
+            surveyed_on: string;
+            /** Tolerance M */
+            tolerance_m: number;
         };
         /** TrackOut */
         TrackOut: {
@@ -18978,6 +19152,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoutePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_mining_tolerance_qualifications_api_v1_sites__site_id__mining_tolerance_qualifications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToleranceQualificationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_mining_tolerance_qualification_api_v1_sites__site_id__mining_tolerance_qualifications_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToleranceQualificationPropose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToleranceQualificationCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_mining_tolerance_qualification_api_v1_sites__site_id__mining_tolerance_qualifications__qualification_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+                qualification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToleranceQualificationDecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_mining_tolerance_qualification_api_v1_sites__site_id__mining_tolerance_qualifications__qualification_id__retire_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+                qualification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToleranceQualificationDecisionOut"];
                 };
             };
             /** @description Validation Error */
