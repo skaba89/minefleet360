@@ -24,7 +24,7 @@ VALIDATOR = DEPLOY / "release_manifest.py"
 GUARD = DEPLOY / "runtime_guard.py"
 SCRIPT = DEPLOY / "staging-release.sh"
 sys.path.insert(0, str(DEPLOY))
-import runtime_guard  # noqa: E402
+import runtime_guard
 
 RELEASE_COMMIT = "1" * 40
 ROLLBACK_API_COMMIT = "2" * 40

@@ -1,10 +1,11 @@
 """Unit tests for filtering operational alert events."""
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 path = Path(__file__).resolve().parents[1] / "infra/deploy/run-alert-monitor.py"
 import sys
+
 sys.path.insert(0, str(path.parent))
 spec = importlib.util.spec_from_file_location("run_alert_monitor", path)
 assert spec and spec.loader

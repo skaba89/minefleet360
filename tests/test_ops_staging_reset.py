@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "infra/deploy"
 SCRIPT = DEPLOY / "staging-reset.sh"
 sys.path.insert(0, str(DEPLOY))
-import staging_reset as sr  # noqa: E402
+import staging_reset as sr
 
 NOW = datetime(2026, 11, 25, 8, 0, tzinfo=UTC)
 PLATFORM = sr.PLATFORM_TENANT_ID
@@ -142,7 +142,7 @@ class CatalogComparisonTests(unittest.TestCase):
             base = Path(root)
             (base / "live").write_text(catalog_text())
             (base / "cand").write_text(catalog_text(refs=dict(REFS, saas_plan="4:x")))
-            run = lambda *a: subprocess.run([sys.executable, str(DEPLOY / "staging_reset.py"), *a],  # noqa: E731
+            run = lambda *a: subprocess.run([sys.executable, str(DEPLOY / "staging_reset.py"), *a],
                                             capture_output=True, text=True, timeout=20, check=False)
             refs = run("differing-references", "--live", str(base / "live"), "--candidate", str(base / "cand"))
             self.assertEqual(refs.stdout.strip(), "saas_plan")
