@@ -25,6 +25,7 @@ from app.staging_reset import (
     plan_staging_reset,
     run_staging_reset,
 )
+from tests.conftest import PASSWORD, PLATFORM_EMAIL
 
 INSERT_TABLES = (
     "public.tenant",
@@ -176,7 +177,9 @@ def test_refus_env_production(tmp_path):
     assert journals and json.loads(journals[0].read_text())["outcome"] == "REFUSED_PRODUCTION"
 
 
-def test_effacement_integral_puis_rebootstrap_platform(owner_engine, tmp_path):
+def test_effacement_integral_puis_rebootstrap_platform(owner_engine, tmp_path, api):
+    """`api` est la batterie session-scope : après le reset, son jeton plateforme en cache
+    référence une session effacée — on invalide le cache pour que les tests suivants relogin."""
     _insert_minimal_business(owner_engine)
     plan = plan_staging_reset(owner_engine)
     ret = run_staging_reset(apply=True, confirm=plan.confirmation_code, log_dir=tmp_path)
@@ -204,11 +207,13 @@ def test_effacement_integral_puis_rebootstrap_platform(owner_engine, tmp_path):
             ).all()
         )
     assert all(forced.values()), forced
-    # Re-bootstrap réel après reset, puis refus du double bootstrap (US-1.32).
-    email = f"platform.{uuid.uuid4().hex[:8]}@example.com"
-    password = "EpheM0re-Reset!2026"
-    assert create_platform_admin(email, "Admin Rebootstrap", password) == 0
-    assert create_platform_admin(email, "Admin Rebootstrap", password) != 0
+    # Re-bootstrap réel après reset (US-1.32) : le compte plateforme de SESSION de la batterie
+    # (conftest) est recréé à l'identique — les tests suivants s'authentifient avec lui — puis le
+    # double bootstrap est refusé, preuve que le système refuse un second admin actif.
+    assert create_platform_admin(PLATFORM_EMAIL, "Admin Plateforme Fictif", PASSWORD) == 0
+    assert create_platform_admin(PLATFORM_EMAIL, "Admin Plateforme Fictif", PASSWORD) != 0
+    api._platform = None
+    api._platform_at = 0.0
     # Le journal existe, décrit l'opération et ne contient aucune donnée de ligne.
     journal = json.loads(sorted(tmp_path.glob("staging-reset-*.json"))[-1].read_text())
     assert journal["outcome"] == "APPLIED"

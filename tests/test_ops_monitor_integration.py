@@ -14,6 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "infra" / "deploy"
 spec = importlib.util.spec_from_file_location("monitor_runner", SCRIPTS / "run-alert-monitor.py")
 assert spec and spec.loader
 import sys
+
 sys.path.insert(0, str(SCRIPTS))
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)

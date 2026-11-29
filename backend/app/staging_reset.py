@@ -186,13 +186,22 @@ def _restore_append_only(conn: Connection, states: dict[str, dict[str, bool]]) -
 def _relax_foreign_keys(conn: Connection, tables: tuple[str, ...]) -> list[tuple[str, str, str]]:
     """FK impliquant le bloc résiduel (cycles fermés : report ↔ revision, node ↔ segment via
     origin/destination + closure, vehicle_category ↔ allowed_category…) : mesurées puis
-    supprimées le temps de la transaction, re-créées et revérifiées après."""
+    supprimées le temps de la transaction, re-créées et revérifiées après.
+
+    Les noms sont reconstruits via pg_namespace/pg_class : ``oid::regclass::text`` omet le
+    préfixe du schéma par défaut et les comparaisons qualifiées ne matcheraient rien."""
     rows = conn.execute(
         text(
-            "SELECT con.conrelid::regclass::text, con.conname, pg_get_constraintdef(con.oid)"
-            " FROM pg_constraint con WHERE con.contype = 'f'"
-            " AND (con.conrelid::regclass::text = ANY(:tables)"
-            " OR con.confrelid::regclass::text = ANY(:tables))"
+            "SELECT n.nspname || '.' || c.relname, con.conname, pg_get_constraintdef(con.oid)"
+            " FROM pg_constraint con"
+            " JOIN pg_class c ON c.oid = con.conrelid"
+            " JOIN pg_namespace n ON n.oid = c.relnamespace"
+            " JOIN pg_class cf ON cf.oid = con.confrelid"
+            " JOIN pg_namespace nf ON nf.oid = cf.relnamespace"
+            " WHERE con.contype = 'f'"
+            " AND con.conparentid = 0 AND c.relispartition = false"
+            " AND (n.nspname || '.' || c.relname = ANY(:tables)"
+            " OR nf.nspname || '.' || cf.relname = ANY(:tables))"
         ),
         {"tables": list(tables)},
     ).all()
@@ -203,25 +212,36 @@ def _relax_foreign_keys(conn: Connection, tables: tuple[str, ...]) -> list[tuple
     return [(q, n, d) for q, n, d in rows]
 
 
-def _restore_foreign_keys(conn: Connection, dropped: list[tuple[str, str, str]]) -> None:
-    """Re-crée les FK suspendues (les tables du bloc sont vides : validation immédiate)
-    et revérifie le compte (échec fermé si dérive)."""
+def _restore_foreign_keys(
+    conn: Connection, dropped: list[tuple[str, str, str]], block: tuple[str, ...]
+) -> None:
+    """Re-crée les FK suspendues (les tables du bloc sont vides : validation immédiate) puis
+    revérifie : la même requête que la collecte, posée sur le BLOC initial (pas sur le
+    sur-ensemble owner∪cible, qui avalerait les FK voisines des référentiels), comparée en
+    ensembles exacts (échec fermé si dérive)."""
     for qualified, name, defn in dropped:
         schema, tbl = _split(qualified)
         alter = f"ALTER TABLE {quoted_name(schema, True)}.{quoted_name(tbl, True)}"
         conn.execute(text(f"{alter} ADD CONSTRAINT {quoted_name(name, False)} {defn}"))
-    now = conn.execute(
+    rows = conn.execute(
         text(
-            "SELECT count(*) FROM pg_constraint con WHERE con.contype = 'f'"
-            " AND (con.conrelid::regclass::text = ANY(:tables)"
-            " OR con.confrelid::regclass::text = ANY(:tables))"
+            "SELECT n.nspname || '.' || c.relname, con.conname, pg_get_constraintdef(con.oid)"
+            " FROM pg_constraint con"
+            " JOIN pg_class c ON c.oid = con.conrelid"
+            " JOIN pg_namespace n ON n.oid = c.relnamespace"
+            " JOIN pg_class cf ON cf.oid = con.confrelid"
+            " JOIN pg_namespace nf ON nf.oid = cf.relnamespace"
+            " WHERE con.contype = 'f'"
+            " AND con.conparentid = 0 AND c.relispartition = false"
+            " AND (n.nspname || '.' || c.relname = ANY(:tables)"
+            " OR nf.nspname || '.' || cf.relname = ANY(:tables))"
         ),
-        {"tables": [q for q, _, _ in dropped]},
-    ).scalar_one()
-    if int(now) != len(dropped):
+        {"tables": list(block)},
+    ).all()
+    if {(q, n) for q, n, _ in rows} != {(q, n) for q, n, _ in dropped}:
         raise AppError(
             "STAGING_RESET_KEEP_MODIFIED",
-            details={"contraintes": {"attendues": len(dropped), "trouvées": int(now)}},
+            details={"contraintes": {"attendues": len(dropped), "trouvées": len(rows)}},
         )
 
 
@@ -281,14 +301,20 @@ def _delete_order(conn: Connection, targets: tuple[str, ...]) -> list[str]:
     edges = conn.execute(
         text(
             """
-            SELECT con.conrelid::regclass::text AS child, con.confrelid::regclass::text AS parent
+            SELECT cn.nspname || '.' || cr.relname AS child,
+                   pf.nspname || '.' || pr.relname AS parent
             FROM pg_constraint con
+            JOIN pg_class cr ON cr.oid = con.conrelid
+            JOIN pg_namespace cn ON cn.oid = cr.relnamespace
+            JOIN pg_class pr ON pr.oid = con.confrelid
+            JOIN pg_namespace pf ON pf.oid = pr.relnamespace
             WHERE con.contype = 'f'
-              AND con.conrelid::regclass::text ~ '^(public|app)\\.'
-              AND con.confrelid::regclass::text ~ '^(public|app)\\.'
+              AND cn.nspname = ANY(:schemas)
+              AND pf.nspname = ANY(:schemas)
               AND con.conrelid <> con.confrelid
             """
-        )
+        ),
+        {"schemas": list(TARGET_SCHEMAS)},
     ).all()
     targets_set = set(targets)
     pending: dict[str, set[str]] = {t: set() for t in targets}
@@ -396,7 +422,7 @@ def apply_staging_reset(conn: Connection, confirm: str | None) -> dict[str, obje
         extra, extra_passes = _delete_passes(conn, order)
         deleted_rows += extra
         passes += extra_passes
-        _restore_foreign_keys(conn, dropped)
+        _restore_foreign_keys(conn, dropped, block)
         cycle_constraints_suspended = bool(dropped)
         leftover = {t: n for t, n in ((q, _count(conn, q)) for q in plan.to_delete) if n > expected.get(t, 0)}
         if leftover:

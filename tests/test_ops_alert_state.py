@@ -1,10 +1,11 @@
 """Unit tests for the operational alert transition logic (no Docker/network required)."""
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 path = Path(__file__).resolve().parents[1] / "infra" / "deploy" / "alert-state.py"
 import sys
+
 sys.path.insert(0, str(path.parent))
 spec = importlib.util.spec_from_file_location("alert_state", path)
 assert spec and spec.loader
