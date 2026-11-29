@@ -220,7 +220,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `dispatch.readiness.approve` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve`<br>`POST /sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve` | `HSE`, `OPS_MANAGER` |
 | `dispatch.readiness.publish` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish` | `DIRECTION` |
 | `fleet.gps.share` | 1c | `GET /me/gps/vehicles`<br>`POST /me/gps/shares`<br>`POST /me/gps/shares/{share_id}/positions`<br>`POST /me/gps/shares/{share_id}/deferred-positions`<br>`POST /me/gps/shares/{share_id}/stop` | `DISPATCHER`, `DRIVER`, `OPS_MANAGER`, `TENANT_ADMIN` |
-| `fleet.gps.manage` | 1c | `GET /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker/revoke` | `OPS_MANAGER`, `TENANT_ADMIN` |
+| `fleet.gps.manage` | 1c | `GET /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker/revoke`<br>`GET /vehicles/{vehicle_id}/gps/quarantine`<br>`POST /vehicles/{vehicle_id}/gps/quarantine/{quarantine_id}/discard` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `workforce.driver.link_account` | 1c | `GET /drivers/{driver_id}/gps-account`<br>`POST /drivers/{driver_id}/gps-account` | `TENANT_ADMIN` |
 | `fuel.stock.read` | 1c | `GET /fuel/dashboard`<br>`GET /fuel/tanks`<br>`GET /fuel/pumps`<br>`GET /fuel/pumps/{fuel_pump_id}/meter-readings`<br>`GET /fuel/pumps/{fuel_pump_id}/reconciliations`<br>`GET /fuel/issues`<br>`GET /fuel/stocktakes`<br>`GET /fuel/alerts`<br>`GET /fuel/vehicles/{vehicle_id}/consumption` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.stock.manage` | 1c | `POST /fuel/tanks` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
@@ -281,9 +281,9 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 74 | 146 |
+| `TENANT_ADMIN` | 74 | 148 |
 | `DIRECTION` | 46 | 115 |
-| `OPS_MANAGER` | 95 | 207 |
+| `OPS_MANAGER` | 95 | 209 |
 | `DISPATCHER` | 39 | 94 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |

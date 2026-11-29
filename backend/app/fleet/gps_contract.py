@@ -9,6 +9,10 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+# Fenêtre de tolérance de l'horodatage futur (§1.3) : au-delà, le contrat
+# refuse le point et la quarantaine trace le refus (même constante partagée).
+FUTURE_WINDOW = timedelta(minutes=2)
+
 
 @dataclass(frozen=True)
 class GpsPosition:
@@ -30,7 +34,7 @@ def valid_gps_position(position: GpsPosition, *, received_at: datetime) -> bool:
         return False
     recorded = position.recorded_at.astimezone(UTC)
     received = received_at.astimezone(UTC)
-    if recorded > received + timedelta(minutes=2) or recorded < received - timedelta(hours=24):
+    if recorded > received + FUTURE_WINDOW or recorded < received - timedelta(hours=24):
         return False
     if not (math.isfinite(position.latitude) and -90 <= position.latitude <= 90):
         return False

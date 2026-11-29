@@ -55,6 +55,9 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
     ("POST", "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve"): {
         "justification": "Approbation du tour RBAC",
     },
+    ("POST", "/vehicles/{vehicle_id}/gps/quarantine/{quarantine_id}/discard"): {
+        "reason": "Rejet motivé du tour RBAC",
+    },
     ("POST", "/sites/{site_id}/mining/tolerance-qualifications"): {
         # Phase 11 : corps littéral bien formé (le tour ne substitue pas les
         # corps) ; un responsable inexistant tombe sur NOT_FOUND avant toute

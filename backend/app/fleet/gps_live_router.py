@@ -18,6 +18,7 @@ from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import Page, Pagination
 from app.core.security import parse_composite_token
+from app.fleet import gps_future_quarantine as quarantine_service
 from app.fleet import gps_live_service as service
 from app.fleet.gps_deferred_service import PointStatus, ingest_deferred
 from app.fleet.gps_deferred_transport import read_deferred_batch
@@ -28,6 +29,8 @@ from app.fleet.gps_live_schemas import (
     PhonePointIn,
     PhoneShareOut,
     PhoneStartIn,
+    QuarantineDiscardIn,
+    QuarantineOut,
     TrackerCreateIn,
     TrackerOut,
     TrackerProvisionOut,
@@ -105,6 +108,38 @@ def provision_tracker(vehicle_id: uuid.UUID, body: TrackerCreateIn, auth: Manage
 def revoke_tracker(vehicle_id: uuid.UUID, auth: ManageAuth) -> Response:
     service.revoke_tracker(auth, vehicle_id)
     return Response(status_code=204)
+
+
+@router.get("/vehicles/{vehicle_id}/gps/quarantine", response_model=list[QuarantineOut])
+def gps_quarantine(vehicle_id: uuid.UUID, auth: ManageAuth, limit: int = 50) -> list[QuarantineOut]:
+    """§1.3 « Horodatage futur » : parking des points refusés par le contrat
+    (0094), tous statuts — la trace d'un refus reste visible après décision.
+    Hors rétention : ni fleet_gps_position, ni alertes, ni métriques."""
+    return quarantine_service.list_vehicle_quarantine(auth, vehicle_id=vehicle_id, limit=limit)
+
+
+@router.post(
+    "/vehicles/{vehicle_id}/gps/quarantine/{quarantine_id}/discard",
+    response_model=QuarantineOut,
+)
+def discard_gps_quarantine(
+    vehicle_id: uuid.UUID,
+    quarantine_id: uuid.UUID,
+    body: QuarantineDiscardIn,
+    auth: ManageAuth,
+) -> QuarantineOut:
+    """Rejet motivé d'une entrée PENDING ; le refus reste trace (DISCARDED),
+    audit gps.quarantine.discard."""
+    quarantine_service.discard_quarantined_position(
+        auth, vehicle_id=vehicle_id, quarantine_id=quarantine_id, reason=body.reason
+    )
+    # Relire AVANT le commit : le contexte tenant est transaction-local, un
+    # commit le réinitialiserait et la relecture tomberait sous la RLS vide.
+    row = quarantine_service.get_quarantined_position(
+        auth, vehicle_id=vehicle_id, quarantine_id=quarantine_id
+    )
+    auth.db.commit()  # le service stage ; la route est l'appelante
+    return QuarantineOut.model_validate(row)
 
 
 @router.get("/drivers/{driver_id}/gps-account", response_model=DriverAccountOut)
