@@ -962,6 +962,7 @@ permissions:
       - { method: GET, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}", shape: item, success: 200 }
       - { method: GET, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review", shape: item, success: 200 }
       - { method: GET, path: "/sites/{site_id}/mining/revisions/{revision_id}/route-preview", shape: item, success: 200 }
+      - { method: GET, path: "/sites/{site_id}/mining/tolerance-qualifications", shape: collection, success: 200 }
     grants:
       TENANT_ADMIN: [TENANT]
       DIRECTION: [TENANT]
@@ -977,6 +978,8 @@ permissions:
     site_bound: true
     routes:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports", shape: collection, success: 201 }
+      - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications", shape: collection, success: 201 }
+      - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire", shape: item, success: 200 }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       DISPATCHER: [SITE]
@@ -995,6 +998,7 @@ permissions:
     site_bound: true
     routes:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve", shape: item, success: 201 }
+      - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve", shape: item, success: 200 }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       HSE: [TENANT, SITE]

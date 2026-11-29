@@ -55,22 +55,31 @@ def test_matrix_declares_readiness_permissions() -> None:
         assert dict(spec.grants) == EXPECTED_GRANTS[name]
         assert "PLATFORM_ADMIN" not in spec.grants
     base = "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports"
+    qualifications = "/sites/{site_id}/mining/tolerance-qualifications"
     assert [(r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.read"].routes] == [
         ("GET", "/sites/{site_id}/mining/revisions", 200),
         ("GET", base, 200),
         ("GET", f"{base}/{{report_id}}", 200),
         ("GET", f"{base}/{{report_id}}/review", 200),
         ("GET", "/sites/{site_id}/mining/revisions/{revision_id}/route-preview", 200),
+        ("GET", qualifications, 200),
     ]
     assert [
         (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.record"].routes
-    ] == [("POST", base, 201)]
+    ] == [
+        ("POST", base, 201),
+        ("POST", qualifications, 201),
+        ("POST", f"{qualifications}/{{qualification_id}}/retire", 200),
+    ]
     assert [
         (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.reject"].routes
     ] == [("POST", f"{base}/{{report_id}}/reject", 201)]
     assert [
         (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.approve"].routes
-    ] == [("POST", f"{base}/{{report_id}}/approve", 201)]
+    ] == [
+        ("POST", f"{base}/{{report_id}}/approve", 201),
+        ("POST", f"{qualifications}/{{qualification_id}}/approve", 200),
+    ]
     assert [
         (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.publish"].routes
     ] == [("POST", f"{base}/{{report_id}}/publish", 200)]
