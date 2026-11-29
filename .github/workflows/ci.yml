@@ -109,16 +109,20 @@ jobs:
             # Contournement panne DNS du miroir Azure des runners : bascule sur archive.ubuntu.com.
             sudo bash -c 'for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do [ -f "$f" ] && sed -i "s|mirror+file:/etc/apt/apt-mirrors.txt|http://archive.ubuntu.com/ubuntu|g" "$f"; done'
             ok=0
-            for attempt in 1 2 3 4; do
-              if sudo apt-get update && sudo apt-get install --no-install-recommends --yes rclone; then ok=1; break; fi
-              echo "apt-get : tentative $attempt échouée (réseau), nouvelle tentative dans 30 s…"
-              sleep 30
+            # Chaque tentative est bornée : sans timeout, apt-get peut hanguer sur un
+            # miroir muet et le job (timeout-minutes 15) meurt en "cancelled" — flake
+            # observé deux fois la semaine du 23/11, toujours vert au re-run.
+            for attempt in 1 2 3; do
+              if timeout 60s sudo apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Retries=1 update \
+                && timeout 120s sudo apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install --no-install-recommends --yes rclone; then ok=1; break; fi
+              echo "apt-get : tentative $attempt échouée (réseau), nouvelle tentative dans 20 s…"
+              sleep 20
             done
             if [ "$ok" != "1" ]; then
               # apt hors service : repli sur le script d'installation officiel rclone (CDN rclone.org).
               echo "apt indisponible : repli sur rclone.org"
-              curl -fsSL --retry 4 --retry-delay 30 -o /tmp/rclone-install.sh https://rclone.org/install.sh
-              sudo bash /tmp/rclone-install.sh
+              curl -fsSL --retry 4 --retry-delay 20 --max-time 120 -o /tmp/rclone-install.sh https://rclone.org/install.sh
+              timeout 300s sudo bash /tmp/rclone-install.sh
             fi
           fi
           rclone version

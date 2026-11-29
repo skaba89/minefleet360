@@ -11,7 +11,10 @@ export default defineConfig({
   testDir: "./e2e-field",
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  // Le parcours hors ligne dépend du timing du service worker (setOffline/retour réseau) :
+  // deux flakes chromium cette semaine, tous deux verts au re-run. Retries bornés en CI
+  // uniquement (local inchangé), trace retain-on-failure conservée pour le diagnostic.
+  retries: process.env.CI ? 2 : 0,
   reporter: [["list"]],
   use: {
     baseURL: "http://localhost:4173",
