@@ -23,6 +23,12 @@ minefleet demo live-feed [--api-url http://127.0.0.1:8000] [--interval 15] [--du
 minefleet reset-platform-mfa --email <e-mail>
     C-03 : retire le second facteur d'un PLATFORM_ADMIN qui a perdu téléphone ET codes de récupération
     (aucun compte au-dessus de lui ne peut le faire par l'API). Sessions fermées, action auditée.
+minefleet staging-reset [--apply --confirm <code>]
+    Issue #532 : efface TOUTES les données métier et comptes d'un STAGING (jamais production), avec
+    plan par défaut (aucune écriture), code de confirmation dérivé de la cible et du volume, une
+    seule transaction contrôlée (référentiels et version de schéma vérifiés avant commit) et
+    journal JSONL sans secrets. Exige MF_OWNER_PASSWORD (traverse les RLS, comme les migrations).
+    Jamais : DROP DATABASE, down -v, TRUNCATE CASCADE global, suppression de volume.
 """
 
 import argparse
@@ -455,6 +461,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("deliver-notifications")
     reset = sub.add_parser("reset-platform-mfa")
     reset.add_argument("--email", required=True)
+    staging = sub.add_parser("staging-reset")
+    staging.add_argument("--apply", action="store_true")
+    staging.add_argument("--confirm", default=None)
     reseal_cmd = sub.add_parser("reseal-mfa-secrets")
     reseal_cmd.add_argument("--apply", action="store_true")
     entitlement = sub.add_parser("iot-entitlement")
@@ -492,6 +501,10 @@ def main(argv: list[str] | None = None) -> int:
         return deliver_notifications()
     if args.command == "reset-platform-mfa":
         return reset_platform_mfa(args.email)
+    if args.command == "staging-reset":
+        from app.staging_reset import run_staging_reset
+
+        return run_staging_reset(apply=args.apply, confirm=args.confirm)
     if args.command == "reseal-mfa-secrets":
         return reseal_mfa_secrets(args.apply)
     return 1

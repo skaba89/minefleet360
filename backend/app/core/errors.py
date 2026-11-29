@@ -199,6 +199,20 @@ CATALOG: dict[str, ErrorDef] = {
     "END_BACKDATED": ErrorDef(
         422, "La fin ne peut pas être antérieure à maintenant, sauf à la date de fin prévue."
     ),
+    # staging-reset (issue #532) : refus fermés du mécanisme d'effacement d'un STAGING (usage CLI,
+    # jamais exposés par HTTP ; statut indicatif 422).
+    "STAGING_RESET_UNCLASSIFIED": ErrorDef(
+        422, "Table de schéma non classée : mise à jour explicite de la classification requise."
+    ),
+    "STAGING_RESET_CONFIRMATION_MISMATCH": ErrorDef(
+        422, "Code de confirmation absent ou incohérent avec la cible et son volume."
+    ),
+    "STAGING_RESET_PROGRESS_STALLED": ErrorDef(
+        422, "Effacement bloqué : des lignes survivent après épuisement des passes (cycle FK imprévu)."
+    ),
+    "STAGING_RESET_KEEP_MODIFIED": ErrorDef(
+        422, "Invariant violé : une table conservée ou la version de schéma a changé pendant l'effacement."
+    ),
     # 503
     "SERVICE_BUSY": ErrorDef(503, "Service momentanément occupé. Réessayez dans quelques instants."),
     # 429
