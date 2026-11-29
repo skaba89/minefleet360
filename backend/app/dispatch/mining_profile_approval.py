@@ -39,7 +39,7 @@ def approve_vehicle_profile(
     *,
     site_id: UUID,
     vehicle_id: UUID,
-    version: int,
+    profile_id: UUID,
     justification: str,
     effective_until: datetime | None,
 ) -> tuple[UUID, str]:
@@ -66,10 +66,10 @@ def approve_vehicle_profile(
         raise AppError("NOT_FOUND")
     row = auth.db.execute(
         text(
-            "SELECT status, approved_by FROM mining_vehicle_profile"
-            " WHERE tenant_id = :tenant AND vehicle_id = :vehicle AND version = :version"
+            "SELECT status, approved_by, version FROM mining_vehicle_profile"
+            " WHERE tenant_id = :tenant AND vehicle_id = :vehicle AND profile_id = :profile"
         ),
-        {"tenant": auth.tenant_id, "vehicle": vehicle_id, "version": version},
+        {"tenant": auth.tenant_id, "vehicle": vehicle_id, "profile": profile_id},
     ).one_or_none()
     if row is None:
         raise AppError("NOT_FOUND")
@@ -83,9 +83,9 @@ def approve_vehicle_profile(
             """
             UPDATE mining_vehicle_profile
             SET approved_by = :actor, justification = :justification
-            WHERE tenant_id = :tenant AND vehicle_id = :vehicle AND version = :version
+            WHERE tenant_id = :tenant AND vehicle_id = :vehicle AND profile_id = :profile
               AND status = 'DRAFT' AND approved_by IS NULL
-            RETURNING profile_id
+            RETURNING profile_id, version
             """
         )
         if first
@@ -94,35 +94,35 @@ def approve_vehicle_profile(
             UPDATE mining_vehicle_profile
             SET approved_by_secondary = :actor, approved_at = now(), status = 'APPROVED',
                 justification = :justification, effective_until = :expiry
-            WHERE tenant_id = :tenant AND vehicle_id = :vehicle AND version = :version
+            WHERE tenant_id = :tenant AND vehicle_id = :vehicle AND profile_id = :profile
               AND status = 'DRAFT' AND approved_by IS NOT NULL AND approved_by <> :actor
-            RETURNING profile_id
+            RETURNING profile_id, version
             """
         )
     )
     params = {
         "tenant": auth.tenant_id,
         "vehicle": vehicle_id,
-        "version": version,
+        "profile": profile_id,
         "actor": auth.user_id,
         "justification": justification,
         "expiry": effective_until,
     }
-    profile_id: UUID | None = auth.db.execute(update, params).scalar_one_or_none()
-    if profile_id is None:
+    updated = auth.db.execute(update, params).one_or_none()
+    if updated is None:
         raise AppError("CONFLICT")
     record(
         auth.db,
         tenant_id=auth.tenant_id,
         action=("mining_vehicle_profile.first_approval" if first else "mining_vehicle_profile.approve"),
         entity_type="mining_vehicle_profile",
-        entity_id=profile_id,
+        entity_id=updated.profile_id,
         site_id=site_id,
         actor_user_id=auth.user_id,
         after={
             "vehicle_id": str(vehicle_id),
-            "version": version,
+            "version": updated.version,
             "status": "DRAFT" if first else "APPROVED",
         },
     )
-    return profile_id, ("DRAFT" if first else "APPROVED")
+    return updated.profile_id, ("DRAFT" if first else "APPROVED")

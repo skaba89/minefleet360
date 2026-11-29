@@ -193,31 +193,29 @@ def retire_mining_tolerance_qualification(
 
 
 @router.post(
-    "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{version}/approve",
+    "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve",
     response_model=VehicleProfileApprovalOut,
 )
 def approve_mining_vehicle_profile(
     site_id: uuid.UUID,
     vehicle_id: uuid.UUID,
-    version: int,
+    profile_id: uuid.UUID,
     body: VehicleProfileApprovalIn,
     auth: ReadinessApprove,
 ) -> VehicleProfileApprovalOut:
     """First approval records the primary approver on the DRAFT profile (pending
     counter-signature); an independent approver completes the four-eyes approval.
     Documentation only: never an operational authorization, never GPS snapping."""
-    profile_id, status = approve_profile_service(
+    approved_id, status = approve_profile_service(
         auth,
         site_id=site_id,
         vehicle_id=vehicle_id,
-        version=version,
+        profile_id=profile_id,
         justification=body.justification,
         effective_until=body.effective_until,
     )
     auth.db.commit()  # the approval service stages in the caller's transaction; the route is the caller
-    return VehicleProfileApprovalOut(
-        profile_id=profile_id, vehicle_id=vehicle_id, version=version, status=status
-    )
+    return VehicleProfileApprovalOut(profile_id=approved_id, vehicle_id=vehicle_id, status=status)
 
 
 @router.get(

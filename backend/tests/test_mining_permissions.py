@@ -80,6 +80,11 @@ def test_matrix_declares_readiness_permissions() -> None:
     ] == [
         ("POST", f"{base}/{{report_id}}/approve", 201),
         ("POST", f"{qualifications}/{{qualification_id}}/approve", 200),
+        (
+            "POST",
+            "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve",
+            200,
+        ),
     ]
     assert [
         (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.publish"].routes

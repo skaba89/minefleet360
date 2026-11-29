@@ -80,7 +80,7 @@ def test_four_eyes_approval_lifecycle(api: Api):
     tenant, site, ops1, ops2, vehicle = _prepare(api)
     with new_session() as db:
         set_tenant_context(db, tenant.tenant_id)
-        _insert_profile(db, tenant, vehicle, 1)
+        p1 = _insert_profile(db, tenant, vehicle, 1)
         db.commit()
     with new_session() as db:
         set_tenant_context(db, tenant.tenant_id)
@@ -89,7 +89,7 @@ def test_four_eyes_approval_lifecycle(api: Api):
             auth1,
             site_id=site,
             vehicle_id=vehicle,
-            version=1,
+            profile_id=p1,
             justification="Signature initiale du relevé technique",
             effective_until=None,
         )
@@ -114,7 +114,7 @@ def test_four_eyes_approval_lifecycle(api: Api):
                 auth1b,
                 site_id=site,
                 vehicle_id=vehicle,
-                version=1,
+                profile_id=p1,
                 justification="Contre-signature par le même compte",
                 effective_until=None,
             )
@@ -125,7 +125,7 @@ def test_four_eyes_approval_lifecycle(api: Api):
             auth2,
             site_id=site,
             vehicle_id=vehicle,
-            version=1,
+            profile_id=p1,
             justification="Relevé conforme au gabarit de la tronçonnée nord",
             effective_until=expiry,
         )
@@ -146,14 +146,14 @@ def test_four_eyes_approval_lifecycle(api: Api):
                 auth2,
                 site_id=site,
                 vehicle_id=vehicle,
-                version=1,
+                profile_id=p1,
                 justification="Troisième signature sur un profil déjà approuvé",
                 effective_until=None,
             )
         assert exc.value.code == "CONFLICT"
 
 
-def test_unknown_version_and_vehicle_parked_elsewhere(api: Api):
+def test_unknown_profile_and_vehicle_parked_elsewhere(api: Api):
     tenant, site, ops1, _ops2, vehicle = _prepare(api)
     with new_session() as db:
         set_tenant_context(db, tenant.tenant_id)
@@ -163,8 +163,8 @@ def test_unknown_version_and_vehicle_parked_elsewhere(api: Api):
                 auth,
                 site_id=site,
                 vehicle_id=vehicle,
-                version=7,
-                justification="Version de profil inexistante",
+                profile_id=uuid4(),
+                justification="Profil de référence inexistant",
                 effective_until=None,
             )
         assert exc.value.code == "NOT_FOUND"
@@ -173,7 +173,7 @@ def test_unknown_version_and_vehicle_parked_elsewhere(api: Api):
                 auth,
                 site_id=site,
                 vehicle_id=uuid4(),
-                version=1,
+                profile_id=uuid4(),
                 justification="Véhicule inconnu du tenant",
                 effective_until=None,
             )
@@ -184,7 +184,7 @@ def test_naive_expiry_is_rejected(api: Api):
     tenant, site, ops1, _ops2, vehicle = _prepare(api)
     with new_session() as db:
         set_tenant_context(db, tenant.tenant_id)
-        _insert_profile(db, tenant, vehicle, 1)
+        p1 = _insert_profile(db, tenant, vehicle, 1)
         db.commit()
         auth = _auth(tenant, site, db, ops1.user_id)
         with pytest.raises(AppError) as exc:
@@ -192,7 +192,7 @@ def test_naive_expiry_is_rejected(api: Api):
                 auth,
                 site_id=site,
                 vehicle_id=vehicle,
-                version=1,
+                profile_id=p1,
                 justification="Échéance sans fuseau",
                 effective_until=datetime(2030, 1, 1),
             )
@@ -203,7 +203,7 @@ def test_resolver_prefers_valid_approval_then_falls_back(api: Api):
     tenant, site, ops1, ops2, vehicle = _prepare(api)
     with new_session() as db:
         set_tenant_context(db, tenant.tenant_id)
-        _insert_profile(db, tenant, vehicle, 1, gross_mass_kg=40000)
+        p1 = _insert_profile(db, tenant, vehicle, 1, gross_mass_kg=40000)
         _insert_profile(db, tenant, vehicle, 2, gross_mass_kg=45000)
         db.commit()
     with new_session() as db:
@@ -213,7 +213,7 @@ def test_resolver_prefers_valid_approval_then_falls_back(api: Api):
             auth1,
             site_id=site,
             vehicle_id=vehicle,
-            version=1,
+            profile_id=p1,
             justification="Signature initiale",
             effective_until=None,
         )
@@ -225,7 +225,7 @@ def test_resolver_prefers_valid_approval_then_falls_back(api: Api):
             auth2,
             site_id=site,
             vehicle_id=vehicle,
-            version=1,
+            profile_id=p1,
             justification="Contre-signature",
             effective_until=datetime.now(UTC) + timedelta(hours=2),
         )

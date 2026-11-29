@@ -21,5 +21,4 @@ class VehicleProfileApprovalIn(StrictModel):
 class VehicleProfileApprovalOut(BaseModel):
     profile_id: UUID
     vehicle_id: UUID
-    version: int
     status: str

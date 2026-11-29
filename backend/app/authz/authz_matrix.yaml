@@ -1000,6 +1000,7 @@ permissions:
     routes:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve", shape: item, success: 201 }
       - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve", shape: item, success: 200 }
+      - { method: POST, path: "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve", shape: item, success: 200 }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       HSE: [TENANT, SITE]
