@@ -217,7 +217,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `dispatch.readiness.read` | 2a | `GET /sites/{site_id}/mining/revisions`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/route-preview`<br>`GET /sites/{site_id}/mining/tolerance-qualifications`<br>`GET /sites/{site_id}/mining/surveyors` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `dispatch.readiness.record` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`POST /sites/{site_id}/mining/tolerance-qualifications`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.readiness.reject` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject` | `HSE`, `OPS_MANAGER` |
-| `dispatch.readiness.approve` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve` | `HSE`, `OPS_MANAGER` |
+| `dispatch.readiness.approve` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve`<br>`POST /sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve` | `HSE`, `OPS_MANAGER` |
 | `dispatch.readiness.publish` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish` | `DIRECTION` |
 | `fleet.gps.share` | 1c | `GET /me/gps/vehicles`<br>`POST /me/gps/shares`<br>`POST /me/gps/shares/{share_id}/positions`<br>`POST /me/gps/shares/{share_id}/deferred-positions`<br>`POST /me/gps/shares/{share_id}/stop` | `DISPATCHER`, `DRIVER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fleet.gps.manage` | 1c | `GET /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker/revoke` | `OPS_MANAGER`, `TENANT_ADMIN` |
@@ -283,7 +283,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `PLATFORM_ADMIN` | 12 | 33 |
 | `TENANT_ADMIN` | 74 | 146 |
 | `DIRECTION` | 46 | 115 |
-| `OPS_MANAGER` | 95 | 206 |
+| `OPS_MANAGER` | 95 | 207 |
 | `DISPATCHER` | 39 | 94 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
@@ -291,7 +291,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `MECHANIC` | 18 | 49 |
 | `STOREKEEPER` | 17 | 50 |
 | `FUEL_MANAGER` | 28 | 63 |
-| `HSE` | 38 | 93 |
+| `HSE` | 38 | 94 |
 | `FINANCE` | 32 | 72 |
 | `AUDITOR` | 46 | 117 |
 
