@@ -1035,6 +1035,8 @@ permissions:
       - { method: GET, path: "/vehicles/{vehicle_id}/gps/tracker", shape: item, success: 200 }
       - { method: POST, path: "/vehicles/{vehicle_id}/gps/tracker", shape: item, success: 201 }
       - { method: POST, path: "/vehicles/{vehicle_id}/gps/tracker/revoke", shape: item, success: 204 }
+      - { method: GET, path: "/vehicles/{vehicle_id}/gps/quarantine", shape: collection, success: 200 }
+      - { method: POST, path: "/vehicles/{vehicle_id}/gps/quarantine/{quarantine_id}/discard", shape: item, success: 200 }
     audit: { action: gps.tracker.provision }
     grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE] }
   workforce.driver.link_account:

@@ -3896,6 +3896,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vehicles/{vehicle_id}/gps/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gps Quarantine
+         * @description §1.3 « Horodatage futur » : parking des points refusés par le contrat
+         *     (0094), tous statuts — la trace d'un refus reste visible après décision.
+         *     Hors rétention : ni fleet_gps_position, ni alertes, ni métriques.
+         */
+        get: operations["gps_quarantine_api_v1_vehicles__vehicle_id__gps_quarantine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vehicles/{vehicle_id}/gps/quarantine/{quarantine_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard Gps Quarantine
+         * @description Rejet motivé d'une entrée PENDING ; le refus reste trace (DISCARDED),
+         *     audit gps.quarantine.discard.
+         */
+        post: operations["discard_gps_quarantine_api_v1_vehicles__vehicle_id__gps_quarantine__quarantine_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vehicles/{vehicle_id}/gps/track": {
         parameters: {
             query?: never;
@@ -9024,6 +9067,52 @@ export interface components {
              * @enum {string}
              */
             status: "SUSPENDED" | "REVOKED";
+        };
+        /** QuarantineDiscardIn */
+        QuarantineDiscardIn: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * QuarantineOut
+         * @description Entrée de quarantaine d'un point refusé pour horodatage futur (0094).
+         *
+         *     Les deux horodatages sont exposés tels quels, jamais corrigés : le couple
+         *     (recorded_at déclaré par l'équipement, received_at de la passerelle) est
+         *     la preuve du décalage.
+         */
+        QuarantineOut: {
+            /** Accuracy M */
+            accuracy_m?: number | null;
+            /** Device Id */
+            device_id: string;
+            /** Discard Reason */
+            discard_reason?: string | null;
+            /** Heading Deg */
+            heading_deg?: number | null;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /**
+             * Quarantine Id
+             * Format: uuid
+             */
+            quarantine_id: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Speed Kmh */
+            speed_kmh?: number | null;
+            /** Status */
+            status: string;
         };
         /** ReadinessDecisionOut */
         ReadinessDecisionOut: {
@@ -21302,6 +21391,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gps_quarantine_api_v1_vehicles__vehicle_id__gps_quarantine_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                vehicle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_gps_quarantine_api_v1_vehicles__vehicle_id__gps_quarantine__quarantine_id__discard_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                vehicle_id: string;
+                quarantine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineDiscardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineOut"];
                 };
             };
             /** @description Validation Error */

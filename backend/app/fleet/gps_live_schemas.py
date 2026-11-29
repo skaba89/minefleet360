@@ -68,3 +68,30 @@ class DriverAccountIn(BaseModel):
 
 class DriverAccountOut(BaseModel):
     user_account_id: uuid.UUID | None
+
+
+class QuarantineOut(BaseModel):
+    """Entrée de quarantaine d'un point refusé pour horodatage futur (0094).
+
+    Les deux horodatages sont exposés tels quels, jamais corrigés : le couple
+    (recorded_at déclaré par l'équipement, received_at de la passerelle) est
+    la preuve du décalage."""
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    quarantine_id: uuid.UUID = Field(validation_alias="gps_quarantine_id")
+    device_id: str
+    latitude: float
+    longitude: float
+    speed_kmh: float | None = None
+    accuracy_m: float | None = None
+    heading_deg: float | None = None
+    recorded_at: AwareDatetime
+    received_at: AwareDatetime
+    status: str
+    discard_reason: str | None = None
+
+
+class QuarantineDiscardIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=500)
