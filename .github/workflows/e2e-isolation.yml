@@ -167,6 +167,17 @@ jobs:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.field.config.ts
 
+      - name: Persist failed-run traces (step-level diagnosis)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-field-failure-evidence
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Remove ephemeral credentials and traces
         if: always()
         run: |
@@ -282,6 +293,17 @@ jobs:
         env:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.demo.config.ts
+
+      - name: Persist failed-run traces (step-level diagnosis)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-journeys-failure-evidence
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Remove ephemeral credentials and traces
         if: always()
