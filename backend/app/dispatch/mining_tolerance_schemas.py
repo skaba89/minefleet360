@@ -36,6 +36,13 @@ class ToleranceQualificationDecisionOut(BaseModel):
     status: Literal["APPROVED", "RETIRED"]
 
 
+class SurveyorOut(BaseModel):
+    """Minimal responsible-surveyor entry for the propose form picker."""
+
+    user_account_id: UUID
+    display_name: str
+
+
 class ToleranceQualificationOut(BaseModel):
     """One qualification of the site listing; a report may only reference an
     APPROVED one, but the listing stays historical and shows every status."""

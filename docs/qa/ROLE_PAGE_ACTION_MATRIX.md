@@ -214,7 +214,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `dispatch.weighing.approve` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/approve` | `OPS_MANAGER` |
 | `dispatch.weighing.correct` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/void`<br>`POST /weighing-tickets/{weighing_ticket_id}/correct` | `OPS_MANAGER` |
 | `dispatch.indicators.read` | 1c | `GET /dispatch-indicators` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
-| `dispatch.readiness.read` | 2a | `GET /sites/{site_id}/mining/revisions`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/route-preview`<br>`GET /sites/{site_id}/mining/tolerance-qualifications` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `dispatch.readiness.read` | 2a | `GET /sites/{site_id}/mining/revisions`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/route-preview`<br>`GET /sites/{site_id}/mining/tolerance-qualifications`<br>`GET /sites/{site_id}/mining/surveyors` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `dispatch.readiness.record` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`POST /sites/{site_id}/mining/tolerance-qualifications`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.readiness.reject` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject` | `HSE`, `OPS_MANAGER` |
 | `dispatch.readiness.approve` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve` | `HSE`, `OPS_MANAGER` |
@@ -281,19 +281,19 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 74 | 145 |
-| `DIRECTION` | 46 | 114 |
-| `OPS_MANAGER` | 95 | 205 |
-| `DISPATCHER` | 39 | 93 |
+| `TENANT_ADMIN` | 74 | 146 |
+| `DIRECTION` | 46 | 115 |
+| `OPS_MANAGER` | 95 | 206 |
+| `DISPATCHER` | 39 | 94 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 43 | 115 |
+| `WORKSHOP_CHIEF` | 43 | 116 |
 | `MECHANIC` | 18 | 49 |
 | `STOREKEEPER` | 17 | 50 |
 | `FUEL_MANAGER` | 28 | 63 |
-| `HSE` | 38 | 92 |
-| `FINANCE` | 32 | 71 |
-| `AUDITOR` | 46 | 116 |
+| `HSE` | 38 | 93 |
+| `FINANCE` | 32 | 72 |
+| `AUDITOR` | 46 | 117 |
 
 ## 6. Anomalies détectées mécaniquement
 

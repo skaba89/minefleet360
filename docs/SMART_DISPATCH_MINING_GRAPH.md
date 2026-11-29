@@ -107,3 +107,25 @@ Isolation : une qualification d'un autre tenant est indiscernable d'une
 qualification inconnue (404) ; pour un persona de portée SITE, un site étranger
 est d'abord refusé par la portée (403). Le premier accès SQL de chaque route est
 filtré par tenant, avant toute écriture et tout audit.
+
+## Écran /mine : qualifications et relevés (Phase 12)
+
+La boucle readiness devient pilotable depuis l'UI sous `dispatch.readiness.*`
+(permissions générées, jamais codées en dur) :
+
+- **Liste des qualifications** du site (tous statuts) avec statut, tolérance,
+  source, méthode, précision, date du levé et référentiel ; actions par ligne :
+  « Approuver » (PROPOSED, `readiness.approve`) et « Retirer » (PROPOSED ou
+  APPROVED, `readiness.record`).
+- **Proposition** (`readiness.record`) : formulaire complet de la preuve du
+  levé — tolérance, source, méthode, précision, date du jour ou passée,
+  référentiel, justification — et **sélecteur du responsable du levé** alimenté
+  par `GET /sites/{site_id}/mining/surveyors` (collègues actifs du tenant) :
+  `GET /users` reste réservé à l'identité (TENANT_ADMIN, HR), les proposeurs ne
+  l'ont pas.
+- **Enregistrement d'un relevé** (`readiness.record`, levé en brouillon) :
+  sélecteur restreint aux qualifications APPROVED, tolérance préremplie depuis
+  la qualification choisie — le serveur exige l'égalité exacte.
+
+Les quatre yeux restent service-enforced : l'UI ne fait que traduire les
+contrats ; un contournement côté client est refusé par le serveur.

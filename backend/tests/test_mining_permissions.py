@@ -63,6 +63,7 @@ def test_matrix_declares_readiness_permissions() -> None:
         ("GET", f"{base}/{{report_id}}/review", 200),
         ("GET", "/sites/{site_id}/mining/revisions/{revision_id}/route-preview", 200),
         ("GET", qualifications, 200),
+        ("GET", "/sites/{site_id}/mining/surveyors", 200),
     ]
     assert [
         (r.method, r.path, r.success) for r in matrix.permissions["dispatch.readiness.record"].routes

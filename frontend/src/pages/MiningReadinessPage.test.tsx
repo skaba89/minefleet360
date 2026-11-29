@@ -69,6 +69,38 @@ const review = {
 };
 
 const REPORTS = "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports";
+const QUALIFICATIONS = "/sites/{site_id}/mining/tolerance-qualifications";
+
+const proposedQualification = {
+  qualification_id: "qual-proposee",
+  status: "PROPOSED",
+  tolerance_m: 1.5,
+  survey_source: "Campagne topo",
+  measurement_method: "Traverse totale",
+  instrument_precision_m: 0.02,
+  surveyed_on: "2026-11-19",
+  responsible_user_id: "u9",
+  referential_version: "topo-ref-v3",
+  justification: "Levé périmétrique",
+  proposed_by: "u1",
+  approved_by: null,
+  created_at: "2026-11-20T07:00:00Z",
+  approved_at: null,
+  retired_at: null,
+};
+const approvedQualification = {
+  ...proposedQualification,
+  qualification_id: "qual-approuvee",
+  status: "APPROVED",
+  tolerance_m: 2,
+  measurement_method: "GNSS RTK",
+  approved_by: "u8",
+  approved_at: "2026-11-20T08:00:00Z",
+};
+const surveyors = [
+  { user_account_id: "u9", display_name: "Topographe Test" },
+  { user_account_id: "u1", display_name: "Exploitation Test" },
+];
 
 function mockRead() {
   vi.mocked(read)
@@ -78,6 +110,8 @@ function mockRead() {
       if (path === `${REPORTS}/{report_id}/review`) return review as never;
       if (path === `${REPORTS}/{report_id}`) return detail as never;
       if (path === REPORTS) return { items: [report], next_cursor: null } as never;
+      if (path === QUALIFICATIONS) return [proposedQualification, approvedQualification] as never;
+      if (path === "/sites/{site_id}/mining/surveyors") return surveyors as never;
       throw new Error(`chemin inattendu : ${path}`);
     });
 }
@@ -169,10 +203,15 @@ it("signale l'erreur du serveur quand la décision est refusée", async () => {
       request_id: null,
     }),
   );
-  fireEvent.change(screen.getByLabelText(/Motif/), {
+  fireEvent.click(screen.getByLabelText(/Motif/), {
     target: { value: "Je valide mon propre relevé." },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Approuver" }));
+  // Le bouton « Approuver » du panneau de décision est le submit du formulaire ;
+  // le bouton de ligne des qualifications porte le même nom accessible.
+  const approveSubmit = screen
+    .getAllByRole("button", { name: "Approuver" })
+    .find((b) => (b as HTMLButtonElement).type === "submit")!;
+  fireEvent.click(approveSubmit);
   expect(await screen.findByText(/autre personne que son auteur/)).toBeTruthy();
 });
 
@@ -200,6 +239,8 @@ it("permet à la direction de publier un relevé propre après les deux approbat
     if (path === `${REPORTS}/{report_id}/review`) return completeReview as never;
     if (path === `${REPORTS}/{report_id}`) return { summary: cleanReport, findings: [] } as never;
     if (path === REPORTS) return { items: [cleanReport], next_cursor: null } as never;
+    if (path === QUALIFICATIONS) return [proposedQualification, approvedQualification] as never;
+    if (path === "/sites/{site_id}/mining/surveyors") return surveyors as never;
     throw new Error(`chemin inattendu : ${path}`);
   });
 
@@ -216,5 +257,85 @@ it("permet à la direction de publier un relevé propre après les deux approbat
     expect(call).toHaveBeenCalledWith("post", `${REPORTS}/{report_id}/publish`, {
       path: { site_id: "s1", revision_id: "rev-1", report_id: "rep-1" },
     }),
+  );
+});
+
+it("liste les qualifications et soumet une proposition complète (OPS)", async () => {
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Proposer une qualification" }));
+  expect(await screen.findByText(/Proposer une qualification de tolérance/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Tolérance \(m/), { target: { value: "1.5" } });
+  fireEvent.change(screen.getByLabelText(/Source du levé/), { target: { value: "Campagne topo 2026-11" } });
+  fireEvent.change(screen.getByLabelText(/Méthode de mesure/), { target: { value: "Traverse totale" } });
+  fireEvent.change(screen.getByLabelText(/Précision d'instrument/), { target: { value: "0.02" } });
+  fireEvent.change(screen.getByLabelText(/Date du levé/), { target: { value: "2026-11-20" } });
+  fireEvent.change(screen.getByLabelText(/Version du référentiel/), { target: { value: "topo-ref-v3" } });
+  fireEvent.change(screen.getByLabelText(/Justification technique/), {
+    target: { value: "Levé périmétrique du réseau." },
+  });
+  fireEvent.change(screen.getByLabelText(/Responsable du levé/), { target: { value: "u9" } });
+  fireEvent.click(screen.getByRole("button", { name: "Proposer" }));
+  await waitFor(() =>
+    expect(call).toHaveBeenCalledWith(
+      "post",
+      QUALIFICATIONS,
+      expect.objectContaining({
+        path: { site_id: "s1" },
+        body: {
+          tolerance_m: 1.5,
+          survey_source: "Campagne topo 2026-11",
+          measurement_method: "Traverse totale",
+          instrument_precision_m: 0.02,
+          surveyed_on: "2026-11-20",
+          referential_version: "topo-ref-v3",
+          justification: "Levé périmétrique du réseau.",
+          responsible_user_id: "u9",
+        },
+      }),
+    ),
+  );
+});
+
+it("gère les actions de cycle de vie selon les permissions (HSE)", async () => {
+  grants = [{ role_code: "HSE", scope_type: "TENANT", site_id: null }];
+  show();
+  // HSE approuve une qualification proposée mais ne peut ni proposer ni retirer.
+  fireEvent.click(await screen.findByRole("button", { name: "Approuver" }));
+  expect(await screen.findByText(/engage les quatre yeux/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Proposer une qualification" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retirer" })).toBeNull();
+  const approveButtons = screen.getAllByRole("button", { name: "Approuver" });
+  fireEvent.click(approveButtons[approveButtons.length - 1]!);
+  await waitFor(() =>
+    expect(call).toHaveBeenCalledWith(
+      "post",
+      `${QUALIFICATIONS}/{qualification_id}/approve`,
+      expect.objectContaining({
+        path: { site_id: "s1", qualification_id: "qual-proposee" },
+      }),
+    ),
+  );
+});
+
+it("enregistre un relevé depuis la qualification approuvée (OPS)", async () => {
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Enregistrer un relevé de préparation" }));
+  const selector = (await screen.findByLabelText(/Qualification du levé/)) as HTMLSelectElement;
+  const values = Array.from(selector.options).map((o) => o.value);
+  expect(values).toContain("qual-approuvee");
+  expect(values).not.toContain("qual-proposee");
+  fireEvent.change(selector, { target: { value: "qual-approuvee" } });
+  const tolerance = (await screen.findByLabelText(/Tolérance appliquée/)) as HTMLInputElement;
+  await waitFor(() => expect(tolerance.value).toBe("2"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer le relevé" }));
+  await waitFor(() =>
+    expect(call).toHaveBeenCalledWith(
+      "post",
+      REPORTS,
+      expect.objectContaining({
+        path: { site_id: "s1", revision_id: "rev-1" },
+        body: { tolerance_m: 2, tolerance_qualification_id: "qual-approuvee" },
+      }),
+    ),
   );
 });

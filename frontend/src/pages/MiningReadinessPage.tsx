@@ -9,13 +9,18 @@ import { MINING_DECISION, MINING_DECISION_TONE, MINING_STAGE, label } from "../l
 import { can } from "../lib/permissions";
 import { formatDateTime } from "../lib/time";
 import { useSites } from "../site/SiteContext";
+import { QualificationsSection, RecordReportForm } from "./MiningQualifications";
 
 type Revision = Schemas["ReadinessRevisionOut"];
 type ReportSummary = Schemas["ReadinessReportSummaryOut"];
 type ReviewHistory = Schemas["ReadinessReviewHistoryOut"];
 type Stage = Schemas["ReadinessReviewCreate"]["stage"];
 
-type Panel = { kind: "reject" | "approve"; report: ReportSummary } | { kind: "publish"; report: ReportSummary } | null;
+type Panel =
+  | { kind: "reject" | "approve"; report: ReportSummary }
+  | { kind: "publish"; report: ReportSummary }
+  | { kind: "record" }
+  | null;
 
 /**
  * Revue historique de préparation du réseau minier : rapports figés (preuves),
@@ -55,6 +60,7 @@ export function MiningReadinessPage() {
   const tz = timezoneOf(siteId);
   const items = reports.data?.items ?? [];
   const currentRevision = (revisions.data ?? []).find((revision) => revision.revision_id === revisionId);
+  const recordable = can(me.grants, "dispatch.readiness.record", siteId);
   const refresh = () => {
     setPanel(null);
     void queryClient.invalidateQueries({ queryKey: ["readiness-reports"] });
@@ -96,6 +102,11 @@ export function MiningReadinessPage() {
                 ))}
               </select>
             </label>
+            {recordable && currentRevision?.status === "DRAFT" && (
+              <button type="button" className="primary" onClick={() => setPanel({ kind: "record" })}>
+                Enregistrer un relevé de préparation
+              </button>
+            )}
           </div>
           <DataState
             loading={reports.isLoading}
@@ -151,6 +162,13 @@ export function MiningReadinessPage() {
             onCancel={() => setPanel(null)}
             onDone={refresh}
           />
+        ) : panel.kind === "record" ? (
+          <RecordReportForm
+            siteId={siteId!}
+            revisionId={revisionId}
+            onCancel={() => setPanel(null)}
+            onDone={refresh}
+          />
         ) : (
           <DecisionForm
             panel={panel}
@@ -179,6 +197,7 @@ export function MiningReadinessPage() {
           }}
         />
       )}
+      {readable && <QualificationsSection siteId={siteId!} />}
     </section>
   );
 }

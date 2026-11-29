@@ -36,13 +36,14 @@ class QualificationSummary:
     retired_at: datetime | None
 
 
-def list_site_qualifications(
-    auth: Authorized,
-    *,
-    site_id: UUID,
-    limit: int = 50,
-) -> list[QualificationSummary]:
-    """Qualifications of one site, newest first, every lifecycle status included."""
+@dataclass(frozen=True)
+class SurveyorSummary:
+    user_account_id: UUID
+    display_name: str
+
+
+def _require_site_read(auth: Authorized, site_id: UUID, limit: int) -> None:
+    """Garde commune des lectures readiness du site : permission, limite, existence."""
     scope = evaluate(auth.principal, "dispatch.readiness.read")
     if auth.principal.tenant_kind != "CUSTOMER" or scope is None or not scope.covers_site(site_id):
         raise AppError("PERMISSION_DENIED")
@@ -57,6 +58,16 @@ def list_site_qualifications(
     if site_exists is None:
         # Un site d'un autre tenant est indiscernable d'un identifiant inexistant (isolation ST-02).
         raise AppError("NOT_FOUND")
+
+
+def list_site_qualifications(
+    auth: Authorized,
+    *,
+    site_id: UUID,
+    limit: int = 50,
+) -> list[QualificationSummary]:
+    """Qualifications of one site, newest first, every lifecycle status included."""
+    _require_site_read(auth, site_id, limit)
     rows = auth.db.execute(
         text(
             """
@@ -90,4 +101,31 @@ def list_site_qualifications(
             retired_at=row.retired_at,
         )
         for row in rows
+    ]
+
+
+def list_site_surveyors(
+    auth: Authorized,
+    *,
+    site_id: UUID,
+    limit: int = 100,
+) -> list[SurveyorSummary]:
+    """Active users of the tenant: the responsible-surveyor picker of the
+    qualification propose form. Same readiness.read gate; no role filter, any
+    active colleague can be named responsible for a survey."""
+    _require_site_read(auth, site_id, limit)
+    rows = auth.db.execute(
+        text(
+            """
+            SELECT user_account_id, display_name
+            FROM user_account
+            WHERE tenant_id = :tenant AND status = 'ACTIVE'
+            ORDER BY display_name, user_account_id
+            LIMIT :limit
+            """
+        ),
+        {"tenant": auth.tenant_id, "limit": limit},
+    ).all()
+    return [
+        SurveyorSummary(user_account_id=row.user_account_id, display_name=row.display_name) for row in rows
     ]
