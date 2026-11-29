@@ -47,8 +47,9 @@ from app.dispatch.mining_review_service import (
 from app.dispatch.mining_review_service import (
     reject_readiness_report as reject_service,
 )
-from app.dispatch.mining_tolerance_read import list_site_qualifications
+from app.dispatch.mining_tolerance_read import list_site_qualifications, list_site_surveyors
 from app.dispatch.mining_tolerance_schemas import (
+    SurveyorOut,
     ToleranceQualificationCreated,
     ToleranceQualificationDecisionOut,
     ToleranceQualificationOut,
@@ -132,6 +133,23 @@ def list_mining_tolerance_qualifications(
     return [
         ToleranceQualificationOut.from_summary(summary)
         for summary in list_site_qualifications(auth, site_id=site_id, limit=limit)
+    ]
+
+
+@router.get(
+    "/sites/{site_id}/mining/surveyors",
+    response_model=list[SurveyorOut],
+)
+def list_mining_surveyors(
+    site_id: uuid.UUID,
+    auth: ReadinessRead,
+    limit: int = 100,
+) -> list[SurveyorOut]:
+    """Active users of the tenant, the responsible-surveyor picker of the
+    qualification propose form; the service re-validates the chosen id."""
+    return [
+        SurveyorOut(user_account_id=s.user_account_id, display_name=s.display_name)
+        for s in list_site_surveyors(auth, site_id=site_id, limit=limit)
     ]
 
 

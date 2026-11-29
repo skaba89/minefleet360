@@ -567,3 +567,15 @@ export const MINING_DECISION_TONE: Record<string, "ok" | "bad" | "neutral"> = {
   APPROVED: "ok",
   REJECTED: "bad",
 };
+
+export const MINING_TOLERANCE_STATUS: Record<string, string> = {
+  PROPOSED: "Proposée",
+  APPROVED: "Approuvée",
+  RETIRED: "Retirée",
+};
+
+export const MINING_TOLERANCE_STATUS_TONE: Record<string, "ok" | "bad" | "neutral"> = {
+  PROPOSED: "neutral",
+  APPROVED: "ok",
+  RETIRED: "bad",
+};

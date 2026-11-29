@@ -222,6 +222,20 @@ def test_propose_and_list_validation(api: Api) -> None:
     assert unknown_site.status_code == 404 and unknown_site.json()["code"] == "NOT_FOUND"
 
 
+def test_surveyors_picker_for_the_propose_form(api: Api) -> None:
+    tenant, site, _revision, ops, hse, dispatcher, driver = _base(api)
+    listing = api.client.get(f"{API}/sites/{site}/mining/surveyors", headers=dispatcher.headers)
+    assert listing.status_code == 200, listing.text
+    names = {row["user_account_id"]: row["display_name"] for row in listing.json()}
+    assert str(ops.user_id) in names and str(hse.user_id) in names
+    # Sans readiness.read : refus de permission.
+    refused = api.client.get(f"{API}/sites/{site}/mining/surveyors", headers=driver.headers)
+    assert refused.status_code == 403 and refused.json()["code"] == "PERMISSION_DENIED"
+    # Site inconnu : indiscernable d'un site étranger (persona TENANT_ADMIN).
+    unknown = api.client.get(f"{API}/sites/{uuid4()}/mining/surveyors", headers=tenant.admin.headers)
+    assert unknown.status_code == 404 and unknown.json()["code"] == "NOT_FOUND"
+
+
 def test_full_readiness_loop_over_http(api: Api) -> None:
     _tenant, site, revision, ops, hse, _dispatcher, _driver = _base(api)
     qualification = _propose(api.client, ops.headers, site, ops.user_id).json()["qualification_id"]

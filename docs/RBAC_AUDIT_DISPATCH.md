@@ -95,7 +95,7 @@ Justifications ancrées dans l'existant :
 | mining_review_read.py | historique de revue | `readiness.read` |
 | mining_tolerance_read.py | liste des qualifications d'un site (tous statuts, plus récentes d'abord) | `readiness.read` |
 | mining_report_service.py | enregistrement rapport | `readiness.record` |
-| mining_http.py | routes REST readiness (Phases 6-11 : révisions d'un site, enregistrement, lecture, historique, rejet, approbation, aperçu d'itinéraire du brouillon, profil véhicule facultatif, qualifications de tolérance proposer/lister/approuver/retirer) | `readiness.record` / `readiness.read` / `readiness.reject` / `readiness.approve` |
+| mining_http.py | routes REST readiness (Phases 6-12 : révisions d'un site, enregistrement, lecture, historique, rejet, approbation, aperçu d'itinéraire du brouillon, profil véhicule facultatif, qualifications de tolérance proposer/lister/approuver/retirer, sélecteur de responsable du levé) | `readiness.record` / `readiness.read` / `readiness.reject` / `readiness.approve` |
 | mining_tolerance_service.py | proposition/retrait + approbation | `readiness.record` / `readiness.approve` |
 | mining_review_service.py | rejet motivé / approbation positive | `readiness.reject` / `readiness.approve` |
 | mining_publication_service.py | publication atomique du levé approuvé | `readiness.publish` |
@@ -120,7 +120,10 @@ responsable, double approbation 409, retrait bloquant les nouveaux rapports,
 liste tous statuts, site inconnu/étranger 404 pour un persona TENANT,
 validations de proposition, boucle readiness complète sur HTTP) et
 `frontend/src/pages/MiningReadinessPage.test.tsx` (écran `/mine` : levés,
-relevés, historique, décisions et publication gated par les permissions générées).
+relevés, historique, décisions et publication gated par les permissions
+générées ; qualifications de tolérance listées, proposition complète avec
+responsable du levé, approbation quatre-yeux, retrait, enregistrement d'un
+relevé prérempli depuis la qualification approuvée, gating HSE/dispatcher).
 
 ## 6. Priorités et limites
 

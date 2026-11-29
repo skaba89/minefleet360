@@ -3022,6 +3022,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{site_id}/mining/surveyors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mining Surveyors
+         * @description Active users of the tenant, the responsible-surveyor picker of the
+         *     qualification propose form; the service re-validates the chosen id.
+         */
+        get: operations["list_mining_surveyors_api_v1_sites__site_id__mining_surveyors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{site_id}/mining/tolerance-qualifications": {
         parameters: {
             query?: never;
@@ -10065,6 +10086,19 @@ export interface components {
              * Format: uuid
              */
             site_id: string;
+        };
+        /**
+         * SurveyorOut
+         * @description Minimal responsible-surveyor entry for the propose form picker.
+         */
+        SurveyorOut: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * User Account Id
+             * Format: uuid
+             */
+            user_account_id: string;
         };
         /** TankCreate */
         TankCreate: {
@@ -19152,6 +19186,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoutePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_mining_surveyors_api_v1_sites__site_id__mining_surveyors_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyorOut"][];
                 };
             };
             /** @description Validation Error */
