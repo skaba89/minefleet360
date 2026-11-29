@@ -47,25 +47,28 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 
 | Module | Fonctionnalité | État | Preuve | Écart | Priorité | Action |
 |---|---|---|---|---|---|---|
-| Dispatch | Lecture cohérente et prévalidation du brouillon | COMPLET ET VÉRIFIÉ (DEV) | 70 tests ciblés sur cette branche, dont deux parcours PostGIS | Revue et recette | P0 | Soumettre le lot |
-| Dispatch | Rapport persistant, revues technique et HSE | ABSENT | Schéma à la tête 0088 et service de lecture | Traçabilité et protection contre les changements après revue | P0 | Persister le rapport et identifier le jeu de données contrôlé |
-| Flotte | Profils techniques versionnés | PARTIEL | #592, migration 0088 | Approbation, échéance et justificatifs | P0 | Rattacher la qualification à la version |
+| Dispatch | Lecture cohérente et prévalidation du brouillon | COMPLET ET VÉRIFIÉ (DEV) | Lot fusionné ; 70 tests ciblés dont deux parcours PostGIS | Recette terrain | P1 | Recette terrain sur staging |
+| Dispatch | Rapport persistant, revues technique et HSE | COMPLET ET VÉRIFIÉ (DEV) | 30 tests miniers verts (29 nov) : record avec preuve d'état → revues TECHNICAL/HSE 4 yeux, chaque étape une fois, sources verrouillées dans la transaction → publication + gel du graphe | Recette terrain | P1 | Recette terrain du cycle complet sur staging |
+| Flotte | Profils techniques versionnés | COMPLET ET VÉRIFIÉ (DEV) | #592 et #620 : approbation 4 yeux avec justification et échéance, profil expiré rejeté, résolveur avec repli (5 tests dédiés, 29 nov) | Recette terrain | P1 | Recette terrain du cycle d'approbation |
 | GPS | Gestion des événements tardifs et futurs | COMPLET ET VÉRIFIÉ (DEV) | #575, #621 (0094) et #622 (contrat d'états) | Conservation brute §1.5 | P1 | Avis juriste requis avant le ledger brut |
 | Exploitation | Restauration depuis un coffre externe réel | BLOQUÉ | Protocole de restauration et dossier GO/NO-GO | Exercice sur coffre réel et RPO/RTO à mesurer | P0 | Faire exécuter le protocole sur la sauvegarde de recette |
 | Mobile et GPS | Qualification terrain | BLOQUÉ | Protocoles Android et traceur du dossier QA | Appareils, modèle et firmware à qualifier | P0 | Essais sur équipements identifiés |
 
-## 5. Preuve exécutée ce 27 nov
+## 5. Preuves exécutées (27 et 29 nov)
 
 1. **Sync double** (matin + après-midi) : main 9/9 ×2, aucune PR en erreur à l'instant vérifié.
 2. **Diagnostic flake #572 complet** : logs job récupérés (curl -L), croisement avec l'échec main@5daf68f0, reprise auto confirmée, retour 9/9, commentaire de diagnostic posté sur la PR — code dispatch innocenté.
 3. **#575 drapeaux qualité** (fusionnée le 27 nov) : réglages `gps_late_threshold_seconds`/`gps_clock_skew_tolerance_seconds` bornés, colonnes 0084, calcul dans la transaction d'ingestion, 4 scénarios API attente réelle, CI 9/9 ; distinction documentée avec `negative_skew_count` de `/gps/metrics`.
 4. **Inventaire re-mesuré** (§3) et **document de continuité mis à jour** (ce fichier, via PR).
+5. **29 nov — écart GPS §1.3 clos** : #621 quarantaine de l'horodatage futur tracée hors rétention (migration 0094), puis #622 contrat du recalcul des états après tardive (`test_gps_late_state_contract.py` : la mesure la plus récente fait foi, transitions au temps mesuré, cycle SIGNAL_LOST au `max(opened_at, recorded_at)`, balayage désormais testé) ; suite complète locale **7 116 passés / 0 échec** ; CI 9/9 sur les deux fusions.
+6. **29 nov — matrice réconciliée par preuve** : la ligne « Rapport persistant, revues technique et HSE » (marquée ABSENT depuis le 27 nov) était **clos par le code mais pas par la preuve** — chaîne vérifiée bout en bout par **35 tests miniers verts** : enregistrement du rapport avec preuve d'état et tolérance qualifiée, revues TECHNICAL (OPS_MANAGER) et HSE (rôle assorti, chaque étape une fois, sources verrouillées dans la transaction, rejet documenté et audité), publication et gel du graphe ; approbation du profil 4 yeux avec justification et échéance. Lignes 50-52 corrigées en conséquence : tous les items restants de la matrice (coffre réel, qualification terrain, avis juriste §1.5) sont bornés par une autorisation ou un input humain.
+7. **29 nov — artefact documenté** : le fixture `database` dégrade la base de test à `base` avant chaque module ; sur une base **peuplée** par une suite précédente, le downgrade viole `mining_route_revision_status_check` (statuts introduits par les migrations récentes). Réinitialiser la base entre suites indépendantes (`scripts/reset-test-db.sh`) — usage, pas un défaut produit.
 
 ## 6. Tests — réussis / échoués / non exécutés
 
-- **Réussis** : CI 9/9 sur main `c2ed25d3` et #591 ; suites offline e2e-field 28/28 (dans CI #575) ; ruff 0 erreur (5 fichiers #575) ; harnais contractuel 13/13 ; réglages Settings vérifiés par lecture (10 s/2 s en test).
+- **Réussis** : CI 9/9 sur main `c2ed25d3` et #591 ; suites offline e2e-field 28/28 (dans CI #575) ; ruff 0 erreur (5 fichiers #575) ; harnais contractuel 13/13 ; réglages Settings vérifiés par lecture (10 s/2 s en test). **29 nov** : 35 tests miniers verts (rapport/revues/publication/verrous/permissions/preview PostGIS/approbation profil) ; suite backend complète locale **7 116 passés / 0 échec** (PostgreSQL local) ; ruff et mypy 0 erreur.
 - **Échoués (puis résolus)** : flake e2e chromium hors-ligne sur #572 (job repris, 9/9) — cf. §2.
-- **Non exécutés** : suite backend complète locale (sandbox sans PostgreSQL) ; 28 specs Playwright hors CI ; tests de charge GPS/SSE ; restauration sur coffre externe (R1).
+- **Non exécutés** : 28 specs Playwright hors CI ; tests de charge GPS/SSE ; restauration sur coffre externe (R1).
 
 ## 7. Score de maturité et verdict (repris, non réinventé)
 
@@ -97,7 +100,7 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 
 ## 11. Prochaine action prioritaire
 
-1. Faire relire la lecture PostGIS de prévalidation, puis persister les constats avec leur tolérance et une référence aux données inspectées. Préparer ensuite la revue technique et HSE à quatre yeux.
+1. **Recette terrain (humain)** des lots clos en CI : cycle dispatch rapport → revues 4 yeux → publication, et cycle d'approbation du profil technique ; puis revue et recette des items marqués COMPLET ET VÉRIFIÉ (DEV).
 2. **Approbation humaine** des étapes ①-④ du plan VPS (`docs/ops/PLAN_CUTOVER_VPS.md`) ; aligner `~/minefleet360` sur git selon le plan en 4 étapes.
 3. **GPS, après décision sur la rétention** : tranche suivante du §1.3 — **conservation brute `telematics_raw_event`** (ledger d'ingestion avec issue de traitement, rétention courte par défaut, purge tracée ; prépare la quarantaine de l'horodatage futur ; bornée par l'avis juriste sur la rétention).
 4. Stabilisation du flake e2e hors-ligne (retry ciblé + diagnostic persisté) — à coordonner avec le flux dispatch propriétaire des specs.
