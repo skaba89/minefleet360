@@ -85,9 +85,7 @@ def test_point_tardif_plus_ancien_ne_touche_aucun_etat(client: TestClient, w: Wo
         # Les trois mesures sont conservées, dans l'ordre chronologique mesuré.
         mesurees = [
             r.recorded_at
-            for r in db.execute(
-                text("SELECT recorded_at FROM fleet_gps_position ORDER BY recorded_at")
-            ).all()
+            for r in db.execute(text("SELECT recorded_at FROM fleet_gps_position ORDER BY recorded_at")).all()
         ]
         assert len(mesurees) == 4 and mesurees == sorted(mesurees)
     finally:
@@ -186,7 +184,4 @@ def test_signal_lost_ferme_a_la_reprise_mesuree(client: TestClient, w: World) ->
     # détection (max(opened_at, recorded_at)) : ici le point tardif de la reprise
     # est antérieur à l'ouverture du balayage, la fermeture porte donc l'ouverture.
     assert fermee["closed_at"] == start + timedelta(minutes=6)
-    assert all(
-        a["closed_at"] is not None
-        for a in _alerts(client, w.ops.headers, kind="SIGNAL_LOST")
-    )
+    assert all(a["closed_at"] is not None for a in _alerts(client, w.ops.headers, kind="SIGNAL_LOST"))
