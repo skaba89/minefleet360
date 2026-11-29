@@ -3111,6 +3111,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Mining Vehicle Profile
+         * @description First approval records the primary approver on the DRAFT profile (pending
+         *     counter-signature); an independent approver completes the four-eyes approval.
+         *     Documentation only: never an operational authorization, never GPS snapping.
+         */
+        post: operations["approve_mining_vehicle_profile_api_v1_sites__site_id__mining_vehicles__vehicle_id__profiles__profile_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{site_id}/reactivate": {
         parameters: {
             query?: never;
@@ -11255,6 +11277,28 @@ export interface components {
              */
             vehicle_id: string;
         };
+        /** VehicleProfileApprovalIn */
+        VehicleProfileApprovalIn: {
+            /** Effective Until */
+            effective_until?: string | null;
+            /** Justification */
+            justification: string;
+        };
+        /** VehicleProfileApprovalOut */
+        VehicleProfileApprovalOut: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Status */
+            status: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
         /** VehicleReliability */
         VehicleReliability: {
             /** Availability Percent */
@@ -19361,6 +19405,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToleranceQualificationDecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_mining_vehicle_profile_api_v1_sites__site_id__mining_vehicles__vehicle_id__profiles__profile_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+                vehicle_id: string;
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VehicleProfileApprovalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleProfileApprovalOut"];
                 };
             };
             /** @description Validation Error */
