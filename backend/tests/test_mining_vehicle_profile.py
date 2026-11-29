@@ -48,7 +48,9 @@ def test_technical_profile_constraints(api: Api) -> None:
         with rejected(conn, "23505"):
             conn.execute(insert, params)
         conn.execute(insert, {**params, "version": 2})
-        with rejected(conn, "42501"):
+        # 0093 : un UPDATE direct ne peut pas approbiter — le CHECK d'approbation
+        # complète (23514) refuse un APPROVED sans les deux signatures distinctes.
+        with rejected(conn, "23514"):
             conn.execute(text("UPDATE mining_vehicle_profile SET status = 'APPROVED'"))
         with rejected(conn, "42501"):
             conn.execute(text("DELETE FROM mining_vehicle_profile"))

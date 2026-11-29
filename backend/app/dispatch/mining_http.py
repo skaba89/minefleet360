@@ -18,6 +18,13 @@ from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.dispatch.mining_preview import preview_draft_route
+from app.dispatch.mining_profile_approval import (
+    approve_vehicle_profile as approve_profile_service,
+)
+from app.dispatch.mining_profile_schemas import (
+    VehicleProfileApprovalIn,
+    VehicleProfileApprovalOut,
+)
 from app.dispatch.mining_publication_service import publish_mining_revision as publish_revision_service
 from app.dispatch.mining_report_read import (
     get_readiness_report as get_report,
@@ -183,6 +190,34 @@ def retire_mining_tolerance_qualification(
     retired = retire_qualification_service(auth, site_id=site_id, qualification_id=qualification_id)
     auth.db.commit()  # the qualification service stages in the caller's transaction; the route is the caller
     return ToleranceQualificationDecisionOut(qualification_id=retired, status="RETIRED")
+
+
+@router.post(
+    "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{version}/approve",
+    response_model=VehicleProfileApprovalOut,
+)
+def approve_mining_vehicle_profile(
+    site_id: uuid.UUID,
+    vehicle_id: uuid.UUID,
+    version: int,
+    body: VehicleProfileApprovalIn,
+    auth: ReadinessApprove,
+) -> VehicleProfileApprovalOut:
+    """First approval records the primary approver on the DRAFT profile (pending
+    counter-signature); an independent approver completes the four-eyes approval.
+    Documentation only: never an operational authorization, never GPS snapping."""
+    profile_id, status = approve_profile_service(
+        auth,
+        site_id=site_id,
+        vehicle_id=vehicle_id,
+        version=version,
+        justification=body.justification,
+        effective_until=body.effective_until,
+    )
+    auth.db.commit()  # the approval service stages in the caller's transaction; the route is the caller
+    return VehicleProfileApprovalOut(
+        profile_id=profile_id, vehicle_id=vehicle_id, version=version, status=status
+    )
 
 
 @router.get(

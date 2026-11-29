@@ -24,8 +24,10 @@ def resolve_vehicle_profile(
 ) -> VehicleProfile:
     """Build the advisory profile of a vehicle parked at the requested site.
 
-    One SQL statement reads the vehicle, its active category and its latest
-    technical profile under the same PostgreSQL MVCC snapshot. A vehicle from
+    One SQL statement reads the vehicle, its active category and its technical
+    profile under the same PostgreSQL MVCC snapshot. An APPROVED version still
+    inside its validity window wins over any draft; an expired or missing
+    approval falls back to the latest ingested draft. A vehicle from
     another tenant is indistinguishable from a missing one (404); a vehicle
     parked elsewhere is a permission problem (403); missing technical evidence
     or a retired category is an unresolvable reference (422).
@@ -44,7 +46,11 @@ def resolve_vehicle_profile(
                      max_uphill_permille, max_downhill_permille
               FROM mining_vehicle_profile
               WHERE tenant_id = :tenant AND vehicle_id = :vehicle
-              ORDER BY version DESC LIMIT 1
+              ORDER BY
+                (status = 'APPROVED'
+                 AND (effective_until IS NULL OR effective_until > now())) DESC,
+                version DESC
+              LIMIT 1
             )
             SELECT v.site_id, v.vehicle_category_id, c.is_active,
                    p.max_gross_mass_kg, p.height_mm, p.width_mm, p.length_mm,
