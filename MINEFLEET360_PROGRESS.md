@@ -41,7 +41,7 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 
 - **Vérifié (nouveau)** : **drapeaux de qualité GPS §1.3** `late`/`clock_skew_suspect` évalués à l'ingestion, seuils configurables, 4 scénarios par vraie API avec attente réelle (#575, 0084) ; **simulateur service-level §1.3** 5 scénarios (#562) ; **harnais contractuel d'adaptateurs** 13 tests (#546).
 - **Présent non validé (nouveau, terrain)** : **dispatch minier réseau** — fermetures de pistes, restrictions directionnelles/dimensionnelles, gabarits, pentes, prévisualisation d'itinéraires, profils techniques versionnés (#569→#592) : en CI verte, aucune validation terrain.
-- **Écarts GPS restants (§1.3/§1.5)** : recalcul des états après tardif ; quarantaine de l'horodatage futur ; conservation brute `telematics_raw_event` (rétention : avis juriste requis).
+- **Écarts GPS restants (§1.5)** : conservation brute `telematics_raw_event` (rétention : avis juriste requis). Les deux autres écarts §1.3 sont clos : recalcul des états après tardif (politique « la mesure la plus récente fait foi », transitions chronologiques, cycle SIGNAL_LOST au temps mesuré — contrat matérialisé par `test_gps_late_state_contract.py`, #622) ; quarantaine de l'horodatage futur tracée hors rétention (#621, 0094).
 
 ### Matrice de reprise du 27 novembre
 
@@ -50,7 +50,7 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 | Dispatch | Lecture cohérente et prévalidation du brouillon | COMPLET ET VÉRIFIÉ (DEV) | 70 tests ciblés sur cette branche, dont deux parcours PostGIS | Revue et recette | P0 | Soumettre le lot |
 | Dispatch | Rapport persistant, revues technique et HSE | ABSENT | Schéma à la tête 0088 et service de lecture | Traçabilité et protection contre les changements après revue | P0 | Persister le rapport et identifier le jeu de données contrôlé |
 | Flotte | Profils techniques versionnés | PARTIEL | #592, migration 0088 | Approbation, échéance et justificatifs | P0 | Rattacher la qualification à la version |
-| GPS | Gestion des événements tardifs et futurs | PARTIEL | #575 et audit GPS | Recalcul et quarantaine | P0 | Tester les événements futurs hors rétention brute |
+| GPS | Gestion des événements tardifs et futurs | COMPLET ET VÉRIFIÉ (DEV) | #575, #621 (0094) et #622 (contrat d'états) | Conservation brute §1.5 | P1 | Avis juriste requis avant le ledger brut |
 | Exploitation | Restauration depuis un coffre externe réel | BLOQUÉ | Protocole de restauration et dossier GO/NO-GO | Exercice sur coffre réel et RPO/RTO à mesurer | P0 | Faire exécuter le protocole sur la sauvegarde de recette |
 | Mobile et GPS | Qualification terrain | BLOQUÉ | Protocoles Android et traceur du dossier QA | Appareils, modèle et firmware à qualifier | P0 | Essais sur équipements identifiés |
 

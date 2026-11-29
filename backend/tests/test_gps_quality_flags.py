@@ -11,8 +11,11 @@ tolérance de décalage 2 s. Aucun horodatage n'est corrigé : les drapeaux
 capturent l'évaluation faite à l'ingestion.
 
 Écart assumé (§1.3) : le « recalcul des états/géofences » après position
-tardive n'est pas implémenté — le drapeau est stocké, l'historique reste
-cohérent ; la quarantaine brute (§1.5) reste ouverte.
+tardive est clos par la politique du moteur d'alertes, matérialisée par
+le contrat `test_gps_late_state_contract.py` (#622) : la mesure la plus
+récente fait foi, les transitions suivent le temps mesuré, le cycle
+SIGNAL_LOST se ferme au `max(opened_at, recorded_at)`. La conservation
+brute (§1.5) reste ouverte, bornée par l'avis juriste sur la rétention.
 """
 
 import os
