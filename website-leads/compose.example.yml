@@ -1,0 +1,34 @@
+# Préparation uniquement : à ne pas appliquer sans approbation. Aucun réseau commun avec l'application métier.
+name: minefleet-site
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  pids_limit: 128
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+services:
+  site:
+    <<: *hardening
+    image: ${SITE_IMAGE:?digest requis}
+    networks: [site]
+    ports: ["127.0.0.1:8480:8080"]
+    cpus: 0.5
+    mem_limit: 128m
+  leads:
+    <<: *hardening
+    image: ${LEADS_IMAGE:?digest requis}
+    networks: [site]
+    environment:
+      LEADS_DATABASE: /data/leads.db
+      LEADS_ORIGIN: ${LEADS_ORIGIN:?}
+      LEADS_RETENTION_DAYS: ${LEADS_RETENTION_DAYS:?durée à décider}
+    env_file: [{ path: ./leads.env, required: false }]
+    volumes: ["leads-data:/data"]
+    cpus: 0.5
+    mem_limit: 192m
+networks:
+  site: {}
+volumes:
+  leads-data: {}
