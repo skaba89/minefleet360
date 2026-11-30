@@ -1,0 +1,93 @@
+---
+import Ledger from './Ledger.astro';
+import Status from './Status.astro';
+import { equipment, faq, href, leadsEnabled, levelLabel, link, moduleById, modules, offers, pages, sectors, site, statusLabel, t, type Lang, type Page } from '../lib/data';
+interface Props { page: Page; lang: Lang }
+const { page, lang } = Astro.props;
+const tr = (fr: string, en: string) => (lang === 'fr' ? fr : en);
+const at = (kind: 'sector' | 'article') => pages.filter((p) => p.kind === kind);
+const draft = tr('Document en attente de validation juridique. Il ne doit pas être publié en l\'état.', 'Document awaiting legal approval. It must not be published as is.');
+const usedIn = page.kind === 'module' ? pages.filter((p) => p.kind === 'sector' && p.sector.modules.includes(page.module.id)) : [];
+---
+<div class="wrap page">
+  <h1>{t(page.title, lang)}</h1>
+  {page.kind !== 'article' && page.kind !== 'sector' && <p class="lead">{t(page.description, lang)}</p>}
+
+  {page.kind === 'platform' && <>
+    <h2>{tr('Un navigateur suffit', 'A browser is all you need')}</h2><p>{tr('L\'application est servie en ligne et s\'adapte aux téléphones. Les équipes d\'exploitation, d\'atelier, HSE et de gestion travaillent sur les mêmes données, chacune dans son périmètre.', 'The application is served online and adapts to phones. Operations, workshop, HSE and management teams work on the same data, each within its scope.')}</p>
+    <h2>{tr('Hors connexion', 'Offline')}</h2><p>{tr('Incidents, inspections, compteurs, pannes, étapes de mission, pesées et demandes de carburant peuvent être saisis sans réseau puis transmis sans doublon. Les réceptions et inventaires de carburant restent en ligne.', 'Incidents, inspections, meters, breakdowns, mission steps, weighings and fuel requests can be captured without a network, then sent without duplicates. Fuel deliveries and stock-taking stay online.')}</p>
+    <h2>{tr('Plusieurs sociétés, plusieurs sites', 'Multiple companies, multiple sites')}</h2><p>{tr('Chaque société est isolée. À l\'intérieur, les droits se règlent par rôle et par site.', 'Each company is isolated. Within it, permissions are set by role and by site.')}</p>
+    <h2>{tr('Intégrations', 'Integrations')}</h2><p>{tr('Une interface de réception GPS au format JSON existe. Les connecteurs ERP, BI et constructeurs ne sont pas développés.', 'A JSON GPS ingestion interface exists. ERP, BI and manufacturer connectors are not built.')} <a href={link('equipment', lang)}>{tr('État des équipements', 'Equipment status')}</a></p>
+  </>}
+
+  {page.kind === 'solutions' && <Ledger items={modules} lang={lang} />}
+
+  {page.kind === 'module' && <>
+    <p><Status status={page.module.status} lang={lang} /></p>
+    <h2>{tr('Le problème', 'The problem')}</h2><p>{t(page.module.problem, lang)}</p>
+    <h2>{page.module.status === 'planned' ? tr('Fonctionnalités envisagées', 'Planned features') : tr('Fonctionnalités', 'Features')}</h2>
+    <ul class="list">{page.module.features.map((f) => <li>{t(f, lang)}</li>)}</ul>
+    <h2>{tr('Limites actuelles', 'Current limits')}</h2><p>{t(page.module.limits, lang)}</p>
+    {usedIn.length > 0 && <><h2>{tr('Cas d\'utilisation', 'Where it is used')}</h2><ul class="inline">{usedIn.map((p) => <li><a href={href(p, lang)}>{t(p.title, lang)}</a></li>)}</ul></>}
+    <p><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a></p>
+  </>}
+
+  {page.kind === 'sectors' && <ul class="ledger two">{at('sector').map((p) => <li><a href={href(p, lang)}>{t(p.title, lang)}</a><span>{t(p.description, lang)}</span></li>)}</ul>}
+  {page.kind === 'sector' && <><p class="lead">{t(page.sector.text, lang)}</p><h2>{tr('Modules concernés', 'Relevant modules')}</h2><Ledger items={page.sector.modules.map(moduleById)} lang={lang} /><p><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a></p></>}
+
+  {page.kind === 'offers' && <><p>{tr('Les tarifs sont établis sur devis. Chaque module indique son état réel.', 'Pricing is by quotation. Each module shows its actual status.')}</p>{offers.map((o) => <section class="offer"><h2>{o.name}</h2><p>{t(o.for, lang)}</p><Ledger items={o.modules.map(moduleById)} lang={lang} /></section>)}<p><a class="cta" href={link('contact', lang)}>{tr('Demander un devis', 'Request a quote')}</a></p></>}
+
+  {page.kind === 'equipment' && <><p>{tr('Un matériel n\'est déclaré compatible qu\'après essai du modèle et de son micrologiciel. Aucun ne l\'est aujourd\'hui.', 'Hardware is declared compatible only after testing the model and its firmware. None is today.')}</p><div class="scroll" tabindex="0" role="region" aria-label={t(page.title, lang)}><table><thead><tr><th scope="col">{tr('Équipement', 'Equipment')}</th><th scope="col">{tr('État', 'Status')}</th><th scope="col">{tr('Précision', 'Details')}</th></tr></thead><tbody>{equipment.map((e) => <tr><th scope="row">{t(e.name, lang)}</th><td>{t(levelLabel[e.level], lang)}</td><td>{t(e.note, lang)}</td></tr>)}</tbody></table></div></>}
+
+  {page.kind === 'resources' && <ul class="ledger two">{at('article').map((p) => <li><a href={href(p, lang)}>{t(p.title, lang)}</a><span>{t(p.description, lang)}</span></li>)}<li><a href={link('faq', lang)}>{tr('Questions fréquentes', 'Frequently asked questions')}</a><span>{tr('Déploiement, traceurs, données et tarifs.', 'Deployment, trackers, data and pricing.')}</span></li></ul>}
+  {page.kind === 'article' && page.article.body.map((p) => <p>{t(p, lang)}</p>)}
+  {page.kind === 'faq' && faq.map((f) => <><h2>{t(f.q, lang)}</h2><p>{t(f.a, lang)}</p></>)}
+
+  {page.kind === 'company' && <>
+    <h2>{tr('Notre objectif', 'Our aim')}</h2><p>{tr(`${site.publisher} (${site.publisherLong}) édite MineFleet360 pour donner aux exploitants guinéens et africains un outil de flotte adapté à leurs sites : français, réseau intermittent, plusieurs sociétés sur un même chantier.`, `${site.publisher} (${site.publisherLong}) publishes MineFleet360 to give operators in Guinea and Africa a fleet tool suited to their sites: French-speaking teams, intermittent networks, several companies on one project.`)}</p>
+    <h2>{tr('Notre règle', 'Our rule')}</h2><p>{tr('Ne rien annoncer qui ne soit démontrable. Chaque module de ce site affiche son état et ses limites.', 'Announce nothing we cannot demonstrate. Every module on this site shows its status and limits.')}</p>
+    <h2>{tr('Partenariats', 'Partnerships')}</h2><p>{tr('Nous étudions les propositions d\'intégrateurs, d\'installateurs et de fabricants prêts à qualifier leur matériel.', 'We welcome integrators, installers and manufacturers ready to have their hardware qualified.')} <a href={link('contact', lang)}>{tr('Nous écrire', 'Write to us')}</a></p>
+  </>}
+
+  {page.kind === 'security' && <>
+    <h2>{tr('En place', 'In place')}</h2><ul class="list">
+      <li>{tr('Isolation des sociétés imposée par PostgreSQL et testée à chaque modification', 'Company isolation enforced by PostgreSQL and tested on every change')}</li>
+      <li>{tr('Droits par rôle et par site, refusés par défaut', 'Permissions by role and site, denied by default')}</li>
+      <li>{tr('Double authentification, obligatoire pour les rôles sensibles', 'Two-factor authentication, mandatory for sensitive roles')}</li>
+      <li>{tr('Journal d\'audit en ajout seul', 'Append-only audit log')}</li>
+      <li>{tr('Images logicielles signées, avec inventaire des composants', 'Signed software images with a component inventory')}</li>
+      <li>{tr('Sauvegarde chiffrée et restauration rejouées automatiquement en environnement d\'essai', 'Encrypted backup and restore replayed automatically in a test environment')}</li></ul>
+    <h2>{tr('Pas encore acquis', 'Not yet achieved')}</h2><ul class="list">
+      <li>{tr('Aucun audit de sécurité indépendant', 'No independent security audit')}</li>
+      <li>{tr('Aucune certification ISO 27001 ni SOC 2', 'No ISO 27001 or SOC 2 certification')}</li>
+      <li>{tr('Aucun engagement chiffré de disponibilité ou de délai de reprise', 'No quantified availability or recovery-time commitment')}</li>
+      <li>{tr('Avis juridique guinéen sur la géolocalisation des salariés à obtenir', 'Guinean legal advice on employee geolocation still to be obtained')}</li></ul>
+  </>}
+
+  {page.kind === 'contact' && (leadsEnabled ? <form method="post" action="/api/leads">
+    <input type="hidden" name="lang" value={lang} />
+    <div class="trap" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+    <label>{tr('Objet', 'Subject')}<select name="kind" required><option value="demo">{tr('Démonstration', 'Demo')}</option><option value="quote">{tr('Devis', 'Quote')}</option><option value="callback">{tr('Rappel téléphonique', 'Call back')}</option><option value="partnership">{tr('Partenariat', 'Partnership')}</option><option value="contact">{tr('Autre', 'Other')}</option></select></label>
+    <label>{tr('Nom', 'Name')}<input name="name" required maxlength="120" autocomplete="name" /></label>
+    <label>{tr('Société', 'Company')}<input name="company" required maxlength="160" autocomplete="organization" /></label>
+    <label>{tr('Adresse e-mail', 'Email')}<input type="email" name="email" required maxlength="254" autocomplete="email" /></label>
+    <label>{tr('Téléphone, avec indicatif (facultatif)', 'Phone with country code (optional)')}<input type="tel" name="phone" maxlength="32" autocomplete="tel" /></label>
+    <label>{tr('Pays', 'Country')}<input name="country" required maxlength="80" autocomplete="country-name" /></label>
+    <label>{tr('Secteur', 'Industry')}<select name="sector"><option value="">{tr('Non précisé', 'Not specified')}</option>{sectors.map((s) => <option value={s.id}>{t(s.name, lang)}</option>)}</select></label>
+    <label>{tr('Nombre de véhicules (facultatif)', 'Number of vehicles (optional)')}<input type="number" name="vehicles" min="0" max="100000" /></label>
+    <fieldset><legend>{tr('Modules souhaités', 'Modules of interest')}</legend>{modules.map((m) => <label class="check"><input type="checkbox" name="modules" value={m.id} /><span>{t(m.name, lang)} ({t(statusLabel[m.status], lang)})</span></label>)}</fieldset>
+    <label>{tr('Besoins matériels (facultatif)', 'Hardware needs (optional)')}<input name="hardware" maxlength="300" /></label>
+    <label>Message<textarea name="message" rows="5" maxlength="4000"></textarea></label>
+    <label class="check"><input type="checkbox" name="consent" value="yes" required /><span>{tr('J\'accepte que ces informations servent à traiter ma demande.', 'I agree to this information being used to handle my request.')} <a href={link('privacy', lang)}>{tr('Confidentialité', 'Privacy')}</a></span></label>
+    <button class="cta" type="submit">{tr('Envoyer la demande', 'Send request')}</button>
+  </form> : <p>{tr('Le formulaire n\'est pas encore ouvert.', 'The form is not open yet.')}</p>)}
+  {page.kind === 'contact' && (site.email || site.phone || site.whatsapp) && <><h2>{tr('Nous joindre', 'Reach us')}</h2><ul class="list">{site.email && <li><a href={`mailto:${site.email}`}>{site.email}</a></li>}{site.phone && <li><a href={`tel:${site.phone}`}>{site.phone}</a></li>}{site.whatsapp && <li><a href={`https://wa.me/${site.whatsapp.replace(/\D/g, '')}`}>WhatsApp</a></li>}</ul></>}
+  {page.kind === 'thanks' && <p>{tr('Nous vous répondrons à l\'adresse indiquée.', 'We will reply to the address you gave.')}</p>}
+
+  {(page.kind === 'privacy' || page.kind === 'legal' || page.kind === 'terms') && !site.legalApproved && <p class="draft">{draft}</p>}
+  {page.kind === 'privacy' && <>
+    <h2>{tr('Ce site', 'This site')}</h2><p>{tr('Ce site ne dépose aucun cookie, n\'utilise aucun outil de mesure d\'audience et ne charge aucune ressource tierce.', 'This site sets no cookies, uses no analytics and loads no third-party resources.')}</p>
+    <h2>{tr('Formulaire', 'Form')}</h2><p>{tr('Les informations transmises servent uniquement à traiter votre demande. Elles sont conservées dans une base séparée de l\'application. La durée de conservation doit être fixée avant l\'ouverture du formulaire.', 'Information you send is used only to handle your request. It is kept in a database separate from the application. The retention period must be set before the form opens.')}</p></>}
+  {page.kind === 'legal' && <p>{tr('Éditeur', 'Publisher')} : {site.publisher}, {site.publisherLong}.{site.address && ` ${site.address}.`}{site.registration && ` ${site.registration}.`}</p>}
+  {page.kind === 'terms' && <p>{tr('Les informations de ce site décrivent l\'état du produit et ne constituent pas une offre contractuelle.', 'Information on this site describes the state of the product and is not a contractual offer.')}</p>}
+</div>

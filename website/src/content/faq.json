@@ -1,0 +1,7 @@
+[
+ {"q":["MineFleet360 est-il déjà déployé chez des clients ?","Is MineFleet360 already deployed at customer sites?"],"a":["Non. Le produit est en préparation de pilote fermé. Nous ne publions ni logo ni témoignage tant qu'il n'y en a pas.","No. The product is being prepared for a closed pilot. We publish no logos or testimonials until there are some."]},
+ {"q":["Que signifie « Disponible » ?","What does “Available” mean?"],"a":["La fonctionnalité est développée et couverte par des tests automatisés. Cela ne vaut pas validation sur votre site : c'est l'objet du pilote.","The feature is built and covered by automated tests. It is not validated on your site yet: that is what the pilot is for."]},
+ {"q":["Puis-je garder mes traceurs GPS actuels ?","Can I keep my current GPS trackers?"],"a":["C'est à étudier modèle par modèle. Aucun traceur du commerce n'est certifié à ce jour.","It has to be assessed model by model. No commercial tracker is certified today."]},
+ {"q":["Mes données sont-elles séparées de celles des autres sociétés ?","Is my data kept separate from other companies'?"],"a":["Oui. La séparation est appliquée par la base de données elle-même, en plus des contrôles de l'application, et testée à chaque modification.","Yes. Separation is enforced by the database itself, on top of application checks, and tested on every change."]},
+ {"q":["Quels sont les tarifs ?","How much does it cost?"],"a":["Ils sont établis sur devis : la politique tarifaire n'est pas encore arrêtée.","Pricing is by quotation: the price list has not been settled yet."]}
+]

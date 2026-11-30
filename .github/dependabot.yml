@@ -68,3 +68,23 @@ updates:
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 2
+
+  - package-ecosystem: "npm"
+    directory: "/website"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 2
+    groups:
+      website-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "docker"
+    directory: "/website"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 2

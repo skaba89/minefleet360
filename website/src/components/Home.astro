@@ -1,0 +1,47 @@
+---
+import Ledger from './Ledger.astro';
+import Pit from './Pit.astro';
+import { href, link, moduleLink, modules, pages, t, type Lang } from '../lib/data';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const tr = (fr: string, en: string) => (lang === 'fr' ? fr : en);
+const cycle: [string, string, string][] = [
+  ['mining', tr('Chargement', 'Loading'), tr('La mission désigne l\'engin, le conducteur habilité et la destination.', 'The mission names the vehicle, the authorised driver and the destination.')],
+  ['mining', tr('Roulage', 'Hauling'), tr('Les étapes sont horodatées, même quand le réseau manque.', 'Steps are timestamped, even without a network.')],
+  ['weighing', tr('Pesée', 'Weighing'), tr('Le ticket établit le tonnage. La position du camion ne le remplace jamais.', 'The ticket establishes tonnage. The truck\'s position never replaces it.')],
+  ['hse', tr('Déchargement', 'Dumping'), tr('Un incident ou une anomalie se déclare sur place.', 'Incidents and defects are reported on the spot.')],
+  ['maintenance', tr('Retour', 'Return'), tr('Compteurs et pannes alimentent l\'atelier et les échéances.', 'Meters and breakdowns feed the workshop and due dates.')],
+];
+const by = (status: string) => modules.filter((m) => m.status === status);
+const sectors = pages.filter((p) => p.kind === 'sector');
+---
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>{tr('De la fosse au pont-bascule, chaque rotation laisse une preuve', 'From pit to weighbridge, every rotation leaves a record')}</h1>
+      <p class="lead">{tr('MineFleet360 relie engins, conducteurs, missions, pesées, carburant, atelier et HSE. Conçu pour les sites miniers de Guinée, y compris quand le réseau tombe.', 'MineFleet360 ties together vehicles, drivers, missions, weighing, fuel, workshop and HSE. Built for mine sites in Guinea, including when the network drops.')}</p>
+      <p class="actions"><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a><a class="ghost" href={link('solutions', lang)}>{tr('Voir les modules', 'See the modules')}</a></p>
+    </div>
+    <Pit lang={lang} />
+  </div>
+</section>
+<section class="wrap band">
+  <h2>{tr('Ce qui est enregistré à chaque étape', 'What gets recorded at each stage')}</h2>
+  <ol class="cycle">{cycle.map(([id, name, text]) => <li><h3><a href={moduleLink(id, lang)}>{name}</a></h3><p>{text}</p></li>)}</ol>
+</section>
+<section class="tint">
+  <div class="wrap band">
+    <h2>{tr('Ce qui fonctionne aujourd\'hui', 'What works today')}</h2>
+    <p class="lead">{tr('« Disponible » signifie développé et couvert par des tests automatisés. Le produit entre en préparation de pilote fermé.', '“Available” means built and covered by automated tests. The product is being prepared for a closed pilot.')}</p>
+    <Ledger items={by('available')} lang={lang} />
+    <h2>{tr('Ce qui reste à qualifier ou à construire', 'What is still to be qualified or built')}</h2>
+    <Ledger items={[...by('pilot'), ...by('qualification'), ...by('planned')]} lang={lang} />
+  </div>
+</section>
+<section class="wrap band split">
+  <div><h2>{tr('La séparation des données est dans la base', 'Data separation lives in the database')}</h2><p>{tr('Chaque société est isolée par des règles appliquées par PostgreSQL, en plus des droits par rôle et par site. Ces règles sont testées à chaque modification du code.', 'Each company is isolated by rules enforced by PostgreSQL, on top of per-role and per-site permissions. These rules are tested on every code change.')}</p><p><a href={link('security', lang)}>{tr('Lire nos mesures et nos limites', 'Read our measures and limits')}</a></p></div>
+  <div><h2>{tr('Secteurs', 'Industries')}</h2><ul class="inline">{sectors.map((p) => <li><a href={href(p, lang)}>{t(p.title, lang)}</a></li>)}</ul></div>
+</section>
+<section class="deep">
+  <div class="wrap band"><h2>{tr('Un pilote court, sur un site, avec des critères écrits', 'A short pilot, on one site, with written criteria')}</h2><p class="lead">{tr('Décrivez votre parc : nous vous dirons ce que MineFleet360 couvre et ce qu\'il ne couvre pas.', 'Describe your fleet: we will tell you what MineFleet360 covers and what it does not.')}</p><p><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a></p></div>
+</section>

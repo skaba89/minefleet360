@@ -1,0 +1,63 @@
+---
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/site.css';
+import { href, indexable, isListed, langs, link, pages, site, t, type Lang, type Page } from '../lib/data';
+
+interface Props { page: Page; lang: Lang; notFound?: boolean }
+const { page, lang, notFound = false } = Astro.props;
+const tr = (fr: string, en: string) => (lang === 'fr' ? fr : en);
+const abs = (path: string) => new URL(path, Astro.site).href;
+const title = notFound ? 'Page introuvable | MineFleet360' : `${t(page.title, lang)} | MineFleet360`;
+const description = t(page.description, lang);
+const nav = (['platform', 'solutions', 'sectors', 'offers', 'security', 'company'] as const).map((k) => pages.find((p) => p.kind === k)!);
+const more = (['equipment', 'resources', 'faq', 'contact', 'privacy', 'legal', 'terms'] as const).map((k) => pages.find((p) => p.kind === k)!);
+const other: Lang = lang === 'fr' ? 'en' : 'fr';
+const schema = [
+  { '@context': 'https://schema.org', '@type': 'Organization', name: site.publisher, alternateName: site.publisherLong, url: abs('/') },
+  ...(page.kind === 'home' ? [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'MineFleet360', url: abs(href(page, lang)), inLanguage: lang }] : []),
+];
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {(!indexable || notFound || !isListed(page)) && <meta name="robots" content="noindex, nofollow" />}
+    {!notFound && <link rel="canonical" href={abs(href(page, lang))} />}
+    {!notFound && langs.map((l) => <link rel="alternate" hreflang={l} href={abs(href(page, l))} />)}
+    {!notFound && <link rel="alternate" hreflang="x-default" href={abs(href(page, 'fr'))} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MineFleet360" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content={tr('fr_FR', 'en_GB')} />
+    <meta name="theme-color" content="#071525" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />
+  </head>
+  <body>
+    <a class="skip" href="#main">{tr('Aller au contenu', 'Skip to content')}</a>
+    <header class="top">
+      <div class="wrap bar">
+        <a class="brand" href={link('home', lang)}><img src="/icon.svg" alt="" width="34" height="34" />MineFleet360</a>
+        <nav class="desk" aria-label={tr('Navigation principale', 'Main navigation')}>
+          {nav.map((p) => <a href={href(p, lang)} aria-current={p === page ? 'page' : undefined}>{t(p.title, lang)}</a>)}
+        </nav>
+        <a class="lang" href={href(page, other)} hreflang={other} lang={other}>{other === 'fr' ? 'Français' : 'English'}</a>
+        <details class="mob">
+          <summary>Menu</summary>
+          <nav aria-label={tr('Navigation mobile', 'Mobile navigation')}>{nav.concat(more.slice(0, 4)).map((p) => <a href={href(p, lang)}>{t(p.title, lang)}</a>)}</nav>
+        </details>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"><slot /></main>
+    <footer>
+      <div class="wrap foot">
+        <p><strong>MineFleet360</strong><br />{tr('Édité par', 'Published by')} {site.publisher}, {site.publisherLong}.</p>
+        <nav aria-label={tr('Pied de page', 'Footer')}>{nav.concat(more).map((p) => <a href={href(p, lang)}>{t(p.title, lang)}</a>)}</nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+# Service statique du site vitrine (derrière le proxy HTTPS). Aucun accès à l'API métier ni à PostgreSQL.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+	header {
+		Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		# Pas « no-referrer » : le navigateur enverrait « Origin: null » et le contrôle CSRF refuserait le formulaire.
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+	handle /healthz {
+		respond "ok" 200
+	}
+	# Seule route dynamique : le service de prospects, sur le réseau Docker dédié au site.
+	handle /api/leads {
+		request_body {
+			max_size 32KB
+		}
+		reverse_proxy {$LEADS_UPSTREAM:leads:8090} {
+			header_up X-Real-IP {client_ip}
+		}
+	}
+	handle {
+		@assets path /_astro/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /_astro/*
+		header @pages Cache-Control "no-cache"
+		file_server
+	}
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server
+	}
+}
