@@ -64,12 +64,13 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 6. **29 nov — matrice réconciliée par preuve** : la ligne « Rapport persistant, revues technique et HSE » (marquée ABSENT depuis le 27 nov) était **clos par le code mais pas par la preuve** — chaîne vérifiée bout en bout par **35 tests miniers verts** : enregistrement du rapport avec preuve d'état et tolérance qualifiée, revues TECHNICAL (OPS_MANAGER) et HSE (rôle assorti, chaque étape une fois, sources verrouillées dans la transaction, rejet documenté et audité), publication et gel du graphe ; approbation du profil 4 yeux avec justification et échéance. Lignes 50-52 corrigées en conséquence : tous les items restants de la matrice (coffre réel, qualification terrain, avis juriste §1.5) sont bornés par une autorisation ou un input humain.
 7. **29 nov — artefact documenté** : le fixture `database` dégrade la base de test à `base` avant chaque module ; sur une base **peuplée** par une suite précédente, le downgrade viole `mining_route_revision_status_check` (statuts introduits par les migrations récentes). Réinitialiser la base entre suites indépendantes (`scripts/reset-test-db.sh`) — usage, pas un défaut produit.
 8. **29 nov — exécution parallèle de trois lots sans régression ni conflit** : trois branches disjointes (fichiers non chevauchants) poussées depuis la même tête main — #626 modèle de rapport R1 (`docs/ops/DISASTER_RECOVERY_EVIDENCE.md`, cibles RPO/RTO proposées à figer), #627 dossier de décision rétention §1.5 pour l'avis juriste (`docs/audit/LEDGER_BRUT_RETENTION_OPTIONS.md`, loi L/2016/037/AN identifiée avec sources réelles, DDL candidat **non déployé**), #628 cahier de recette terrain des lots clos (`docs/qa/RECETTE_TERRAIN_LOTS_RECENTS.md`, 6 scénarios mappés sur les preuves CI) — **CI 9/9 sur chacune, fusions séquentielles sans un seul conflit** ; les PRs Dependabot #624/#625 (httpx 0.29.0, groupe npm) sont signalées mais **non fusionnées** : changement de dépendances = revue séparée.
+9. **30 nov — second tour parallèle : cinq lots, zéro conflit, deux découvertes par preuve** — #630 positionnement AFTECH (concurrent réel identifié, 8 auto-descriptions datées, accès direct anti-bot consigné), #631 dossier d'arbitrage réceptions/inventaires hors ligne (option C « événement » recommandée, rien d'implémenté), #632 brouillon de notice de confidentialité GPS pour le juriste (Q6), #633 câblage CI des specs hors §6 ; Dependabot #624/#625 fusionnées sur preuve (suite complète 7 116/0 sur la tête exacte httpx 0.29). **La CI a révélé une dérive silencieuse** : `mfa.spec.ts` (hors CI depuis longtemps) était cassé par deux évolutions d'interface successives — corrigé partiellement (`exact: true`) puis laissé hors CI avec les deux défauts documentés ; l'audit « 28 specs hors CI » a fait son travail.
 
 ## 6. Tests — réussis / échoués / non exécutés
 
 - **Réussis** : CI 9/9 sur main `c2ed25d3` et #591 ; suites offline e2e-field 28/28 (dans CI #575) ; ruff 0 erreur (5 fichiers #575) ; harnais contractuel 13/13 ; réglages Settings vérifiés par lecture (10 s/2 s en test). **29 nov** : 35 tests miniers verts (rapport/revues/publication/verrous/permissions/preview PostGIS/approbation profil) ; suite backend complète locale **7 116 passés / 0 échec** (PostgreSQL local) ; ruff et mypy 0 erreur.
 - **Échoués (puis résolus)** : flake e2e chromium hors-ligne sur #572 (job repris, 9/9) — cf. §2.
-- **Non exécutés** : 28 specs Playwright hors CI ; tests de charge GPS/SSE ; restauration sur coffre externe (R1).
+- **Non exécutés** : **30 nov — 26/28 specs Playwright en CI** (24 + administration et saisie câblées par #633, preuve CI ; `ui-gallery` reste manuel **par conception** — captures d'écrans, dossier local) ; `mfa.spec.ts` **hors CI — dérive avérée en deux défauts** révélés par la CI (sélecteur navigation ambigu corrigé `exact: true`, puis doublon `role=status` ligne 31) : réparation par le propriétaire de la spec avant recâblage (`docs/qa/SPECS_HORS_CI_AUDIT.md`) ; tests de charge GPS/SSE ; restauration sur coffre externe (R1).
 
 ## 7. Score de maturité et verdict (repris, non réinventé)
 
@@ -81,18 +82,18 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 
 - Inchangé vs le 26 nov : pas de moteur d'optimisation ni d'intégration OEM face à Komatsu/Cat/Wenco/Hexagon/Pitram ; pas de télématique multi-constructeurs industrialisée face à Samsara/Geotab/Powerfleet.
 - Différenciateur renforcé : la fraîchette réelle des positions devient requêtable (`late IS NOT TRUE`) avec horodatages jamais corrigés — argument terrain pour la connectivité intermittente des mines (souterrain, zones blanches), démontré par tests à attente réelle.
-- AFTECH : toujours sans données fiables — à investiguer avant toute affirmation.
+- AFTECH : **dossier daté publié le 30 nov** (`docs/audit/AFTECH_POSITIONNEMENT_2026-11-30.md`, #630) — concurrent réel : télématique flotte + carburant + caméras IA embarquées + jaugeage automatique, sept pays africains depuis 2009 (faits = auto-descriptions du site indexées, accès direct bloqué) ; restent interdits d'affirmation : comparaison chiffrée et « absent de Guinée » (vérification terrain requise).
 
 ## 9. Risques et blocages
 
-1. **Flake e2e hors-ligne : seuil de récurrence atteint** (4 en 2 jours, Android + chromium) — appliquer le remède outillé prévu : retry ciblé sur l'étape e2e + diagnostic d'étape persisté (le manuel est documenté en §2).
+1. **Flake e2e hors-ligne : remède vérifié EN PLACE (30 nov, par audit)** — `playwright.field.config.ts` porte `retries: process.env.CI ? 2 : 0` (l'étape flaky Android+chromium est couverte) et le diagnostic d'étape est persisté (#619). La config principale garde `retries: 0` par politique anti-masquage. Récurrence à surveiller ; aucune nouvelle régence du 27 nov au 30 nov constatée en CI.
 2. **Cutover staging réel** : prêt, verrouillé sur approbation (`docs/ops/PLAN_CUTOVER_VPS.md`) ; **le VPS `~/minefleet360` n'est pas un dépôt git** — plan d'alignement en 4 étapes prêt, étape ④ verrouillée.
 3. R1 (copie hors machine) toujours absente — prérequis GO pilote.
 4. A3 cosign sauté sur VPS ; ST-07 non installées ; A6 manuelle restante.
 5. Aucun des 8 prérequis terrain GO pilote exécuté.
 6. **Jeton GitHub transmis par chat : à révoquer après la session** (principe ROTATION_SECRETS.md).
 7. **Rétention du futur ledger brut §1.5 : avis juriste requis** avant implémentation (chantier suivant du §1.3) — le dossier de décision est prêt (#627) : répondre aux Q1-Q7 et fixer la durée.
-8. **PRs Dependabot #624/#625 ouvertes** (bump httpx 0.28.1 → 0.29.0, groupe npm minor-patch) : à fusionner **après** revue des suites (bump mineur ≠ sans risque) — non fusionnées par l'agent volontairement.
+8. **PRs Dependabot #624/#625 : fusionnées le 30 nov par preuve** — #624 (httpx 0.28.1 → 0.29.0, dev) : CI 9/9 sur sa tête **+ suite backend complète exécutée localement sur la tête exacte avec le bump : 7 116 passés / 0 échec** ; #625 (groupe npm minor-patch) : CI 9/9 sur son bump exact. La règle « bump mineur ≠ sans risque » est respectée : la fusion a suivi la preuve d'exécution.
 
 ## 10. État DEV / REC / PROD
 
@@ -104,7 +105,7 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 
 1. **Recette terrain (humain)** des lots clos en CI : cycle dispatch rapport → revues 4 yeux → publication, et cycle d'approbation du profil technique ; puis revue et recette des items marqués COMPLET ET VÉRIFIÉ (DEV).
 2. **Approbation humaine** des étapes ①-④ du plan VPS (`docs/ops/PLAN_CUTOVER_VPS.md`) ; aligner `~/minefleet360` sur git selon le plan en 4 étapes.
-3. **GPS, après décision sur la rétention** : tranche suivante du §1.3 — **conservation brute `telematics_raw_event`** (ledger d'ingestion avec issue de traitement, rétention courte par défaut, purge tracée ; prépare la quarantaine de l'horodatage futur ; bornée par l'avis juriste sur la rétention).
-4. Stabilisation du flake e2e hors-ligne (retry ciblé + diagnostic persisté) — à coordonner avec le flux dispatch propriétaire des specs.
-5. Arbitrage restant : réceptions/inventaires carburant hors ligne (écritures de stock) ou retour au protocole pilote.
+3. **GPS, après décision sur la rétention** : tranche suivante du §1.3 — **conservation brute `telematics_raw_event`** (ledger d'ingestion avec issue de traitement, rétention courte par défaut, purge tracée ; prépare la quarantaine de l'horodatage futur ; bornée par l'avis juriste sur la rétention). **Instruments prêts (30 nov)** : dossier de décision #627 (Q1-Q7) et brouillon de notice de confidentialité (#632, Q6) — l'avis juriste n'a plus qu'à trancher et rédiger.
+4. Flake e2e hors-ligne : remède vérifié en place (§9.1, 30 nov) — récurrence à surveiller ; la **réparation de `mfa.spec.ts`** (dérive avérée, §6) revient au flux propriétaire des specs avant recâblage.
+5. Arbitrage restant : réceptions/inventaires carburant hors ligne (écritures de stock) ou retour au protocole pilote — **dossier d'arbitrage prêt** (#631 : option C « événement » recommandée, garde-fous non négociables, tranchage en deux tranches).
 6. **Révoquer le jeton GitHub transmis par chat.**
