@@ -28,7 +28,8 @@ test("activer la double authentification puis se connecter avec un code", async 
   const codes = page.getByRole("region", { name: "Codes de récupération" }).locator("code");
   await expect(codes).toHaveCount(10);
   await page.getByRole("button", { name: "J'ai conservé mes codes" }).click();
-  await expect(page.getByRole("status")).toContainText("Double authentification active");
+  // Le chargeur générique « Chargement… » (SectionState) porte aussi role=status : viser le seul bandeau succès.
+  await expect(page.locator('p[role="status"].success')).toContainText("Double authentification active");
 
   // Nouvelle connexion : le mot de passe seul ne suffit plus.
   await page.getByRole("button", { name: "Se déconnecter" }).click();
