@@ -40,7 +40,10 @@ test("activer la double authentification puis se connecter avec un code", async 
   await expect(page.getByRole("alert")).toContainText("Code de vérification invalide");
   await page.getByLabel("Code de vérification").fill(totpCode(secret, 30)); // pas suivant, jamais utilisé
   await page.getByRole("button", { name: "Valider le code" }).click();
-  await expect(page.getByRole("heading", { name: /^Bonjour/ })).toBeVisible();
+  // Après validation, l'application atterrit sur le shell connecté : le heading « Bonjour »
+  // n'existe plus dans ce flux (dérive UI révélée par l'exécution locale) — attendre le bloc
+  // utilisateur du Layout (« Mon espace », unique) plutôt qu'un heading disparu.
+  await expect(page.getByText("Mon espace")).toBeVisible();
 
   // Désactivation (rôle facultatif) : mot de passe + code d'un pas encore inutilisé.
   await page.getByRole("link", { name: "Sécurité", exact: true }).click(); // le nav HSE s appelle « Sécurité (HSE) » : sans exact, 2 liens correspondent (strict mode)
