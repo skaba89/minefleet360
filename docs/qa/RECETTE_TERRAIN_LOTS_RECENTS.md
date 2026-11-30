@@ -24,7 +24,7 @@
 
 | | |
 |---|---|
-| Référence CI | `e2e/mfa.spec.ts` — **hors CI : dérive avérée en trois défauts** révélés par la CI (sélecteur navigation ambigu → corrigé `exact: true` ; doublon `role=status` → corrigé `p[role="status"].success` ; ③ après connexion en deux étapes le lien « Sécurité » n'est pas trouvé — shell non garanti après le succès affiché par la page de connexion). Deux correctifs réels livrés, recâblage en attente d'une exécution locale par le propriétaire de la spec |
+| Référence CI | `e2e/mfa.spec.ts` — **réparée et recâblée en CI (#639, 27/28 specs)** : trois défauts de dérive corrigés (sélecteur navigation ambigu → `exact: true` ; doublon `role=status` → `p[role="status"].success` ; heading « Bonjour » disparu de l'interface → marqueur réel « Mon espace »), preuve locale 36 s sur base fraîche puis preuve CI 9/9. La CI simule le TOTP — ce scénario rejoue le parcours avec une **vraie application d'authentification** |
 | Prérequis | compte **WORKSHOP_CHIEF** fictif utilisé par aucun autre scénario ; application d'authentification réelle sur un téléphone de recette |
 | Étapes | 1) activer la MFA en interface (mot de passe + secret TOTP) ; 2) conserver les 10 codes de récupération ; 3) se déconnecter ; 4) se reconnecter **avec le code à 6 chiffres** ; 5) vérifier qu'un code erroné est refusé ; 6) désactiver avec mot de passe + code d'un pas non encore utilisé |
 | Attendu | activation, connexion en deux étapes, refus des codes erronés ou déjà utilisés, désactivation propre (retour à l'état initial) |
