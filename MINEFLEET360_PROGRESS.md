@@ -5,6 +5,8 @@ Branche principale examinée à `f2009230` après les fusions #592, #591 et #593
 
 > Document de continuité : réutiliser en début de chaque session pour éviter doublons et pertes de contexte. Méthode : chaque affirmation est classée **Vérifié** (exécuté/constaté ici), **Présent non validé** (dans main mais non exécuté ici), **Partiel**, **Absent** — complété par un cinquième état **Bloqué** (prêt, en attente d'une autorisation humaine) ; classification complète dans `docs/audit/AUDIT_PHASE_ZERO_2026-11-26.md`.
 
+> **1er décembre 2026** : réconciliation sur `19b3cd21` et matrice d'audit dans `docs/audit/RECONCILIATION_2026-12-01.md` (score et verdict inchangés).
+
 ---
 
 ## 1. Dernier commit analysé
