@@ -18,7 +18,7 @@ test("activer la double authentification puis se connecter avec un code", async 
   };
 
   await login();
-  await page.getByRole("link", { name: "Sécurité" }).click();
+  await page.getByRole("link", { name: "Sécurité", exact: true }).click(); // le nav HSE s appelle « Sécurité (HSE) » : sans exact, 2 liens correspondent (strict mode)
   await page.getByLabel("Mot de passe actuel").fill(user.password); // réauthentification (MFA-R-01)
   await page.getByRole("button", { name: "Commencer" }).click();
   const secret = (await page.locator(".secret code").innerText()).replace(/\s/g, "");
@@ -42,7 +42,7 @@ test("activer la double authentification puis se connecter avec un code", async 
   await expect(page.getByRole("heading", { name: /^Bonjour/ })).toBeVisible();
 
   // Désactivation (rôle facultatif) : mot de passe + code d'un pas encore inutilisé.
-  await page.getByRole("link", { name: "Sécurité" }).click();
+  await page.getByRole("link", { name: "Sécurité", exact: true }).click(); // le nav HSE s appelle « Sécurité (HSE) » : sans exact, 2 liens correspondent (strict mode)
   await page.getByRole("button", { name: "Désactiver" }).click();
   const form = page.getByRole("form", { name: "Désactiver la double authentification" });
   await form.getByLabel("Mot de passe").fill(user.password);
