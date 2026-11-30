@@ -27,7 +27,7 @@ dev = [
     # Bisect CI du 2026-11-09 ; à re-bumper après adaptation des tests (pas de setattr direct sur State).
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "ruff==0.17.6",
     "mypy==2.4.1",
     "types-PyYAML==6.0.12.20261122",
