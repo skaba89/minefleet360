@@ -24,7 +24,7 @@
 
 | | |
 |---|---|
-| Référence CI | `e2e/mfa.spec.ts` — dérivé de l'interface puis **réparé et recâblé** : la CI avait révélé deux défauts successifs (sélecteur navigation ambigu → `exact: true` ; doublon `role=status` sur la page Sécurité → visé `p[role="status"].success`) |
+| Référence CI | `e2e/mfa.spec.ts` — **hors CI : dérive avérée en trois défauts** révélés par la CI (sélecteur navigation ambigu → corrigé `exact: true` ; doublon `role=status` → corrigé `p[role="status"].success` ; ③ après connexion en deux étapes le lien « Sécurité » n'est pas trouvé — shell non garanti après le succès affiché par la page de connexion). Deux correctifs réels livrés, recâblage en attente d'une exécution locale par le propriétaire de la spec |
 | Prérequis | compte **WORKSHOP_CHIEF** fictif utilisé par aucun autre scénario ; application d'authentification réelle sur un téléphone de recette |
 | Étapes | 1) activer la MFA en interface (mot de passe + secret TOTP) ; 2) conserver les 10 codes de récupération ; 3) se déconnecter ; 4) se reconnecter **avec le code à 6 chiffres** ; 5) vérifier qu'un code erroné est refusé ; 6) désactiver avec mot de passe + code d'un pas non encore utilisé |
 | Attendu | activation, connexion en deux étapes, refus des codes erronés ou déjà utilisés, désactivation propre (retour à l'état initial) |
