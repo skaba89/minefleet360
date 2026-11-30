@@ -11,7 +11,7 @@
 | Fichier | Contenu (en-tête du fichier) | Décision |
 |---|---|---|
 | `administration.spec.ts` | TENANT_ADMIN : création de site, invitation d'utilisateur, gestion des rôles, journal d'audit — données uniques par exécution | **CÂBLÉ EN CI** (prêt : fixtures fictives, auto-restaurant, `MF_MFA_ENFORCEMENT: off` compatible) |
-| `mfa.spec.ts` | activation volontaire de la double authentification, connexion en deux étapes (TOTP), codes de récupération, désactivation — « Rôle facultatif et compte utilisé par aucun autre test » | **CÂBLÉ EN CI après correction** : la spec était cassée par une évolution d'interface — la navigation contient désormais deux liens correspondant à « Sécurité » (« Sécurité (HSE) » dans le menu principal et « Sécurité » du compte `/mon-compte/securite`) et le sélecteur sans `exact` violait le mode strict. Correction : `{ name: "Sécurité", exact: true }` — le lien visé reste celui du compte. La CI a révélé la dérive silencieuse : c'est la valeur de l'audit |
+| `mfa.spec.ts` | activation volontaire de la double authentification, connexion en deux étapes (TOTP), codes de récupération, désactivation — « Rôle facultatif et compte utilisé par aucun autre test » | **RESTE HORS CI — dérive avérée en deux défauts successifs**, révélés par la CI de ce lot : ① le sélecteur de navigation devenu ambigu (« Sécurité (HSE) » du menu principal + « Sécurité » du compte, Layout.tsx) — corrigé en `{ name: "Sécurité", exact: true }` ; ② après activation, `getByRole("status")` (ligne 31) résout **deux** éléments (strict mode violation) sur la page de sécurité actuelle. La spec exige une passe de réparation complète contre l'interface actuelle — hors périmètre de ce lot (aucun masquage : pas de `retries`, pas de sélecteur relâché) ; à traiter par le propriétaire de la spec avant recâblage |
 | `saisie.spec.ts` | parc et personnel par l'interface uniquement, puis affectation — « Données fictives uniques à chaque exécution » | **CÂBLÉ EN CI** (auto-restaurant, uniques) |
 | `ui-gallery.spec.ts` | « Capture d'écrans réels… **Exécution manuelle** : `npm run e2e -- ui-gallery.spec.ts`. Les images sont conservées uniquement dans un dossier local ignoré par Git » | **RESTE HORS CI — par conception** : le fichier se déclare lui-même manuel (captures destinées à la documentation, dossier local) ; le câbler produirait des artefacts d'images sans valeur de vérification et violerait son contrat d'usage |
 
@@ -26,7 +26,7 @@ délibérée : le flake documenté §2 ne concernait que l'étape terrain, déj�
 
 ## 3. Effet sur le document de continuité
 
-- §6 « Non exécutés : 28 specs Playwright hors CI » → remplacé par : « 27/28 specs en CI
+- §6 « Non exécutés : 28 specs Playwright hors CI » → remplacé par : « 26/28 specs en CI
   (24 + 3 câblées le 30 nov, preuve CI) ; `ui-gallery.spec.ts` reste manuel par conception
   (`docs/qa/SPECS_HORS_CI_AUDIT.md`) ».
 - La recette des 3 specs câblées reste du ressort du cahier de recette terrain (#628) : la CI prouve
