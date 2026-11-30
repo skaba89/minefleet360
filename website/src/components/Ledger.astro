@@ -1,0 +1,9 @@
+---
+import Status from './Status.astro';
+import { moduleLink, t, type Lang, type Module } from '../lib/data';
+interface Props { items: Module[]; lang: Lang }
+const { items, lang } = Astro.props;
+---
+<ul class="ledger">
+  {items.map((m) => <li><a href={moduleLink(m.id, lang)}>{t(m.name, lang)}</a><span>{t(m.summary, lang)}</span><Status status={m.status} lang={lang} /></li>)}
+</ul>

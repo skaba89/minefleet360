@@ -1,0 +1,8 @@
+[
+ {"name":"MineFleet Essential","for":["Parc d'entreprise ou institutionnel","Corporate or institutional fleets"],"modules":["fleet","maintenance"]},
+ {"name":"MineFleet Professional","for":["Transport, logistique et BTP","Transport, logistics and construction"],"modules":["fleet","maintenance","fuel","tyres","hse"]},
+ {"name":"MineFleet Mining","for":["Mines, carrières et sous-traitants","Mines, quarries and contractors"],"modules":["fleet","maintenance","fuel","tyres","hse","mining","weighing","gps"]},
+ {"name":"MineFleet IoT","for":["Option matériel, après qualification","Hardware option, after qualification"],"modules":["iot","wheel","smartfuel"]},
+ {"name":"MineFleet AI","for":["Option analytique","Analytics option"],"modules":["dispatch","predictive","vision","data"]},
+ {"name":"MineFleet Enterprise","for":["Groupes multi-sites","Multi-site groups"],"modules":["fleet","maintenance","fuel","tyres","hse","mining","weighing","gps","tower"]}
+]

@@ -1,0 +1,8 @@
+[
+ {"name":["Traceurs GPS","GPS trackers"],"level":"considered","note":["Un format d'échange JSON documenté est pris en charge. Aucun modèle du commerce n'est certifié.","A documented JSON exchange format is supported. No commercial model is certified."]},
+ {"name":["Téléphones Android","Android phones"],"level":"progress","note":["Application de terrain testée en émulation ; essais sur appareils réels à mener.","Field application tested in emulation; tests on physical devices still to be run."]},
+ {"name":["Capteurs de carburant","Fuel sensors"],"level":"considered","note":["Aucune intégration.","No integration."]},
+ {"name":["Capteurs TPMS","TPMS sensors"],"level":"considered","note":["Aucune intégration.","No integration."]},
+ {"name":["Passerelles CAN Bus","CAN Bus gateways"],"level":"considered","note":["Aucune intégration.","No integration."]},
+ {"name":["Caméras embarquées","In-cab cameras"],"level":"considered","note":["Aucune intégration ; analyse juridique préalable.","No integration; legal analysis comes first."]}
+]

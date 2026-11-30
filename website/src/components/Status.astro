@@ -1,0 +1,6 @@
+---
+import { statusLabel, t, type Lang, type Module } from '../lib/data';
+interface Props { status: Module['status']; lang: Lang }
+const { status, lang } = Astro.props;
+---
+<span class={`status ${status}`}>{t(statusLabel[status], lang)}</span>

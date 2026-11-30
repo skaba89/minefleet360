@@ -1,0 +1,52 @@
+# Site vitrine : indépendant de l'application. Ne publie et ne déploie rien.
+name: website
+
+on:
+  pull_request:
+    paths: ["website/**", ".github/workflows/website.yml"]
+  push:
+    branches: [main]
+    paths: ["website/**", ".github/workflows/website.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - name: Construire et contrôler, formulaire ouvert
+        env:
+          PUBLIC_LEADS_ENABLED: "true"
+        run: npm run build && npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Accessibilité et parcours (formulaire ouvert)
+        run: npm run e2e
+      - name: Construire et contrôler, réglages par défaut
+        run: npm run build && npm test
+      - run: npm audit --audit-level=high
+      - name: Image, en-têtes et barrière de publication
+        run: |
+          docker build --quiet --tag minefleet-website:ci .
+          docker run --detach --name site --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 8080:8080 minefleet-website:ci
+          for attempt in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          curl -fsSI http://127.0.0.1:8080/ | grep -i "content-security-policy: default-src 'none'"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/absente/)" = 404
+          curl -s http://127.0.0.1:8080/absente/ | grep -q 'Page introuvable'
+          if docker build --quiet --build-arg PUBLIC_SITE_INDEXABLE=true . ; then
+            node -e 'process.exit(require("./src/content/site.json").legalApproved === true ? 0 : 1)'
+          fi

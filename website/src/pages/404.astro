@@ -1,0 +1,7 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { pages } from '../lib/data';
+---
+<Layout page={pages[0]!} lang="fr" notFound>
+  <div class="wrap page"><h1>Page introuvable</h1><p class="lead">Cette adresse ne correspond à aucune page. <a href="/">Revenir à l'accueil</a> ou <a href="/en/" lang="en">go to the English home page</a>.</p></div>
+</Layout>

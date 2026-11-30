@@ -1,0 +1,14 @@
+[
+ {"slug":["gps-et-tonnage","gps-and-tonnage"],"title":["Pourquoi une position GPS ne prouve pas un tonnage","Why a GPS position does not prove tonnage"],"body":[
+  ["Une position dit qu'un camion est passé à un endroit. Elle ne dit ni s'il était chargé, ni de combien.","A position says a truck was somewhere. It does not say whether it was loaded, or by how much."],
+  ["Multiplier les passages par une charge théorique produit un chiffre plausible, mais contestable : charge partielle, humidité du minerai, retour à vide non détecté.","Multiplying passes by a nominal payload gives a plausible but disputable figure: partial loads, ore moisture, undetected empty returns."],
+  ["Dans MineFleet360, le tonnage provient d'un ticket de pesée ou d'une source approuvée. Toute correction garde son auteur, son motif et la valeur d'origine.","In MineFleet360, tonnage comes from a weighbridge ticket or an approved source. Every correction keeps its author, reason and original value."]]},
+ {"slug":["travailler-sans-reseau","working-offline"],"title":["Travailler quand le réseau tombe","Working when the network drops"],"body":[
+  ["Sur un site isolé, une saisie terrain doit être enregistrée au moment du fait, puis transmise plus tard.","On a remote site, a field record must be captured when it happens and sent later."],
+  ["La difficulté est le renvoi : si la réponse se perd, l'opération ne doit pas être créée deux fois. Chaque saisie porte donc une clé unique que le serveur reconnaît.","The hard part is resending: if the reply is lost, the operation must not be created twice. Each record carries a unique key that the server recognises."],
+  ["Incidents, inspections, relevés de compteur, pannes, étapes de mission, pesées et demandes de carburant suivent ce principe. Les réceptions et inventaires de carburant restent volontairement en ligne.","Incidents, inspections, meter readings, breakdowns, mission steps, weighings and fuel requests follow this principle. Fuel deliveries and stock-taking deliberately stay online."]]},
+ {"slug":["preparer-un-pilote","preparing-a-pilot"],"title":["Préparer un pilote de gestion de flotte","Preparing a fleet management pilot"],"body":[
+  ["Un pilote utile commence par un périmètre court : un site, quelques engins, des rôles nommés.","A useful pilot starts small: one site, a few vehicles, named roles."],
+  ["Fixez avant le départ ce qui sera mesuré, qui valide les données et dans quels cas le pilote s'arrête.","Decide beforehand what will be measured, who validates the data and when the pilot stops."],
+  ["Le suivi de personnes exige une information préalable, une durée de conservation et un avis juridique local.","Tracking people requires prior notice, a retention period and local legal advice."]]}
+]

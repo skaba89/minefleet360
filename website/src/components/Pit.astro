@@ -1,0 +1,22 @@
+---
+// Plan de fosse stylisé : gradins concentriques et boucle de roulage. Illustration, aucune donnée réelle.
+import { type Lang } from '../lib/data';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const tr = (fr: string, en: string) => (lang === 'fr' ? fr : en);
+const benches = [1, 0.86, 0.72, 0.58, 0.45, 0.33, 0.22];
+const outline = 'M-250 -20C-240 -150 -110 -215 30 -200C170 -185 270 -110 262 10C254 130 150 205 10 200C-140 195 -258 110 -250 -20Z';
+const stops = [
+  { x: 300, y: 300, label: tr('Chargement', 'Loading'), dx: 18, dy: 6, end: false },
+  { x: 505, y: 205, label: tr('Roulage', 'Hauling'), dx: 18, dy: 4, end: false },
+  { x: 470, y: 72, label: tr('Pesée', 'Weighing'), dx: 18, dy: 4, end: false },
+  { x: 215, y: 62, label: tr('Déchargement', 'Dumping'), dx: 0, dy: -20, end: false },
+  { x: 92, y: 235, label: tr('Retour', 'Return'), dx: 18, dy: 4, end: false },
+];
+---
+<svg class="pit" viewBox="0 0 640 540" role="img" aria-label={tr('Plan illustratif d\'une fosse : chargement, roulage, pesée, déchargement, retour.', 'Illustrative pit plan: loading, hauling, weighing, dumping, return.')}>
+  <g transform="translate(310 285)">{benches.map((s) => <path class="bench" d={outline} transform={`scale(${s}) rotate(${(1 - s) * 28})`} />)}</g>
+  <path class="road" d="M300 300C380 350 500 300 505 205C508 150 520 100 470 72C400 35 300 45 215 62C120 82 70 150 92 235C112 320 220 250 300 300Z" />
+  <path class="center" d="M300 300C380 350 500 300 505 205C508 150 520 100 470 72C400 35 300 45 215 62C120 82 70 150 92 235C112 320 220 250 300 300Z" />
+  {stops.map((s) => <g><circle class="stop" cx={s.x} cy={s.y} r="9" /><text x={s.x + s.dx} y={s.y + s.dy}>{s.label}</text></g>)}
+</svg>
