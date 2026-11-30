@@ -47,12 +47,12 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 
 | Module | Fonctionnalité | État | Preuve | Écart | Priorité | Action |
 |---|---|---|---|---|---|---|
-| Dispatch | Lecture cohérente et prévalidation du brouillon | COMPLET ET VÉRIFIÉ (DEV) | Lot fusionné ; 70 tests ciblés dont deux parcours PostGIS | Recette terrain | P1 | Recette terrain sur staging |
-| Dispatch | Rapport persistant, revues technique et HSE | COMPLET ET VÉRIFIÉ (DEV) | 30 tests miniers verts (29 nov) : record avec preuve d'état → revues TECHNICAL/HSE 4 yeux, chaque étape une fois, sources verrouillées dans la transaction → publication + gel du graphe | Recette terrain | P1 | Recette terrain du cycle complet sur staging |
-| Flotte | Profils techniques versionnés | COMPLET ET VÉRIFIÉ (DEV) | #592 et #620 : approbation 4 yeux avec justification et échéance, profil expiré rejeté, résolveur avec repli (5 tests dédiés, 29 nov) | Recette terrain | P1 | Recette terrain du cycle d'approbation |
-| GPS | Gestion des événements tardifs et futurs | COMPLET ET VÉRIFIÉ (DEV) | #575, #621 (0094) et #622 (contrat d'états) | Conservation brute §1.5 | P1 | Avis juriste requis avant le ledger brut |
-| Exploitation | Restauration depuis un coffre externe réel | BLOQUÉ | Protocole de restauration et dossier GO/NO-GO | Exercice sur coffre réel et RPO/RTO à mesurer | P0 | Faire exécuter le protocole sur la sauvegarde de recette |
-| Mobile et GPS | Qualification terrain | BLOQUÉ | Protocoles Android et traceur du dossier QA | Appareils, modèle et firmware à qualifier | P0 | Essais sur équipements identifiés |
+| Dispatch | Lecture cohérente et prévalidation du brouillon | COMPLET ET VÉRIFIÉ (DEV) | Lot fusionné ; 70 tests ciblés dont deux parcours PostGIS | Recette terrain | P1 | Recette terrain sur staging (cahier #628, scénario 1) |
+| Dispatch | Rapport persistant, revues technique et HSE | COMPLET ET VÉRIFIÉ (DEV) | 30 tests miniers verts (29 nov) : record avec preuve d'état → revues TECHNICAL/HSE 4 yeux, chaque étape une fois, sources verrouillées dans la transaction → publication + gel du graphe | Recette terrain | P1 | Recette terrain du cycle complet sur staging (cahier #628, scénario 6) |
+| Flotte | Profils techniques versionnés | COMPLET ET VÉRIFIÉ (DEV) | #592 et #620 : approbation 4 yeux avec justification et échéance, profil expiré rejeté, résolveur avec repli (5 tests dédiés, 29 nov) | Recette terrain | P1 | Recette terrain du cycle d'approbation (cahier #628, scénario 3) |
+| GPS | Gestion des événements tardifs et futurs | COMPLET ET VÉRIFIÉ (DEV) | #575, #621 (0094) et #622 (contrat d'états) ; dossier de décision juriste prêt (#627 : loi L/2016/037/AN identifiée avec sources, Q1-Q7, DDL candidat documenté non déployé) | Conservation brute §1.5 | P1 | Avis juriste sur `docs/audit/LEDGER_BRUT_RETENTION_OPTIONS.md` ; recette GPS (cahier #628, scénarios 4-5) |
+| Exploitation | Restauration depuis un coffre externe réel | BLOQUÉ | Protocole de restauration et dossier GO/NO-GO ; modèle de rapport publié (#626 : `docs/ops/DISASTER_RECOVERY_EVIDENCE.md`, cibles RPO/RTO proposées à figer par l'exploitant) | Exercice sur coffre réel et RPO/RTO à mesurer | P0 | Exécuter le protocole (14 contrôles) et remplir le rapport R1 |
+| Mobile et GPS | Qualification terrain | BLOQUÉ | Protocoles Android et traceur du dossier QA ; cahier de recette GPS prêt (#628, scénarios 4-5) pour les essais dès qualification | Appareils, modèle et firmware à qualifier | P0 | Essais sur équipements identifiés |
 
 ## 5. Preuves exécutées (27 et 29 nov)
 
@@ -63,6 +63,7 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 5. **29 nov — écart GPS §1.3 clos** : #621 quarantaine de l'horodatage futur tracée hors rétention (migration 0094), puis #622 contrat du recalcul des états après tardive (`test_gps_late_state_contract.py` : la mesure la plus récente fait foi, transitions au temps mesuré, cycle SIGNAL_LOST au `max(opened_at, recorded_at)`, balayage désormais testé) ; suite complète locale **7 116 passés / 0 échec** ; CI 9/9 sur les deux fusions.
 6. **29 nov — matrice réconciliée par preuve** : la ligne « Rapport persistant, revues technique et HSE » (marquée ABSENT depuis le 27 nov) était **clos par le code mais pas par la preuve** — chaîne vérifiée bout en bout par **35 tests miniers verts** : enregistrement du rapport avec preuve d'état et tolérance qualifiée, revues TECHNICAL (OPS_MANAGER) et HSE (rôle assorti, chaque étape une fois, sources verrouillées dans la transaction, rejet documenté et audité), publication et gel du graphe ; approbation du profil 4 yeux avec justification et échéance. Lignes 50-52 corrigées en conséquence : tous les items restants de la matrice (coffre réel, qualification terrain, avis juriste §1.5) sont bornés par une autorisation ou un input humain.
 7. **29 nov — artefact documenté** : le fixture `database` dégrade la base de test à `base` avant chaque module ; sur une base **peuplée** par une suite précédente, le downgrade viole `mining_route_revision_status_check` (statuts introduits par les migrations récentes). Réinitialiser la base entre suites indépendantes (`scripts/reset-test-db.sh`) — usage, pas un défaut produit.
+8. **29 nov — exécution parallèle de trois lots sans régression ni conflit** : trois branches disjointes (fichiers non chevauchants) poussées depuis la même tête main — #626 modèle de rapport R1 (`docs/ops/DISASTER_RECOVERY_EVIDENCE.md`, cibles RPO/RTO proposées à figer), #627 dossier de décision rétention §1.5 pour l'avis juriste (`docs/audit/LEDGER_BRUT_RETENTION_OPTIONS.md`, loi L/2016/037/AN identifiée avec sources réelles, DDL candidat **non déployé**), #628 cahier de recette terrain des lots clos (`docs/qa/RECETTE_TERRAIN_LOTS_RECENTS.md`, 6 scénarios mappés sur les preuves CI) — **CI 9/9 sur chacune, fusions séquentielles sans un seul conflit** ; les PRs Dependabot #624/#625 (httpx 0.29.0, groupe npm) sont signalées mais **non fusionnées** : changement de dépendances = revue séparée.
 
 ## 6. Tests — réussis / échoués / non exécutés
 
@@ -90,7 +91,8 @@ Classification complète (20 périmètres, 5 états) : **`docs/audit/AUDIT_PHASE
 4. A3 cosign sauté sur VPS ; ST-07 non installées ; A6 manuelle restante.
 5. Aucun des 8 prérequis terrain GO pilote exécuté.
 6. **Jeton GitHub transmis par chat : à révoquer après la session** (principe ROTATION_SECRETS.md).
-7. **Rétention du futur ledger brut §1.5 : avis juriste requis** avant implémentation (chantier suivant du §1.3).
+7. **Rétention du futur ledger brut §1.5 : avis juriste requis** avant implémentation (chantier suivant du §1.3) — le dossier de décision est prêt (#627) : répondre aux Q1-Q7 et fixer la durée.
+8. **PRs Dependabot #624/#625 ouvertes** (bump httpx 0.28.1 → 0.29.0, groupe npm minor-patch) : à fusionner **après** revue des suites (bump mineur ≠ sans risque) — non fusionnées par l'agent volontairement.
 
 ## 10. État DEV / REC / PROD
 
