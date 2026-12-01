@@ -149,3 +149,31 @@ def test_missing_document_warns_or_blocks_by_policy() -> None:
         warning_days=30,
     )
     assert [r.code for r in block.reasons] == ["VEHICLE_DOCUMENT_MISSING"]
+
+
+def test_document_findings_name_the_document_in_a_stable_order() -> None:
+    """Deux documents en défaut : deux motifs distincts, toujours dans le même ordre."""
+    nothing = _with_documents(block_missing=True)
+    ev = evaluate(nothing, _driver(), start=NOW, end=None, tz=CONAKRY, warning_days=30)
+    assert [r.as_dict() for r in ev.reasons] == [
+        {"code": "VEHICLE_DOCUMENT_MISSING", "date": None, "doc_type": "INSURANCE"},
+        {"code": "VEHICLE_DOCUMENT_MISSING", "date": None, "doc_type": "REGISTRATION"},
+    ]
+    expired = _with_documents(_doc("INSURANCE", date(2026, 5, 1)), _doc("REGISTRATION", None))
+    reasons, _ = compliance(expired, _driver(), now=NOW, tz=CONAKRY, warning_days=30)
+    assert [(r.code, r.doc_type) for r in reasons] == [("VEHICLE_DOCUMENT_EXPIRED", "INSURANCE")]
+    soon = _with_documents(_doc("INSURANCE", date(2026, 6, 10)), _doc("REGISTRATION", None))
+    ev = evaluate(soon, _driver(), start=NOW, end=NOW + timedelta(days=20), tz=CONAKRY, warning_days=30)
+    assert [(r.code, r.doc_type) for r in ev.reasons] == [
+        ("VEHICLE_DOCUMENT_EXPIRES_BEFORE_END", "INSURANCE")
+    ]
+    ev = evaluate(soon, _driver(), start=NOW, end=NOW + timedelta(days=1), tz=CONAKRY, warning_days=30)
+    assert [(w.code, w.doc_type) for w in ev.warnings] == [("VEHICLE_DOCUMENT_EXPIRING", "INSURANCE")]
+
+
+def test_other_findings_keep_their_contract() -> None:
+    """Permis et habilitations : aucun champ ajouté."""
+    ev = evaluate(
+        _vehicle(), _driver(license_status="REVOKED"), start=NOW, end=None, tz=CONAKRY, warning_days=30
+    )
+    assert [set(r.as_dict()) for r in ev.reasons] == [{"code", "date"}]

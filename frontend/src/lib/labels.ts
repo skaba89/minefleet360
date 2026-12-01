@@ -579,3 +579,9 @@ export const MINING_TOLERANCE_STATUS_TONE: Record<string, "ok" | "bad" | "neutra
   APPROVED: "ok",
   RETIRED: "bad",
 };
+
+/** Motif d'affectation, suivi du document concerné quand l'API le transmet (droit de lecture des documents). */
+export function issueLabel(issue: { code: string; doc_type?: string | null }): string {
+  const text = label(ISSUES, issue.code);
+  return issue.doc_type ? `${text} : ${label(DOCUMENT_TYPES, issue.doc_type)}` : text;
+}

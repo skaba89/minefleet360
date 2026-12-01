@@ -6952,12 +6952,16 @@ export interface components {
         /**
          * Issue
          * @description Motif d'inéligibilité, de non-conformité ou avertissement ; `date` = échéance concernée.
+         *
+         *     `doc_type` : document de véhicule concerné, absent si l'appelant ne peut pas les lire sur ce site.
          */
         Issue: {
             /** Code */
             code: string;
             /** Date */
             date?: string | null;
+            /** Doc Type */
+            doc_type?: string | null;
         };
         /** IssueCreate */
         IssueCreate: {

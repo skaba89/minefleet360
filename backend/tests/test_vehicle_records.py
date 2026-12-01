@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 
+from app.assignment import service
 from app.core.config import get_settings
 from tests.conftest import API, Api
 from tests.test_assignment import World, _create, _driver, _vehicle, w  # noqa: F401  (fixture w)
@@ -276,6 +277,54 @@ def test_entry_error_is_ignored_and_missing_documents_follow_the_policy(
     assert refused.status_code == 422 and "VEHICLE_DOCUMENT_MISSING" in str(refused.json()["details"])
     _all_documents(client, w, other)
     assert _create(client, w, other, _driver(client, w)).status_code == 201
+
+
+def _missing_types(issues: list[dict[str, str | None]]) -> list[str | None]:
+    return [i.get("doc_type") for i in issues if i["code"] == "VEHICLE_DOCUMENT_MISSING"]
+
+
+def test_findings_name_the_document_only_for_document_readers(client: TestClient, w: World) -> None:  # noqa: F811
+    """RH lit les affectations, pas les documents des véhicules : même motif, type masqué."""
+    created = _create(client, w, _vehicle(client, w), _driver(client, w))
+    assert created.status_code == 201, created.text
+    expected = ["INSURANCE", "INTERNAL_INSPECTION", "SITE_ACCESS_PERMIT"]
+    assert _missing_types(created.json()["warnings"]) == expected
+    item = f"{API}/vehicle-assignments/{created.json()['vehicle_assignment_id']}"
+    for path in (item, f"{API}/vehicle-assignments"):
+        for headers, types in ((w.ops.headers, expected), (w.hr.headers, [None, None, None])):
+            resp = client.get(path, headers=headers)
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            row = body if path == item else body["items"][0]
+            assert _missing_types(row["compliance"]["warnings"]) == types
+    vehicle = created.json()["vehicle_id"]
+    refused = client.get(f"{API}/vehicles/{vehicle}/documents", headers=w.hr.headers)
+    assert refused.status_code == 403
+
+
+@pytest.mark.usefixtures("block_missing")
+def test_refusal_names_the_document_only_for_document_readers(
+    client: TestClient,
+    w: World,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    vehicle, driver = _vehicle(client, w), _driver(client, w)
+    refused = _create(client, w, vehicle, driver)
+    assert refused.status_code == 422
+    assert _missing_types(refused.json()["details"]["reasons"]) == [
+        "INSURANCE",
+        "INTERNAL_INSPECTION",
+        "SITE_ACCESS_PERMIT",
+    ]
+    real = service.evaluate_permission
+    monkeypatch.setattr(
+        service,
+        "evaluate_permission",
+        lambda p, name: None if name == "fleet.document.read" else real(p, name),
+    )
+    hidden = _create(client, w, vehicle, driver)
+    assert hidden.status_code == 422
+    assert _missing_types(hidden.json()["details"]["reasons"]) == [None, None, None]
 
 
 def test_required_documents_per_category(client: TestClient, w: World, api: Api) -> None:  # noqa: F811
