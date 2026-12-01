@@ -6,6 +6,7 @@ import { read } from "../api/client";
 import { useAuth, useMe } from "../auth/AuthContext";
 import { accountOf, countUnsynchronized } from "../lib/hseOfflineSync";
 import { can } from "../lib/permissions";
+import { watchScrollable } from "../lib/scrollable";
 import { canAdminister } from "../pages/AdminPages";
 import { SecurityPage } from "../pages/SecurityPage";
 import { useSites } from "../site/SiteContext";
@@ -173,7 +174,7 @@ export function Layout() {
               ))}
             <div className="sidebar-footer"><span className="connection-dot" /> Exploitation minière<small>{me.workspace_code}</small></div>
           </nav>
-          <main className="content">
+          <main className="content" ref={watchScrollable}>
             {me.is_demo && (
               <p className="demo-banner" role="note">
                 Espace de démonstration : sociétés, personnes et opérations fictives ; les positions GPS peuvent être simulées.

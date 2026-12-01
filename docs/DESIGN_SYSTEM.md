@@ -41,12 +41,14 @@ Le focus est bleu sur fond clair, blanc sur fond sombre.
 - La couleur ne porte jamais seule une information.
 - Texte ≥ 4,5:1 ; contour de champ et focus ≥ 3:1.
 - Un nouvel état utilise une paire de jetons existante. Un nouveau jeton entre dans `:root` et dans le test de contraste.
+- Une zone à défilement horizontal doit rester atteignable au clavier (`lib/scrollable.ts`, posé par `Layout`).
 - Une mesure absente s'affiche « — », jamais 0.
 
 ## Contrôles
 
 - Application : `frontend/src/styles.test.ts` calcule les contrastes des paires **listées** et refuse un jeton non défini.
-  Ce n'est pas un audit d'accessibilité : axe n'est pas exécuté sur l'application.
+- Application : `frontend/e2e/responsive.spec.ts` exécute axe (WCAG 2.2 A et AA, aucune règle désactivée) à 360 et 768 px
+  sur les écrans parcourus. Le format poste, la connexion et les écrans non parcourus n'y passent pas.
 - Site : axe (WCAG 2.2 AA) dans `website/e2e/site.spec.ts`, plus Playwright. Axe ne mesure pas le contraste du focus.
 
 ## Limites connues
