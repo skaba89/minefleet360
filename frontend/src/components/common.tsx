@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ApiError } from "../api/client";
-import { ISSUES, label } from "../lib/labels";
+import { issueLabel } from "../lib/labels";
 
 /** États standard d'une zone de données : chargement, erreur (dont 403/404), vide. */
 export function DataState({
@@ -23,8 +23,10 @@ export function DataState({
   return <>{children}</>;
 }
 
-function reasonsOf(error: ApiError): { code: string; date?: string | null }[] {
-  const details = error.details as { reasons?: { code: string; date?: string | null }[] } | null;
+type Reason = { code: string; date?: string | null; doc_type?: string | null };
+
+function reasonsOf(error: ApiError): Reason[] {
+  const details = error.details as { reasons?: Reason[] } | null;
   return details?.reasons ?? [];
 }
 
@@ -45,7 +47,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
           {/* Un même code peut revenir (un par document exigé) : il ne peut pas servir de clé. */}
           {reasons.map((r, index) => (
             <li key={index}>
-              {label(ISSUES, r.code)}
+              {issueLabel(r)}
               {r.date ? ` (échéance ${r.date.split("-").reverse().join("/")})` : ""}
             </li>
           ))}

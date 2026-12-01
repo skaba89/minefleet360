@@ -7,6 +7,7 @@ Verrous : véhicule puis conducteur, en FOR NO KEY UPDATE (D-32), contre un chan
 """
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -46,7 +47,13 @@ def _snapshot(a: VehicleAssignment) -> dict[str, Any]:
 
 
 def _issues(findings: list[Finding]) -> list[Issue]:
-    return [Issue(code=f.code, date=f.date) for f in findings]
+    # Champ non renseigné = absent de la réponse (exclude_unset) : les autres motifs gardent leur forme.
+    return [
+        Issue(code=f.code, date=f.date, doc_type=f.doc_type)
+        if f.doc_type
+        else Issue(code=f.code, date=f.date)
+        for f in findings
+    ]
 
 
 class _Facts:
@@ -83,6 +90,16 @@ _DOCUMENT_PERMISSION = {
 }
 
 
+def _without_hidden_types(auth: Authorized, site_id: uuid.UUID, findings: list[Finding]) -> list[Finding]:
+    """Le type du document exige la lecture des documents sur ce site ; le motif reste affiché."""
+    scope = evaluate_permission(auth.principal, "fleet.document.read")
+    if scope is not None and scope.covers_site(site_id):
+        return findings
+    # Triée sans le type : l'ordre d'origine suit les types et permettrait de les déduire.
+    masked = [replace(f, doc_type=None) for f in findings]
+    return sorted(masked, key=lambda f: (f.code, f.date.isoformat() if f.date else ""))
+
+
 def _visible(auth: Authorized, site_id: uuid.UUID, findings: list[Finding]) -> list[Finding]:
     """Ne garde que les motifs lisibles par l'appelant sur ce site (permis, habilitations : D-15).
 
@@ -94,13 +111,14 @@ def _visible(auth: Authorized, site_id: uuid.UUID, findings: list[Finding]) -> l
         allowed[permission] = scope is not None and scope.covers_site(site_id)
     # NEXT_EXPIRY : échéance la plus proche du permis ou de l'habilitation → exige les deux lectures.
     allowed["NEXT_EXPIRY"] = all(allowed.values())
-    return [
+    visible = [
         f
         for f in findings
         if allowed.get(
             "NEXT_EXPIRY" if f.code == "NEXT_EXPIRY" else _DOCUMENT_PERMISSION.get(f.code, ""), True
         )
     ]
+    return _without_hidden_types(auth, site_id, visible)
 
 
 def _compliance(auth: Authorized, facts: _Facts, a: VehicleAssignment, now: datetime) -> ComplianceOut:
@@ -272,8 +290,10 @@ def _ensure_no_overlap(
             raise AppError(code)
 
 
-def _not_eligible(ev: Evaluation, extra: list[Finding] | None = None) -> AppError:
-    reasons = [*(extra or []), *ev.reasons]
+def _not_eligible(
+    auth: Authorized, site_id: uuid.UUID, ev: Evaluation, extra: list[Finding] | None = None
+) -> AppError:
+    reasons = _without_hidden_types(auth, site_id, [*(extra or []), *ev.reasons])
     return AppError("ASSIGNMENT_NOT_ELIGIBLE", details={"reasons": [r.as_dict() for r in reasons]})
 
 
@@ -320,7 +340,7 @@ def create_assignment(auth: Authorized, body: AssignmentCreate) -> AssignmentOut
         warning_days=settings.expiry_warning_days,
     )
     if pre or not ev.eligible:
-        raise _not_eligible(ev, pre)
+        raise _not_eligible(auth, vehicle.site_id, ev, pre)
     _ensure_no_overlap(
         db,
         vehicle_id=vehicle.vehicle_id,
@@ -432,7 +452,7 @@ def _recheck(
         warning_days=get_settings().expiry_warning_days,
     )
     if not ev.eligible:
-        raise _not_eligible(ev)
+        raise _not_eligible(auth, assignment.site_id, ev)
 
 
 def activate_assignment(auth: Authorized, assignment_id: uuid.UUID, expected_version: int) -> AssignmentOut:

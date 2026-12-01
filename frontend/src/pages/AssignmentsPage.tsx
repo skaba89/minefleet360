@@ -8,7 +8,7 @@ import {
   ASSIGNMENT_STATUS,
   CANCEL_REASONS,
   END_REASONS,
-  ISSUES,
+  issueLabel,
   label,
   SUSPEND_REASONS,
 } from "../lib/labels";
@@ -42,8 +42,8 @@ const ACTIONS: Record<string, { action: Action; text: string; reasons?: Record<s
   ],
 };
 
-function issueText(issue: { code: string; date?: string | null }): string {
-  return `${label(ISSUES, issue.code)}${issue.date ? ` (${formatDate(issue.date)})` : ""}`;
+function issueText(issue: Schemas["Issue"]): string {
+  return `${issueLabel(issue)}${issue.date ? ` (${formatDate(issue.date)})` : ""}`;
 }
 
 export function AssignmentsPage() {

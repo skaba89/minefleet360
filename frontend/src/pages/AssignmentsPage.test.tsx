@@ -20,6 +20,7 @@ vi.mock("../api/client", async (original) => ({
 // L'API renvoie un motif par document exigé, sans identifiant : le même code peut revenir plusieurs fois.
 const MISSING = "Document exigé du véhicule jamais saisi";
 const issue = { code: "VEHICLE_DOCUMENT_MISSING", date: null };
+const named = { ...issue, doc_type: "TECHNICAL_INSPECTION" };
 const assignment = {
   vehicle_assignment_id: "a1", vehicle_fleet_number: "CAM-01", driver_display_name: "Conducteur fictif",
   driver_employee_number: "E1", site_id: "s1", valid_from: "2026-11-01T08:00:00Z", valid_to: null, status: "ACTIVE",
@@ -55,6 +56,12 @@ it("liste : affiche chaque motif répété, sans clé React en double", async ()
   expect(console.error).not.toHaveBeenCalled();
 });
 
+it("liste : nomme le document quand l'API le transmet", async () => {
+  vi.mocked(read).mockResolvedValue({ items: [{ ...assignment, compliance: { status: "NON_COMPLIANT", reasons: [named], warnings: [] } }], total: 1 } as never);
+  show();
+  expect(await screen.findByText(`${MISSING} : Visite technique`)).toBeTruthy();
+});
+
 it("création : affiche chaque avertissement répété, sans clé React en double", async () => {
   vi.mocked(read).mockImplementation((async (path: string) => ({
     items:
@@ -86,5 +93,7 @@ it("refus : les motifs répétés suivent chaque réponse, sans clé React en do
   expect(screen.getAllByText(MISSING)).toHaveLength(1);
   rerender(<ErrorMessage error={refusal([{ code: "VEHICLE_DOCUMENT_EXPIRED", date: "2026-11-01" }])} />);
   expect(screen.queryByText(MISSING)).toBeNull();
+  rerender(<ErrorMessage error={refusal([{ ...issue, doc_type: "INSURANCE" }, { ...issue, doc_type: "REGISTRATION" }])} />);
+  expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([`${MISSING} : Assurance`, `${MISSING} : Carte grise`]);
   expect(console.error).not.toHaveBeenCalled();
 });

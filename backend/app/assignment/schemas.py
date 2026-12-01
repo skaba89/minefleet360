@@ -39,10 +39,14 @@ class AssignmentCancel(StrictModel):
 
 
 class Issue(BaseModel):
-    """Motif d'inéligibilité, de non-conformité ou avertissement ; `date` = échéance concernée."""
+    """Motif d'inéligibilité, de non-conformité ou avertissement ; `date` = échéance concernée.
+
+    `doc_type` : document de véhicule concerné, absent si l'appelant ne peut pas les lire sur ce site.
+    """
 
     code: str
     date: dt.date | None = None
+    doc_type: str | None = None
 
 
 class ComplianceOut(BaseModel):

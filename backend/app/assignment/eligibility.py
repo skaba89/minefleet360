@@ -5,7 +5,7 @@ Une échéance au jour J est valable jusqu'au début du jour J+1 au fuseau du si
 """
 
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -17,9 +17,11 @@ from app.workforce.contracts import ELIGIBLE, DriverFacts, derive_validity
 class Finding:
     code: str
     date: dt.date | None = None
+    doc_type: str | None = None  # motifs VEHICLE_DOCUMENT_* seulement
 
     def as_dict(self) -> dict[str, str | None]:
-        return {"code": self.code, "date": self.date.isoformat() if self.date else None}
+        data = {"code": self.code, "date": self.date.isoformat() if self.date else None}
+        return {**data, "doc_type": self.doc_type} if self.doc_type else data
 
 
 @dataclass
@@ -153,9 +155,9 @@ def _check_documents(
     for doc in vehicle.documents:
         by_type.setdefault(doc.doc_type, []).append(doc)
     ends: list[date] = []
-    for docs in by_type.values():
+    for doc_type, docs in sorted(by_type.items()):  # ordre stable : un ensemble n'en a pas
         if not docs:
-            finding = Finding("VEHICLE_DOCUMENT_MISSING")
+            finding = Finding("VEHICLE_DOCUMENT_MISSING", doc_type=doc_type)
             (ev.reasons if vehicle.missing_documents_block else ev.warnings).append(finding)
             continue
         validity = {
@@ -180,16 +182,18 @@ def _check_documents(
             future = all(validity[d.vehicle_document_id] == "NOT_YET_VALID" for d in docs)
             dated = [d.valid_until for d in docs if d.valid_until is not None]
             code = "VEHICLE_DOCUMENT_NOT_YET_VALID" if future else "VEHICLE_DOCUMENT_EXPIRED"
-            ev.reasons.append(Finding(code, max(dated) if dated else None))
+            ev.reasons.append(Finding(code, max(dated) if dated else None, doc_type))
             continue
         covering = [d for d in valid if _covers(d.valid_until, end, tz)]
         if not covering:
             dated = [d.valid_until for d in valid if d.valid_until is not None]
-            ev.reasons.append(Finding("VEHICLE_DOCUMENT_EXPIRES_BEFORE_END", max(dated) if dated else None))
+            ev.reasons.append(
+                Finding("VEHICLE_DOCUMENT_EXPIRES_BEFORE_END", max(dated) if dated else None, doc_type)
+            )
             continue
         best = max(covering, key=lambda d: d.valid_until or date.max)
         if validity[best.vehicle_document_id] == "EXPIRING":
-            ev.warnings.append(Finding("VEHICLE_DOCUMENT_EXPIRING", best.valid_until))
+            ev.warnings.append(Finding("VEHICLE_DOCUMENT_EXPIRING", best.valid_until, doc_type))
         if best.valid_until is not None:
             ends.append(best.valid_until)
     return min(ends) if ends else None
@@ -243,6 +247,6 @@ def compliance(
 ) -> tuple[list[Finding], list[Finding]]:
     """(motifs de non-conformité, avertissements) ; aucun statut stocké n'est modifié (D-12)."""
     ev = evaluate(vehicle, driver, start=now, end=None, tz=tz, warning_days=warning_days)
-    reasons = [Finding(_COMPLIANCE_CODES[r.code], r.date) for r in ev.reasons if r.code in _COMPLIANCE_CODES]
+    reasons = [replace(r, code=_COMPLIANCE_CODES[r.code]) for r in ev.reasons if r.code in _COMPLIANCE_CODES]
     warnings = [w for w in ev.warnings if w.code != "NEXT_EXPIRY"]
     return reasons, warnings
