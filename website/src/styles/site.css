@@ -10,6 +10,8 @@ p { margin:0 0 1rem; max-width:68ch; }
 a { color:var(--steel); text-underline-offset:.2em; text-decoration-thickness:1px; }
 a:hover { text-decoration-thickness:2px; }
 :focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
+/* Le bleu ne contraste qu'à 2,83:1 sur l'acier : focus blanc sur les fonds sombres. */
+.top :focus-visible,.hero :focus-visible,.deep :focus-visible,footer :focus-visible { outline-color:#fff; }
 main:focus { outline:none; }
 .wrap { width:min(1180px,100% - 2.5rem); margin-inline:auto; }
 .skip { position:absolute; left:-999rem; background:#fff; padding:.75rem 1rem; z-index:9; }
