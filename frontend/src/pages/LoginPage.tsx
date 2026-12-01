@@ -90,7 +90,7 @@ export function LoginPage() {
           ))}
         </ul>
       </section>
-      <form className="lm-card" onSubmit={(e) => void submit(e)} aria-labelledby="login-title">
+      <form className="lm-card" onSubmit={(e) => void submit(e)} aria-labelledby="login-title" aria-busy={submitting}>
         <h1 id="login-title"><img src="/assets/minefleet360-logo.webp" alt="MINEFLEET 360" width="363" height="154" /></h1>
         <p className="lm-by">Une solution <strong>DSIG CONSULTING</strong></p>
         <p className="lm-secure"><span><Glyph name="shield" />{challenge ? "Double authentification" : "Connexion sécurisée"}</span></p>
@@ -201,7 +201,7 @@ export function LoginPage() {
             </details>
           </div>
         )}
-        <p className="lm-footer">Conçu et développé par <strong>DSIG CONSULTING</strong></p>
+        <p className="lm-footer">Conçu et développé par <a href="https://dsig-consulting.com">DSIG CONSULTING</a></p>
       </form>
     </main>
   );

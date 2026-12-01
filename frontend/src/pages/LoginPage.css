@@ -15,7 +15,7 @@
 .lm-card h1 { margin:0; text-align:center; line-height:0; }
 .lm-card h1 img { width:min(363px,86%); height:auto; }
 .lm-by,.lm-footer { margin:0; text-align:center; color:var(--lm-soft); font-size:1.05rem; }
-.lm-by { margin-top:-.55rem; font-size:1.25rem; }.lm-by strong,.lm-footer strong { color:#fff; font-weight:650; }
+.lm-by { margin-top:-.55rem; font-size:1.25rem; }.lm-by strong,.lm-footer a { color:#fff; font-weight:650; }.lm-footer a { text-decoration:underline; }
 .lm-secure { display:flex; align-items:center; gap:1.1rem; margin:.4rem 0 0; }
 .lm-secure::before,.lm-secure::after { content:""; flex:1; height:1px; background:#36587c; }
 .lm-secure span { display:flex; align-items:center; gap:.8rem; padding:.5rem 1.4rem; border:1px solid #41698f; border-radius:99px; background:#0d2b4d; font-size:1.1rem; font-weight:600; }
