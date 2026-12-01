@@ -197,6 +197,43 @@ describe("double authentification", () => {
     expect(JSON.parse(String(verify?.[1]?.body))).toEqual({ mfa_token: "defi-fictif-123", code: "123456" });
   });
 
+  it("code MFA saisi d'emblée : deux appels distincts, puis deuxième étape si le code est refusé", async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url.endsWith("/auth/login")) return json(200, { mfa_required: true, mfa_token: "defi-fictif-123", expires_in: 300 });
+      if (url.endsWith("/auth/mfa/verify"))
+        return json(401, { code: "MFA_INVALID", message_fr: "Code de vérification invalide.", details: null, request_id: null });
+      return json(401, { code: "AUTH_REQUIRED", message_fr: "Authentification requise.", details: null, request_id: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderApp();
+    await screen.findByRole("heading", { name: "MINEFLEET 360" });
+    fireEvent.change(screen.getByLabelText("Code de l'espace de travail"), { target: { value: "demo" } });
+    fireEvent.change(screen.getByLabelText("Adresse e-mail"), { target: { value: "a@example.com" } });
+    fireEvent.change(screen.getByLabelText("Mot de passe"), { target: { value: "secret-fictif" } });
+    fireEvent.change(screen.getByLabelText(/Code MFA/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Code de vérification invalide.");
+    // Défi conservé, code effacé, aucune session ouverte.
+    expect((screen.getByLabelText("Code de vérification") as HTMLInputElement).value).toBe("");
+    const bodyOf = (path: string) =>
+      JSON.parse(String(fetchMock.mock.calls.find(([u]) => String(u).endsWith(path))?.[1]?.body)) as unknown;
+    expect(bodyOf("/auth/login")).toEqual({ workspace_code: "demo", email: "a@example.com", password: "secret-fictif" });
+    expect(bodyOf("/auth/mfa/verify")).toEqual({ mfa_token: "defi-fictif-123", code: "123456" });
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/me"))).toBe(false);
+  });
+
+  it("affiche puis masque le mot de passe à la demande", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      json(401, { code: "AUTH_REQUIRED", message_fr: "Authentification requise.", details: null, request_id: null })));
+    renderApp();
+    const field = (await screen.findByLabelText("Mot de passe")) as HTMLInputElement;
+    expect(field.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "Afficher le mot de passe" }));
+    expect(field.type).toBe("text");
+    fireEvent.click(screen.getByRole("button", { name: "Masquer le mot de passe" }));
+    expect(field.type).toBe("password");
+  });
+
   it("enrôlement exigé : seule la page Sécurité est proposée", async () => {
     vi.stubGlobal(
       "fetch",

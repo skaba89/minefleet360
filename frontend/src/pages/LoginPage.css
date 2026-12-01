@@ -1,0 +1,46 @@
+/* Connexion : maquette validée (nuit minière, carte centrale). Classes propres à cette page. */
+.login-mine { --lm-cyan:#1fe0f5; --lm-text:#f2f8ff; --lm-soft:#c3d3e6; --lm-line:#6f8bab;
+  position:relative; min-height:100vh; display:grid; grid-template-columns:1fr minmax(0,max(540px,36.9vw)) 1fr; align-items:center; padding:1.5rem 0;
+  color:var(--lm-text); background:#071a33 url('/assets/login-mine.webp') center / cover no-repeat; }
+.login-mine :focus-visible { outline-color:#fff; }
+.lm-intro { padding:0 1.5rem 0 min(4vw,72px); font-size:1rem; }
+.lm-claim { margin:0 0 2.6rem; padding-left:1.5rem; border-left:6px solid var(--lm-cyan); font-size:clamp(1.35rem,2.05vw,2.25rem); font-weight:700; line-height:1.2; text-wrap:balance; text-shadow:0 1px 8px #04101f; }
+.lm-claim span { color:var(--lm-cyan); }
+.lm-intro ul { list-style:none; margin:0; padding:0 0 0 1.5rem; display:grid; gap:1.1rem; }
+.lm-intro li { display:flex; align-items:center; gap:1rem; color:#dbe7f4; text-shadow:0 1px 4px #04101f; }
+.lm-intro li strong { display:block; color:#fff; font-size:1.12rem; }
+.lm-tile { flex:none; display:grid; place-items:center; width:60px; height:56px; color:var(--lm-cyan); background:rgb(16 48 80 / 72%); border:1px solid rgb(120 170 215 / 45%); border-radius:11px; }
+.lm-tile .icon { width:34px; height:34px; }
+.lm-card { grid-column:2; display:flex; flex-direction:column; justify-content:space-between; min-height:min(87.2vh,49vw); gap:.55rem; padding:1.6rem 9.2% 1.4rem; background:linear-gradient(180deg,rgb(9 30 58 / 90%),rgb(4 15 33 / 94%)); border:1px solid #5d84ad; border-radius:26px; box-shadow:0 -2px 22px -6px #22a6ff,0 2px 26px -6px #22a6ff,0 20px 60px rgb(0 8 20 / 55%); }
+.lm-card h1 { margin:0; text-align:center; line-height:0; }
+.lm-card h1 img { width:min(363px,86%); height:auto; }
+.lm-by,.lm-footer { margin:0; text-align:center; color:var(--lm-soft); font-size:1.05rem; }
+.lm-by { margin-top:-.55rem; font-size:1.25rem; }.lm-by strong,.lm-footer strong { color:#fff; font-weight:650; }
+.lm-secure { display:flex; align-items:center; gap:1.1rem; margin:.4rem 0 0; }
+.lm-secure::before,.lm-secure::after { content:""; flex:1; height:1px; background:#36587c; }
+.lm-secure span { display:flex; align-items:center; gap:.8rem; padding:.5rem 1.4rem; border:1px solid #41698f; border-radius:99px; background:#0d2b4d; font-size:1.1rem; font-weight:600; }
+.lm-secure .icon,.lm-field label .icon { color:var(--lm-cyan); }
+.lm-field { position:relative; }
+.lm-field label { flex-direction:row; align-items:center; gap:.75rem; margin-bottom:.3rem; font-size:1rem; font-weight:600; }
+.lm-field label small { color:var(--lm-soft); font-weight:400; }
+.lm-card .lm-field input { width:100%; min-height:40px; padding:.45rem 1.2rem; color:#fff; background:#15294a; border:1px solid var(--lm-line); border-radius:7px; font-size:1rem; }
+.lm-card .lm-field input::placeholder { color:#a9bad0; }
+.lm-card .lm-field input:focus { border-color:var(--lm-cyan); }
+.lm-card .lm-field input:autofill { -webkit-text-fill-color:#fff; box-shadow:inset 0 0 0 60px #15294a; }
+.lm-card .lm-password input { padding-right:3.4rem; }
+.lm-card .lm-password button,.lm-card .lm-password button:hover:not(:disabled) { position:absolute; right:0; bottom:0; display:grid; place-items:center; width:48px; height:40px; min-height:0; padding:0; color:var(--lm-soft); background:none; border:0; }
+.lm-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.lm-hint { margin:0; color:var(--lm-soft); }
+.lm-card .lm-submit,.lm-card .lm-submit:hover:not(:disabled) { display:flex; justify-content:center; align-items:center; gap:1rem; min-height:54px; margin-top:.7rem; color:#03182c; background:linear-gradient(100deg,#27eefb,#0bb3dc); border:0; border-radius:8px; font-size:1.35rem; font-weight:700; }
+.lm-card .lm-submit:hover:not(:disabled) { background:linear-gradient(100deg,#5df4fd,#25c3e8); }
+.lm-card .lm-submit:disabled { opacity:.7; }
+.lm-links { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.4rem 1.5rem; padding-bottom:.9rem; border-bottom:1px solid #41698f; }
+.lm-links a,.lm-links summary { display:inline-flex; align-items:center; gap:.6rem; min-height:44px; color:var(--lm-text); font-size:1.05rem; text-decoration:none; cursor:pointer; list-style:none; }
+.lm-links summary::-webkit-details-marker { display:none; }
+.lm-links a:hover,.lm-links summary:hover { text-decoration:underline; }
+.lm-links .icon { color:#8ee6f2; }
+.lm-links details[open] { flex-basis:100%; }.lm-links details p { margin:0; color:var(--lm-soft); }
+.lm-card .lm-back { color:var(--lm-text); background:none; border:0; text-decoration:underline; min-height:44px; }
+/* Écran trop étroit pour les trois zones : la carte seule, avant la présentation qui n'est pas indispensable. */
+@media (max-width:1120px) { .login-mine { grid-template-columns:minmax(0,1fr); padding:1rem; } .lm-intro { display:none; } .lm-card { grid-column:1; min-height:0; width:min(560px,100%); margin:0 auto; } }
+@media (max-width:700px) { .login-mine { background-position:78% center; padding:.75rem; } .lm-card { padding:1.2rem 1.1rem 1rem; border-radius:18px; } .lm-card .lm-field input { min-height:44px; font-size:16px; } .lm-card .lm-password button,.lm-card .lm-password button:hover:not(:disabled) { height:44px; min-height:44px; } .lm-secure { gap:.5rem; } .lm-secure span { padding:.45rem .9rem; font-size:1rem; } .lm-by { font-size:1.05rem; } }
