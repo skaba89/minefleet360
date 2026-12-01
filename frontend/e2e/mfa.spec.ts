@@ -33,6 +33,8 @@ test("activer la double authentification puis se connecter avec un code", async 
 
   // Nouvelle connexion : le mot de passe seul ne suffit plus.
   await page.getByRole("button", { name: "Se déconnecter" }).click();
+  // Attendre la fin de la déconnexion : naviguer trop tôt interrompt l'appel et la session reste ouverte.
+  await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
   await login();
   await expect(page.getByLabel("Code de vérification")).toBeVisible();
   await page.getByLabel("Code de vérification").fill("000000");
