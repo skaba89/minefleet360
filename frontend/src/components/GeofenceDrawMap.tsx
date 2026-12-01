@@ -66,7 +66,9 @@ export function GeofenceDrawMap({ value, onChange }: { value: string; onChange: 
     void (async () => {
       if (!element.current) return;
       try {
-        const { map } = await createMap(element.current);
+        const created = await createMap(element.current, () => cancelled);
+        if (!created) return;
+        const { map } = created;
         if (cancelled) {
           map.remove();
           return;

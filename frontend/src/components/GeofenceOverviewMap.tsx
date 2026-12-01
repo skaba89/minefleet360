@@ -44,7 +44,9 @@ export function GeofenceOverviewMap({ zones }: { zones: GeofenceMapZone[] }) {
     void (async () => {
       if (!container.current) return;
       try {
-        const { map } = await createMap(container.current);
+        const created = await createMap(container.current, () => cancelled);
+        if (!created) return;
+        const { map } = created;
         if (cancelled) {
           map.remove();
           return;
