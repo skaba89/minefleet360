@@ -127,13 +127,15 @@ def _issue(
     vehicle: str,
     driver: str,
     meter: str | None,
-) -> None:  # type: ignore[type-arg]
+) -> datetime:  # type: ignore[type-arg]
+    """Renvoie la date de demande : le mois du coût peut être le précédent (exécution le 1er du mois)."""
+    requested_at = datetime.now(UTC) - timedelta(hours=5)
     body: dict[str, object] = {
         "fuel_tank_id": tank["fuel_tank_id"],
         "vehicle_id": vehicle,
         "driver_id": driver,
         "liters": "100.000",
-        "requested_at": (datetime.now(UTC) - timedelta(hours=5)).isoformat(),
+        "requested_at": requested_at.isoformat(),
     }
     if meter:
         body.update({"meter_kind": meter, "meter_value": "1000.0"})
@@ -145,6 +147,15 @@ def _issue(
         json={"decision": "APPROVED"},
     )
     assert approved.status_code == 200, approved.text
+    return requested_at
+
+
+def _assert_history(months: list[dict], fuel_at: datetime, fuel: str, total: str) -> None:  # type: ignore[type-arg]
+    """Total exact sur les deux mois, et carburant rangé dans le seul mois de sa demande."""
+    assert len(months) == 2 and all(len(m["month"]) == 7 for m in months)
+    assert sum(Decimal(m["cost"]["total"]) for m in months if m["cost"]) == Decimal(total)
+    amounts = {m["month"]: Decimal(m["cost"]["fuel"]["amount"]) for m in months if m["cost"]}
+    assert {k: v for k, v in amounts.items() if v} == {fuel_at.strftime("%Y-%m"): Decimal(fuel)}
 
 
 def _meters(client: TestClient, ops: dict[str, str], vehicle: str, kind: str) -> None:
@@ -180,7 +191,7 @@ def test_complete_cost_with_estimated_fuel_and_ratios(client: TestClient, api: A
     )
     assert duplicate.status_code == 409
     tank = _priced_fuel(client, api, t, ops, "12000.00")
-    _issue(client, t, ops, tank, vehicle, driver, meter)
+    fuel_at = _issue(client, t, ops, tank, vehicle, driver, meter)
     order = _work_order_with_labour(client, api, t, ops, vehicle, 120)
     _consume_valued_part(client, api, t, order, "150000")
     # Compteur porté par la catégorie de l'engin de test (km ou heures) : même règle de calcul.
@@ -211,8 +222,7 @@ def test_complete_cost_with_estimated_fuel_and_ratios(client: TestClient, api: A
         f"{API}/costs/vehicles/{vehicle}/history", headers=finance.headers, params={"months": 2}
     )
     assert history.status_code == 200, history.text
-    months = history.json()["months"]
-    assert len(months) == 2 and months[-1]["cost"]["total"] == "1600000.00"
+    _assert_history(history.json()["months"], fuel_at, "1200000.00", "1600000.00")
 
 
 def test_missing_rate_and_unpriced_fuel_are_insufficient(client: TestClient, api: Api) -> None:
