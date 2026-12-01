@@ -1,0 +1,43 @@
+/* Login only: no changes to application or password recovery layouts. */
+.login-premium {
+  min-height: 100vh; min-height: 100dvh;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 530px);
+  align-items: center; gap: clamp(2rem, 6vw, 7rem);
+  padding: clamp(2rem, 5vw, 5rem) max(5vw, calc((100vw - 1500px)/2));
+  color: #f2f8ff; background: linear-gradient(90deg,rgba(5,20,37,.94),rgba(7,28,48,.67) 60%,rgba(5,20,37,.83)), url('/assets/mining-login.png') center / cover no-repeat, #071525;
+}
+.login-premium-intro { max-width: 510px; }
+.login-premium-eyebrow { color: #79e7f4; font-size: .73rem; font-weight: 700; letter-spacing: .15em; margin: 0 0 1.4rem; }
+.login-premium-intro h2 { font-size: clamp(1.7rem, 3.1vw, 2.8rem); line-height: 1.14; letter-spacing: -.035em; border-left: 4px solid #29d9e8; padding-left: 1.2rem; margin: 0 0 2.4rem; }
+.login-premium-intro h2 span { color: #55e1f1; }
+.login-premium-benefits { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.15rem; }
+.login-premium-benefits li { display: flex; align-items: center; gap: 1rem; }
+.login-premium-icon { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border: 1px solid #4d849c; border-radius: 12px; color: #77ecfb; background: #12354a; }
+.login-premium-icon svg { width: 26px; height: 26px; }
+.login-premium-benefits strong, .login-premium-benefits small { display: block; }
+.login-premium-benefits strong { font-size: 1rem; }
+.login-premium-benefits small { color: #d3e2ef; font-size: .86rem; }
+.login-premium-card { width: 100%; min-width: 0; padding: clamp(1.4rem,3vw,2.7rem); display: flex; flex-direction: column; gap: .95rem; background: linear-gradient(145deg,#102d45f5,#091a2ef7); border: 1px solid #5685a0; border-top-color: #52dced; border-radius: 24px; box-shadow: 0 24px 80px #02091699, 0 0 24px #31c7e21c; }
+.login-premium-brand { text-align: center; }
+.login-premium-logo { width: 116px; height: 64px; }
+.login-premium-brand h1 { font-size: clamp(2rem,4vw,2.8rem); letter-spacing: -.055em; color: #fff; margin: 0; }
+.login-premium-brand h1 span { color: #30d9eb; }
+.login-premium-brand p { color: #cfdeed; margin: .2rem 0 .4rem; }
+.login-premium-secure { display: flex; justify-content: center; align-items: center; align-self: center; gap: .5rem; border: 1px solid #47728c; background: #14354b; border-radius: 100px; color: #e9f8ff; padding: .5rem 1rem; font-weight: 650; }
+.login-premium-secure svg { width: 20px; height: 20px; color: #56e5f5; }
+.login-premium-card .muted { color: #cadbe9; margin: 0; }
+.login-premium-card label { color: #f3f8fc; font-weight: 600; gap: .4rem; }
+.login-premium-card input { width: 100%; min-height: 46px; border: 1px solid #65869d; background: #172f46; color: #fff; border-radius: 8px; padding: .65rem .8rem; }
+.login-premium-card input::placeholder { color: #b7c8da; }
+.login-premium-card input:focus { border-color: #5ae6f6; }
+.login-premium :focus-visible { outline: 3px solid #83effb; outline-offset: 3px; }
+.login-premium-card button.primary { min-height: 48px; background: #24d2e7; color: #062238; border: 1px solid #24d2e7; border-radius: 9px; font-size: 1rem; font-weight: 750; margin-top: .2rem; }
+.login-premium-card button.primary:hover:not(:disabled) { background: #7aebf8; border-color: #7aebf8; }
+.login-premium-card a, .login-premium-card button.link { color: #b6f3ff; }
+.login-premium-card > a { align-self: center; }
+.login-premium-card button.login-premium-toggle { align-self: flex-end; color: #c3edf6; background: transparent; border: 0; text-decoration: underline; padding: .15rem 0; min-height: 28px; font-size: .8rem; margin-top: -.6rem; }
+.login-premium-card button.login-premium-toggle:hover { background: transparent; color: #fff; }
+.login-premium-credit { text-align: center; color: #c6d8e8; border-top: 1px solid #3c5970; padding-top: 1.1rem; font-size: .82rem; }
+.login-premium-credit a { font-weight: 700; color: #e7faff; }
+@media(max-width: 820px) { .login-premium { grid-template-columns: minmax(0, 530px); justify-content: center; padding: 2rem 1rem; gap: 1.5rem; } .login-premium-intro { display: none; } }
+@media(prefers-reduced-motion: reduce) { .login-premium * { transition: none; } }
