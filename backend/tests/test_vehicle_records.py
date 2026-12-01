@@ -1,6 +1,8 @@
 """Lot 2c — relevés de compteur, documents réglementaires et documents exigés (docs/PLAN_LOT2.md §8)."""
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +10,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 
 from app.assignment import service
+from app.assignment.eligibility import Finding
 from app.core.config import get_settings
 from tests.conftest import API, Api
 from tests.test_assignment import World, _create, _driver, _vehicle, w  # noqa: F401  (fixture w)
@@ -325,6 +328,27 @@ def test_refusal_names_the_document_only_for_document_readers(
     hidden = _create(client, w, vehicle, driver)
     assert hidden.status_code == 422
     assert _missing_types(hidden.json()["details"]["reasons"]) == [None, None, None]
+
+
+@pytest.mark.parametrize("expired_type", ["INSURANCE", "INTERNAL_INSPECTION", "SITE_ACCESS_PERMIT"])
+def test_masked_findings_do_not_reveal_the_type_by_their_order(
+    monkeypatch: pytest.MonkeyPatch, expired_type: str
+) -> None:
+    """Quel que soit le document échu, un lecteur sans droit reçoit exactement la même liste."""
+    monkeypatch.setattr(service, "evaluate_permission", lambda principal, name: None)
+    findings = [
+        Finding("VEHICLE_DOCUMENT_EXPIRED", date(2026, 5, 1), t)
+        if t == expired_type
+        else Finding("VEHICLE_DOCUMENT_MISSING", doc_type=t)
+        for t in ("INSURANCE", "INTERNAL_INSPECTION", "SITE_ACCESS_PERMIT")
+    ]
+    auth = SimpleNamespace(principal=None)
+    masked = service._without_hidden_types(auth, uuid.uuid4(), findings)  # type: ignore[arg-type]
+    assert masked == [
+        Finding("VEHICLE_DOCUMENT_EXPIRED", date(2026, 5, 1)),
+        Finding("VEHICLE_DOCUMENT_MISSING"),
+        Finding("VEHICLE_DOCUMENT_MISSING"),
+    ]
 
 
 def test_required_documents_per_category(client: TestClient, w: World, api: Api) -> None:  # noqa: F811

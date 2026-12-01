@@ -95,7 +95,9 @@ def _without_hidden_types(auth: Authorized, site_id: uuid.UUID, findings: list[F
     scope = evaluate_permission(auth.principal, "fleet.document.read")
     if scope is not None and scope.covers_site(site_id):
         return findings
-    return [replace(f, doc_type=None) for f in findings]
+    # Triée sans le type : l'ordre d'origine suit les types et permettrait de les déduire.
+    masked = [replace(f, doc_type=None) for f in findings]
+    return sorted(masked, key=lambda f: (f.code, f.date.isoformat() if f.date else ""))
 
 
 def _visible(auth: Authorized, site_id: uuid.UUID, findings: list[Finding]) -> list[Finding]:
