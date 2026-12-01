@@ -22,7 +22,14 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import API, Api
 from tests.test_assignment import OffsetClock
-from tests.test_costs import _consume_valued_part, _issue, _meters, _priced_fuel, _work_order_with_labour
+from tests.test_costs import (
+    _assert_history,
+    _consume_valued_part,
+    _issue,
+    _meters,
+    _priced_fuel,
+    _work_order_with_labour,
+)
 from tests.test_fuel_pumps import _assigned_vehicle_and_driver
 from tests.test_maintenance import _act
 
@@ -85,7 +92,7 @@ def test_r10_consolidation_couts_bout_en_bout(
 
     # --- Carburant : achat prixé → sortie approuvée = 100 L × 12 000 GNF --------------------------
     cuve = _priced_fuel(client, api, t, ops, "12000.00")
-    _issue(client, t, ops, cuve, vehicule, conducteur, meter)
+    carburant_le = _issue(client, t, ops, cuve, vehicule, conducteur, meter)
     # Une sortie laissée en attente de décision ne crée aucun coût : le stock est réservé, pas sorti.
     corps_attente: dict[str, object] = {
         "fuel_tank_id": cuve["fuel_tank_id"],
@@ -188,9 +195,7 @@ def test_r10_consolidation_couts_bout_en_bout(
         f"{API}/costs/vehicles/{vehicule}/history", headers=finance.headers, params={"months": 2}
     )
     assert historique.status_code == 200, historique.text
-    mois = historique.json()["months"]
-    assert len(mois) == 2 and mois[-1]["cost"]["total"] == "1600000.00"
-    assert all(len(m["month"]) == 7 for m in mois)  # format "YYYY-MM"
+    _assert_history(historique.json()["months"], carburant_le, "1200000.00", "1600000.00")
     absent = client.get(f"{API}/costs/vehicles/{uuid.uuid4()}/history", headers=finance.headers)
     assert absent.status_code == 404
 
