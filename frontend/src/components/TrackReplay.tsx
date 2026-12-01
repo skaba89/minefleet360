@@ -49,7 +49,9 @@ export function TrackReplay({ track, timezone }: { track: ReplayTrack; timezone:
     void (async () => {
       if (!container.current) return;
       try {
-        const { map } = await createMap(container.current);
+        const created = await createMap(container.current, () => cancelled);
+        if (!created) return;
+        const { map } = created;
         if (cancelled) {
           map.remove();
           return;

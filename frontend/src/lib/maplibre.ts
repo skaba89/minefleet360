@@ -18,9 +18,16 @@ export function reducedMotion(): boolean {
 /**
  * Carte MapLibre sur le fond auto-hébergé s'il est servi (sinon fond neutre). Lève une erreur si WebGL est
  * indisponible : l'appelant affiche alors une alternative textuelle.
+ *
+ * Renvoie null si l'écran a été démonté pendant la recherche du fond : deux cartes ne doivent jamais partager un
+ * conteneur, car le remove() de l'une retire la classe de positionnement de l'autre (carte par-dessus le menu).
  */
-export async function createMap(container: HTMLElement): Promise<{ map: maplibregl.Map; withBasemap: boolean }> {
+export async function createMap(
+  container: HTMLElement,
+  isCancelled: () => boolean,
+): Promise<{ map: maplibregl.Map; withBasemap: boolean } | null> {
   const regions = await availableBasemaps();
+  if (isCancelled()) return null;
   const withBasemap = regions.length > 0;
   if (withBasemap && !protocolRegistered) {
     maplibregl.addProtocol("pmtiles", new Protocol().tile);

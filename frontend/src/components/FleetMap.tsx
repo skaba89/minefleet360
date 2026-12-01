@@ -103,7 +103,9 @@ export function FleetMap({
     void (async () => {
       if (!container.current) return;
       try {
-        const { map, withBasemap: available } = await createMap(container.current);
+        const created = await createMap(container.current, () => cancelled);
+        if (!created) return;
+        const { map, withBasemap: available } = created;
         if (cancelled) {
           map.remove();
           return;
