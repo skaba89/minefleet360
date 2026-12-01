@@ -17,5 +17,7 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
+    // Vitest vide les CSS par défaut : styles.test.ts lit la vraie feuille de style.
+    css: { include: [/styles\.css/] },
   },
 });
