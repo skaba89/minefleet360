@@ -36,11 +36,17 @@ def test_budget_variance_against_actual_complete_cost(client: TestClient, api: A
     )
     assert rate.status_code == 201, rate.text
     tank = _priced_fuel(client, api, t, ops, "12000.00")
-    _issue(client, t, ops, tank, vehicle, driver, meter)  # carburant estimé 1 200 000 GNF
+    # Carburant estimé 1 200 000 GNF, compté dans le mois de la demande (le précédent, tôt le 1er du mois).
+    fuel_month = _issue(client, t, ops, tank, vehicle, driver, meter).strftime("%Y-%m")
     order = _work_order_with_labour(client, api, t, ops, vehicle, 120)  # main-d'œuvre 100 000 GNF
     _consume_valued_part(client, api, t, order, "150000")  # pièces 300 000 GNF
 
-    assert _budget(client, finance.headers, t, component="FUEL", amount="1000000.00").status_code == 201
+    assert (
+        _budget(
+            client, finance.headers, t, component="FUEL", amount="1000000.00", month=fuel_month
+        ).status_code
+        == 201
+    )
     assert _budget(client, finance.headers, t, component="PARTS", amount="400000.00").status_code == 201
     revised = _budget(
         client, finance.headers, t, component="PARTS", amount="300000.00", note="Révision fictive"
@@ -56,13 +62,13 @@ def test_budget_variance_against_actual_complete_cost(client: TestClient, api: A
     )
 
     resp = client.get(
-        f"{API}/costs/budget-variance", headers=finance.headers, params={"from": _month(), "to": _month(1)}
+        f"{API}/costs/budget-variance", headers=finance.headers, params={"from": fuel_month, "to": _month(1)}
     )
     assert resp.status_code == 200, resp.text
     rows = {
         (r["month"], r["component"]): r for r in resp.json()["rows"] if r["site_id"] == str(t.sites["MINE"])
     }
-    fuel = rows[(_month(), "FUEL")]
+    fuel = rows[(fuel_month, "FUEL")]
     assert (fuel["actual_amount"], fuel["actual_status"]) == ("1200000.00", "ESTIMATED")
     assert (fuel["variance_amount"], fuel["variance_percent"]) == ("200000.00", "20.00")
     parts = rows[(_month(), "PARTS")]
