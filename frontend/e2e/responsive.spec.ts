@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { account, apiLogin, type Account } from "./fixtures";
@@ -5,7 +6,7 @@ import { account, apiLogin, type Account } from "./fixtures";
 /**
  * Écrans à la largeur d'un téléphone d'entrée de gamme (360 px) : aucune barre de défilement horizontale de la
  * page, aucun élément interactif hors de l'écran, cibles tactiles d'au moins 32 px de haut. Les tableaux larges
- * défilent dans leur propre conteneur.
+ * défilent dans leur propre conteneur. Chaque écran passe aussi axe (WCAG 2.2 A et AA), aucune règle désactivée.
  */
 const VIEWPORTS = [
   { name: "téléphone 360 px", width: 360, height: 740, touch: true },
@@ -87,6 +88,17 @@ async function audit(page: Page, touchTargets: boolean): Promise<Problem[]> {
   }, touchTargets);
 }
 
+/** Écarts d'accessibilité détectables automatiquement : ne remplace pas un essai au lecteur d'écran. */
+async function accessibility(page: Page): Promise<Problem[]> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  return violations.flatMap((v) => v.nodes.map((n) => ({
+    kind: `axe ${v.id}`,
+    detail: `${n.target.join(" ")} ${n.html.slice(0, 160)} ${(n.any[0] ?? n.all[0] ?? n.none[0])?.message ?? ""}`,
+  })));
+}
+
 for (const viewport of VIEWPORTS) {
   test.describe(viewport.name, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height }, isMobile: true, hasTouch: viewport.touch });
@@ -105,6 +117,7 @@ for (const viewport of VIEWPORTS) {
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
       checked.push(name);
       for (const p of await audit(page, touchTargets)) report.push(`${name} [${p.kind}] ${p.detail}`);
+      for (const p of await accessibility(page)) report.push(`${name} [${p.kind}] ${p.detail}`);
     };
     for (const route of routes) {
       await page.goto(route);
