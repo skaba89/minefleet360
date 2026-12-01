@@ -201,8 +201,8 @@ function AssignmentRow({
               <Badge tone={a.compliance.status === "COMPLIANT" ? "ok" : "bad"}>
                 {a.compliance.status === "COMPLIANT" ? "Conforme" : "Non conforme"}
               </Badge>
-              {[...a.compliance.reasons, ...a.compliance.warnings].map((i) => (
-                <div key={i.code} className="small">
+              {[...a.compliance.reasons, ...a.compliance.warnings].map((i, index) => (
+                <div key={index} className="small">
                   {issueText(i)}
                 </div>
               ))}
@@ -369,8 +369,8 @@ function CreateAssignment() {
       {created && (
         <div className="success" role="status">
           <p>Affectation enregistrée ({label(ASSIGNMENT_STATUS, created.status)}).</p>
-          {(created.warnings ?? []).map((w) => (
-            <p key={w.code} className="small">
+          {(created.warnings ?? []).map((w, index) => (
+            <p key={index} className="small">
               {issueText(w)}
             </p>
           ))}

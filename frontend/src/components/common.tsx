@@ -42,8 +42,9 @@ export function ErrorMessage({ error }: { error: unknown }) {
       <p>{title}</p>
       {reasons.length > 0 && (
         <ul>
-          {reasons.map((r) => (
-            <li key={r.code}>
+          {/* Un même code peut revenir (un par document exigé) : il ne peut pas servir de clé. */}
+          {reasons.map((r, index) => (
+            <li key={index}>
               {label(ISSUES, r.code)}
               {r.date ? ` (échéance ${r.date.split("-").reverse().join("/")})` : ""}
             </li>
