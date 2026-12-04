@@ -5,6 +5,7 @@ import { get, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState, Pager } from "../components/common";
 import { can } from "../lib/permissions";
+import { sensorLabel } from "../lib/iotSensorLabels";
 
 type Gateway = Schemas["GatewayOut"];
 type Sensor = Schemas["SensorOut"];
@@ -44,7 +45,7 @@ export function IoTRegistryPage() {
         <h2>Capteurs</h2>
         <DataState loading={sensors.isLoading} error={sensors.error} empty={!sensors.data?.items.length} emptyText="Aucun capteur enregistré.">
           <table><thead><tr><th scope="col">Identifiant</th><th scope="col">Type</th><th scope="col">Origine</th><th scope="col">Statut</th></tr></thead>
-            <tbody>{sensors.data?.items.map((s) => <tr key={s.sensor_id}><td>{s.external_id}</td><td>{s.sensor_kind}</td><td>{s.source_kind === "PHYSICAL" ? "Physique" : "Simulée"}</td><td>{s.status === "REGISTERED" ? "Enregistré" : "Retiré"}</td></tr>)}</tbody>
+            <tbody>{sensors.data?.items.map((s) => <tr key={s.sensor_id}><td>{s.external_id}</td><td>{sensorLabel(s.sensor_kind)}</td><td>{s.source_kind === "PHYSICAL" ? "Physique" : "Simulée"}</td><td>{s.status === "REGISTERED" ? "Enregistré" : "Retiré"}</td></tr>)}</tbody>
           </table>
           <Pager page={sensorPage} pageSize={PAGE_SIZE} total={sensors.data?.total ?? 0} onPage={setSensorPage} />
         </DataState>
