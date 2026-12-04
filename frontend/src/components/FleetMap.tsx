@@ -90,11 +90,15 @@ export function FleetMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const markers = useRef(new Map<string, { marker: Marker; button: HTMLButtonElement }>());
   const fitted = useRef(false);
+  const locationMarker = useRef<Marker | null>(null);
+  const locationRequest = useRef(0);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const [ready, setReady] = useState(false);
   const [withBasemap, setWithBasemap] = useState<boolean | null>(null);
   const [failure, setFailure] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
   const [followSelected, setFollowSelected] = useState(true);
   const lastFollowed = useRef<{ id: string; longitude: number; latitude: number } | null>(null);
 
@@ -128,6 +132,9 @@ export function FleetMap({
     })();
     return () => {
       cancelled = true;
+      locationRequest.current++;
+      locationMarker.current?.remove();
+      locationMarker.current = null;
       for (const { marker } of markers.current.values()) marker.remove();
       markers.current.clear();
       mapRef.current?.remove();
@@ -214,8 +221,48 @@ export function FleetMap({
     lastFollowed.current = { id: target.id, longitude: target.longitude, latitude: target.latitude };
   }, [selectedId, vehicles, ready, followSelected]);
 
+  function locateMe() {
+    if (!mapRef.current || !ready || locating) return;
+    if (!window.isSecureContext || !navigator.geolocation) {
+      setLocationMessage("Localisation indisponible : un navigateur compatible et HTTPS sont nécessaires.");
+      return;
+    }
+    const requestId = ++locationRequest.current;
+    setLocating(true);
+    setLocationMessage("Recherche de votre position…");
+    navigator.geolocation.getCurrentPosition((position) => {
+      if (locationRequest.current !== requestId || !mapRef.current) return;
+      setLocating(false);
+      const { latitude, longitude, accuracy } = position.coords;
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 85.051129 || Math.abs(longitude) > 180) {
+        setLocationMessage("Position reçue invalide ou hors des limites de la carte.");
+        return;
+      }
+      fitted.current = true;
+      setFollowSelected(false);
+      locationMarker.current?.remove();
+      const marker = document.createElement("span");
+      marker.textContent = "●";
+      marker.style.cssText = "color:#1769d1;background:white;border:2px solid #1769d1;border-radius:50%;width:24px;height:24px;text-align:center;line-height:20px;box-shadow:0 0 0 5px #1769d144";
+      marker.setAttribute("role", "img");
+      marker.setAttribute("aria-label", "Votre position");
+      marker.title = "Votre position";
+      locationMarker.current = new maplibregl.Marker({ element: marker }).setLngLat([longitude, latitude]).addTo(mapRef.current);
+      mapRef.current.easeTo({ center: [longitude, latitude], zoom: 15, duration: reducedMotion() ? 0 : 600 });
+      setLocationMessage(`Votre position mesurée${Number.isFinite(accuracy) ? ` · précision ±${Math.round(accuracy)} m` : ""}. Fond détaillé disponible uniquement dans les régions installées.`);
+    }, (error) => {
+      if (locationRequest.current !== requestId) return;
+      setLocating(false);
+      setLocationMessage(error.code === 1 ? "Localisation refusée : autorisez-la dans les réglages du navigateur." : "Position indisponible : vérifiez le GPS et réessayez.");
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  }
+
   return (
     <section className="card fleet-map" aria-label="Carte des engins">
+      <button type="button" disabled={!ready || failure || locating} onClick={locateMe}>
+        {locating ? "Localisation…" : "Ma position"}
+      </button>
+      {locationMessage && <p role="status" className="muted small">{locationMessage}</p>}
       {selectedId && (
         <button type="button" aria-pressed={followSelected} onClick={() => setFollowSelected((value) => !value)}>
           {followSelected ? "Suivi automatique activé" : "Activer le suivi automatique"}
