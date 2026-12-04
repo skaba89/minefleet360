@@ -71,6 +71,18 @@ def load_credentials(path: str) -> dict[str, str]:
     for key in ("MF_SMOKE_WORKSPACE", "MF_SMOKE_EMAIL", "MF_SMOKE_PASSWORD"):
         if not values.get(key):
             raise SmokeError(f"{key} missing from credentials file")
+    secret = values.get("MF_SMOKE_TOTP_SECRET")
+    if secret:
+        normalized = secret.replace(" ", "").upper().rstrip("=")
+        if not re.fullmatch(r"[A-Z2-7]+", normalized):
+            raise SmokeError("MF_SMOKE_TOTP_SECRET has invalid Base32 format")
+        try:
+            key = base64.b32decode(normalized + "=" * (-len(normalized) % 8))
+        except ValueError:
+            raise SmokeError("MF_SMOKE_TOTP_SECRET has invalid Base32 format") from None
+        if not key:
+            raise SmokeError("MF_SMOKE_TOTP_SECRET is empty after decoding")
+        values["MF_SMOKE_TOTP_SECRET"] = normalized
     return values
 
 
