@@ -171,11 +171,13 @@ export function GpsAlertsPage() {
   if (!allowed) return <AccessDenied />;
 
   async function acknowledge(id: string) {
-    const note = window.prompt("Remarque (facultative) : action menée, conducteur prévenu…") ?? null;
+    if (busy !== null) return;
+    const note = window.prompt("Remarque (facultative) : action menée, conducteur prévenu…");
+    if (note === null) return;
     setBusy(id);
     setError(null);
     try {
-      await request(`/gps/alerts/${id}/acknowledge`, { method: "POST", body: { note: note?.trim() || null } });
+      await request(`/gps/alerts/${id}/acknowledge`, { method: "POST", body: { note: note.trim() || null } });
       await queryClient.invalidateQueries({ queryKey: ["gps-alerts"] });
       await queryClient.invalidateQueries({ queryKey: ["todo"] });
     } catch (failure) {
@@ -197,7 +199,7 @@ export function GpsAlertsPage() {
         </div>
       </div>
       <MyNotifications />
-      {siteId && <SitePolicy siteId={siteId} />}
+      {siteId && <SitePolicy key={siteId} siteId={siteId} />}
       <div className="card">
         <label className="checkbox">
           <input type="checkbox" checked={pendingOnly} onChange={(e) => setPendingOnly(e.target.checked)} />
