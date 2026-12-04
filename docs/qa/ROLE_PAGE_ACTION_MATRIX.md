@@ -47,6 +47,7 @@ Rôles optionnels : `AUDITOR`.
 | [Fiabilité parc](/atelier/fiabilite) | Maintenance | — | — | ✓ | ✓ | — | — | — | ✓ | — | — | — | — | ✓ | ✓ |
 | [Maintenance (préventif)](/maintenance) | Maintenance | — | — | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | — | — | — | — | ✓ |
 | [Carburant](/carburant) | Carburant | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | — | ✓ | ✓ |
+| [Équipements IoT](/iot) | Maintenance | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ | — | — | ✓ | — | ✓ |
 | [Pneus](/pneus) | Maintenance | — | — | ✓ | ✓ | — | — | — | ✓ | ✓ | ✓ | — | — | ✓ | ✓ |
 | [Pièces](/pieces) | Maintenance | — | ✓ | ✓ | ✓ | — | — | — | ✓ | — | ✓ | — | — | — | ✓ |
 | [Sécurité (HSE)](/hse) | HSE | — | — | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | — | ✓ | ✓ | — | ✓ |
@@ -109,6 +110,7 @@ Pages toujours accessibles à tout compte authentifié : Accueil (`/`), Mon comp
 | `/hse/inspections/:inspectionId` | `HseInspectionPage` | `hse.inspection.read` ou `hse.inspection.perform` |
 | `/hse/checklists` | `ChecklistTemplatesPage` | `hse.checklist.manage` |
 | `/hse/:incidentId` | `HseIncidentPage` | `hse.incident.read` ou `hse.incident.report` |
+| `/iot` | `IoTRegistryPage` | `iot.registry.read` |
 | `/pneus` | `TyresPage` | `maintenance.tyre.read` |
 | `/pneus/:tyreId` | `TyrePage` | `maintenance.tyre.read` |
 | `/couts` | `CostsPage` | `cost.vehicle.read` |

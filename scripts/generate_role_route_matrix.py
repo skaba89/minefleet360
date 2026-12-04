@@ -179,6 +179,15 @@ MENU_ENTRIES: list[dict[str, object]] = [
         "source": "Layout.tsx:44-55",
     },
     {
+        "path": "/iot",
+        "label": "Équipements IoT",
+        "domain": "Maintenance",
+        "permissions": ["iot.registry.read"],
+        "rule": "any",
+        "site_scoped": False,
+        "source": "Layout.tsx:56",
+    },
+    {
         "path": "/pneus",
         "label": "Pneus",
         "domain": "Maintenance",
