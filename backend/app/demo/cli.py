@@ -29,7 +29,9 @@ def register(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None
     reset.add_argument("--tenant", required=True, choices=[t.code for t in TENANTS])
     reset.add_argument("--credentials-out", required=True)
     plan = actions.add_parser("recovery-plan", help="contrôle DEMO en lecture seule, sans mot de passe")
-    plan.add_argument("--tenant", required=True, choices=["fictif-minier", "fictif-transport", *[t.code for t in TENANTS]])
+    plan.add_argument(
+        "--tenant", required=True, choices=["fictif-minier", "fictif-transport", *[t.code for t in TENANTS]]
+    )
     plan.add_argument("--email", required=True)
 
 
