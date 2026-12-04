@@ -42,7 +42,7 @@ export async function fetchAllPages<T>(
     items.push(...result.items);
     if (result.items.length < pageSize) break;
   }
-  return { items: items.slice(0, MAX_EXPORT_ROWS), truncated: total > MAX_EXPORT_ROWS };
+  return { items: items.slice(0, MAX_EXPORT_ROWS), truncated: total > MAX_EXPORT_ROWS || items.length < total };
 }
 
 export function stamp(date: Date = new Date()): string {

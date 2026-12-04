@@ -19,6 +19,12 @@ describe("export CSV", () => {
     expect(csv).toBe('﻿"A";"B"\r\n"x";"1"\r\n');
   });
 
+  it("signale une page prématurément vide", async () => {
+    const result = await fetchAllPages(async () => ({ items: [1, 2], total: 450 }));
+    expect(result.items).toEqual([1, 2]);
+    expect(result.truncated).toBe(true);
+  });
+
   it("parcourt toutes les pages et signale la troncature", async () => {
     const all = Array.from({ length: 450 }, (_, i) => i);
     const calls: number[] = [];
