@@ -8,15 +8,22 @@ import concurrent.futures
 import json
 import math
 import time
-import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(NoRedirect())
 
 
 def probe(url: str) -> tuple[bool, float]:
     start = time.monotonic()
     try:
-        with urllib.request.urlopen(url, timeout=5) as response:
+        with _OPENER.open(url, timeout=5) as response:
             ok = response.status == 200 and json.loads(response.read(4096)).get("status") == "ok"
     except (OSError, ValueError, AttributeError):
         ok = False
