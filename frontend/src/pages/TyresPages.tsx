@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { call, read, type Schemas } from "../api/client";
@@ -52,6 +52,7 @@ export function TyresPage() {
   const [status, setStatus] = useState("");
   const [alertOnly, setAlertOnly] = useState(false);
   const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [siteId]);
   const [creating, setCreating] = useState(false);
   const tyres = useQuery({
     queryKey: ["tyres", siteId, status, alertOnly, page],
