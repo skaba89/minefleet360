@@ -171,6 +171,10 @@ jobs:
         run: java tests/gps/GpsVaultVectorCheck.java
       - name: Tester transitions, état atomique et reprise SMTP simulée
         run: python -m unittest discover -s tests -p 'test_ops_*.py' -v
+      - name: Tester les contrats de qualification de recette hors réseau
+        run: |
+          python -m unittest discover -s infra/deploy -p 'test_business_smoke_contract.py' -v
+          python -m unittest discover -s infra/deploy -p 'test_health_load_probe.py' -v
       - name: Vérifier la syntaxe des composants de monitoring
         run: |
           python -m py_compile \
