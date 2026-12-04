@@ -61,6 +61,7 @@ export function Layout() {
         can(me.grants, "fuel.purchase.read") ||
         can(me.grants, "fuel.purchase.create"),
     },
+    { to: "/iot", text: "Équipements IoT", show: can(me.grants, "iot.registry.read") },
     { to: "/pneus", text: "Pneus", show: can(me.grants, "maintenance.tyre.read") },
     { to: "/pieces", text: "Pièces", show: can(me.grants, "maintenance.parts.read", siteId) },
     {
