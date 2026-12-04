@@ -26,6 +26,7 @@ import { TenantSubscriptionPage } from "./pages/TenantSubscriptionPage";
 import { ChecklistTemplatesPage, HseInspectionPage, HseInspectionsPage } from "./pages/HseInspectionsPages";
 import { OfflineFieldPage } from "./pages/HseOffline";
 import { HseIncidentPage, HsePage } from "./pages/HsePages";
+import { IoTRegistryPage } from "./pages/IoTRegistryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MiningReadinessPage } from "./pages/MiningReadinessPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -104,6 +105,7 @@ export function App() {
           <Route path="hse/inspections/:inspectionId" element={<HseInspectionPage />} />
           <Route path="hse/checklists" element={<ChecklistTemplatesPage />} />
           <Route path="hse/:incidentId" element={<HseIncidentPage />} />
+          <Route path="iot" element={<IoTRegistryPage />} />
           <Route path="pneus" element={<TyresPage />} />
           <Route path="pneus/:tyreId" element={<TyrePage />} />
           <Route path="couts" element={<CostsPage />} />
