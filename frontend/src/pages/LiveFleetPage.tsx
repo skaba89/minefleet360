@@ -147,7 +147,7 @@ export function LiveFleetPage() {
           <h1>Flotte GPS</h1>
           <p className="muted">Positions mesurées · {!online ? "hors connexion : dernière position connue, non actualisée" : streaming ? "flux GPS connecté" : "mode de secours : actualisation toutes les 15 secondes"} · signal ancien en rouge : la position peut ne plus être actuelle</p>
         </div>
-        <button type="button" onClick={() => { setNow(Date.now()); void gps.refetch(); }}>
+        <button type="button" disabled={!online || gps.isFetching} onClick={() => { if (!online) return; setNow(Date.now()); void gps.refetch(); }}>
           Actualiser
         </button>
         {can(me.grants, "fleet.gps.share", siteId) && <Link className="button-link" to="/mon-suivi">Partager mon téléphone</Link>}
