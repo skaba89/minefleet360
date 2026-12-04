@@ -28,6 +28,11 @@ def register(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None
     reset = actions.add_parser("reset-credentials")
     reset.add_argument("--tenant", required=True, choices=[t.code for t in TENANTS])
     reset.add_argument("--credentials-out", required=True)
+    plan = actions.add_parser("recovery-plan", help="contrôle DEMO en lecture seule, sans mot de passe")
+    plan.add_argument(
+        "--tenant", required=True, choices=["fictif-minier", "fictif-transport", *[t.code for t in TENANTS]]
+    )
+    plan.add_argument("--email", required=True)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -38,6 +43,8 @@ def run(args: argparse.Namespace) -> int:
             return _verify(args)
         if args.demo_command == "live-feed":
             return _live(args)
+        if args.demo_command == "recovery-plan":
+            return _recovery_plan(args)
         if args.demo_command == "reset-credentials":
             return _reset(args)
     except DemoRefused as exc:
@@ -81,6 +88,42 @@ def _reset(args: argparse.Namespace) -> int:
     n = write_credentials(args.credentials_out, creds)
     print(f"{n} mots de passe régénérés pour {args.tenant} ; écrits dans {args.credentials_out} (600).")
     return 0
+
+
+def _recovery_plan(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from app.core.config import get_settings
+    from app.core.db import new_session
+    from app.core.tenancy import set_login_tenant_code, set_tenant_context
+    from app.demo.guards import ensure_demo_database
+    from app.identity.models import UserAccount
+    from app.organization.models import Tenant
+
+    ensure_demo_database(get_settings())
+    db = new_session()
+    try:
+        set_login_tenant_code(db, args.tenant)
+        tenant = db.scalar(select(Tenant).where(Tenant.code == args.tenant))
+        if tenant is None or not tenant.is_demo or tenant.kind != "CUSTOMER" or tenant.status != "ACTIVE":
+            raise DemoRefused("société absente, inactive ou non DEMO")
+        tenant_id = tenant.tenant_id
+        db.rollback()
+        set_tenant_context(db, tenant_id)
+        user = db.scalar(
+            select(UserAccount).where(
+                UserAccount.tenant_id == tenant_id,
+                UserAccount.email == args.email.strip().lower(),
+                UserAccount.status == "ACTIVE",
+            )
+        )
+        if user is None:
+            raise DemoRefused("compte actif introuvable dans cette société DEMO")
+        print("PLAN OK : un compte DEMO actif identifié ; aucune modification effectuée.")
+        return 0
+    finally:
+        db.rollback()
+        db.close()
 
 
 def _live(args: argparse.Namespace) -> int:
