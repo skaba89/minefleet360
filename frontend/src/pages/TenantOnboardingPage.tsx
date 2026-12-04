@@ -24,7 +24,12 @@ export function TenantOnboardingPage() {
   }
   return (
     <section>
-      <h1>Démarrage</h1>
+      <div className="page-head">
+        <h1>Démarrage</h1>
+        <button type="button" disabled={checklist.isFetching} onClick={() => void checklist.refetch()}>
+          {checklist.isFetching ? "Actualisation…" : "Actualiser la progression"}
+        </button>
+      </div>
       <p className="muted">
         Progression de la mise en service de votre société. Chaque étape se coche automatiquement dès que
         l'action correspondante est réellement constatée dans l'application — rien à déclarer.
