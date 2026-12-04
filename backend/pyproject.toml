@@ -5,6 +5,9 @@ description = "MINEFLEET 360 — API (monolithe modulaire)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi==0.165.0",
+    # FastAPI 0.165.0 uses the logger signature present in 1.45.3; 1.46.0 breaks health probes.
+    # Keep until the upstream compatibility fix is qualified by CI and isolated restore.
+    "opentelemetry-api==1.45.3",
     "starlette==1.10.0",  # épinglé : FastAPI ne borne pas starlette (SEC-01)
     "uvicorn[standard]==0.54.0",
     "pydantic[email]==2.14.4",
