@@ -1,0 +1,39 @@
+"""Offline tests for the bounded health probe."""
+import importlib.util
+import io
+import json
+import unittest
+from contextlib import redirect_stdout, redirect_stderr
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("health_probe", Path(__file__).with_name("health-load-probe.py"))
+probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(probe)
+
+
+class HealthLoadProbeTests(unittest.TestCase):
+    def test_bounds_refused_before_network(self):
+        for option, value in (("--requests", "1001"), ("--workers", "11")):
+            with self.subTest(option=option):
+                with patch("sys.argv", ["probe", "--origin", "http://127.0.0.1", "--approve",
+                                        "staging-health-only", option, value]):
+                    with patch.object(probe, "probe") as request, redirect_stderr(io.StringIO()):
+                        with self.assertRaises(SystemExit):
+                            probe.main()
+                        request.assert_not_called()
+
+    def test_reports_failed_requests_and_nonzero_status(self):
+        argv = ["probe", "--origin", "http://127.0.0.1", "--approve",
+                "staging-health-only", "--requests", "2", "--workers", "1"]
+        output = io.StringIO()
+        with patch("sys.argv", argv), patch.object(probe, "probe", side_effect=[(True, 5), (False, 20)]):
+            with redirect_stdout(output):
+                self.assertEqual(probe.main(), 1)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["failures"], 1)
+        self.assertEqual(result["p95_ms"], 20)
+
+
+if __name__ == "__main__":
+    unittest.main()
