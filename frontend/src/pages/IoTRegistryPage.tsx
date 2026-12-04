@@ -5,7 +5,7 @@ import { get, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState, Pager } from "../components/common";
 import { can } from "../lib/permissions";
-import { sensorLabel } from "../lib/iotSensorLabels";
+import { sensorLabel, type SensorLocale } from "../lib/iotSensorLabels";
 
 type Gateway = Schemas["GatewayOut"];
 type Sensor = Schemas["SensorOut"];
@@ -15,6 +15,8 @@ const PAGE_SIZE = 50;
 export function IoTRegistryPage() {
   const me = useMe();
   const allowed = can(me.grants, "iot.registry.read");
+  const [locale, setLocale] = useState<SensorLocale>("fr");
+  const en = locale === "en";
   const [gatewayPage, setGatewayPage] = useState(1);
   const [sensorPage, setSensorPage] = useState(1);
   const gateways = useQuery({
@@ -30,7 +32,12 @@ export function IoTRegistryPage() {
   if (!allowed) return <AccessDenied />;
   return (
     <section>
-      <h1>Smart Wheel Safety — équipements IoT</h1>
+      <h1>{en ? "Smart Wheel Safety — IoT equipment" : "Smart Wheel Safety — équipements IoT"}</h1>
+      <label>{en ? "Sensor labels language" : "Langue des libellés capteurs"}{" "}
+        <select value={locale} onChange={(event) => setLocale(event.target.value === "en" ? "en" : "fr")}>
+          <option value="fr">Français</option><option value="en">English</option>
+        </select>
+      </label>
       <p className="muted">Registre des équipements autorisés par le serveur. Le statut enregistré ne confirme ni la connexion physique ni la réception de mesures.</p>
       <section className="card">
         <h2>Passerelles</h2>
@@ -45,7 +52,7 @@ export function IoTRegistryPage() {
         <h2>Capteurs</h2>
         <DataState loading={sensors.isLoading} error={sensors.error} empty={!sensors.data?.items.length} emptyText="Aucun capteur enregistré.">
           <table><thead><tr><th scope="col">Identifiant</th><th scope="col">Type</th><th scope="col">Origine</th><th scope="col">Statut</th></tr></thead>
-            <tbody>{sensors.data?.items.map((s) => <tr key={s.sensor_id}><td>{s.external_id}</td><td>{sensorLabel(s.sensor_kind)}</td><td>{s.source_kind === "PHYSICAL" ? "Physique" : "Simulée"}</td><td>{s.status === "REGISTERED" ? "Enregistré" : "Retiré"}</td></tr>)}</tbody>
+            <tbody>{sensors.data?.items.map((s) => <tr key={s.sensor_id}><td>{s.external_id}</td><td>{sensorLabel(s.sensor_kind, locale)}</td><td>{s.source_kind === "PHYSICAL" ? "Physique" : "Simulée"}</td><td>{s.status === "REGISTERED" ? "Enregistré" : "Retiré"}</td></tr>)}</tbody>
           </table>
           <Pager page={sensorPage} pageSize={PAGE_SIZE} total={sensors.data?.total ?? 0} onPage={setSensorPage} />
         </DataState>
