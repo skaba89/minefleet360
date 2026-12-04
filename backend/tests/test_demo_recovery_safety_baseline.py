@@ -1,4 +1,5 @@
 """Baseline safety tests before extending historical DEMO recovery."""
+
 from unittest.mock import patch
 
 import pytest
