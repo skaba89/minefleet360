@@ -44,7 +44,7 @@ def write_credentials(path: str, credentials: Iterable[Credential]) -> int:
 
 
 def ensure_new_file(path: str) -> None:
-    if Path(path).exists():
+    if Path(path).exists() or Path(path).is_symlink():
         raise DemoRefused(f"{path} existe déjà : choisir un nouveau fichier (aucun écrasement)")
 
 
