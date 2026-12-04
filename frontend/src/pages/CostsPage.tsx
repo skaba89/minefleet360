@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { call, read, type Schemas } from "../api/client";
@@ -60,6 +60,7 @@ export function CostsPage() {
   const { siteId, sites } = useSites();
   const [days, setDays] = useState("30");
   const [selected, setSelected] = useState<VehicleCost | null>(null);
+  useEffect(() => { setSelected(null); }, [siteId, days]);
   const report = useQuery({
     queryKey: ["vehicle-costs", siteId, days],
     queryFn: () => {
@@ -180,7 +181,7 @@ export function CostsPage() {
           ))}
         </ul>
       </DataState>
-      {selected && <VehicleHistory vehicle={selected} onClose={() => setSelected(null)} />}
+      {selected && (!siteId || selected.site_id === siteId) && <VehicleHistory vehicle={selected} onClose={() => setSelected(null)} />}
       {can(me.grants, "finance.revenue.read") && <ContractRevenueSection days={days} />}
       {can(me.grants, "cost.budget.read") && <CostBudgetSection />}
       {can(me.grants, "finance.tariff.read") && <ContractTariffsSection />}
