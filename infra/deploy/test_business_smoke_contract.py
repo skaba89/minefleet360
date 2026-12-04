@@ -26,6 +26,20 @@ class BusinessSmokeContract(unittest.TestCase):
             os.chmod(p, 0o600)
             self.assertEqual(smoke.load_credentials(str(p))["MF_SMOKE_WORKSPACE"], "demo")
 
+    def test_totp_preflight_normalizes_and_rejects_invalid_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p = Path(directory) / "smoke.env"
+            base = "MF_SMOKE_WORKSPACE=demo\nMF_SMOKE_EMAIL=test@example.invalid\nMF_SMOKE_PASSWORD=fake-test-only\n"
+            p.write_text(base + "MF_SMOKE_TOTP_SECRET=gez dgnbvgy3tqojqgezdgnbvgy3tqojq\n")
+            os.chmod(p, 0o600)
+            self.assertEqual(
+                smoke.load_credentials(str(p))["MF_SMOKE_TOTP_SECRET"],
+                "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+            )
+            p.write_text(base + "MF_SMOKE_TOTP_SECRET=not-a-valid-key!\n")
+            with self.assertRaisesRegex(smoke.SmokeError, "invalid Base32"):
+                smoke.load_credentials(str(p))
+
     def test_mfa_required_without_seed_fails_closed(self):
         credentials = {
             "MF_SMOKE_WORKSPACE": "demo",
