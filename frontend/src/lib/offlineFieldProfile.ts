@@ -45,6 +45,7 @@ function valid(value: unknown): value is FieldProfile {
     Array.isArray(p.sites) &&
     p.sites.length <= 200 &&
     p.sites.every((s) => {
+      if (!s || typeof s !== "object" || Array.isArray(s)) return false;
       const site = s as Record<string, unknown>;
       return isText(site.site_id) && isText(site.code) && isText(site.name) && (site.timezone === null || isText(site.timezone));
     })
@@ -56,7 +57,14 @@ export function saveFieldProfile(profile: FieldProfile): void {
     const store = storage();
     if (!store) return;
     if (profile.sites.length === 0) store.removeItem(KEY);
-    else store.setItem(KEY, JSON.stringify(profile));
+    else if (valid(profile)) {
+      // Explicit allowlist: runtime objects may carry additional fields.
+      const { workspace_code, user_account_id, display_name, timezone, sites } = profile;
+      store.setItem(KEY, JSON.stringify({
+        workspace_code, user_account_id, display_name, timezone,
+        sites: sites.map(({ site_id, code, name, timezone }) => ({ site_id, code, name, timezone })),
+      }));
+    } else store.removeItem(KEY);
   } catch {
     // Stockage plein ou interdit : le mode hors ligne ne sera simplement pas proposé.
   }
