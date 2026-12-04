@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { get, request } from "../api/client";
@@ -28,6 +28,7 @@ export function VehiclePreventiveDues({ vehicleId, siteId }: { vehicleId: string
   const me = useMe();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const [error, setError] = useState<unknown>(null);
   const allowed = can(me.grants, "maintenance.preventive.read", siteId);
   const maySchedule = can(me.grants, "maintenance.preventive.manage", siteId);
@@ -40,6 +41,8 @@ export function VehiclePreventiveDues({ vehicleId, siteId }: { vehicleId: string
   if (!allowed) return null;
 
   async function schedule(dueId: string) {
+    if (!maySchedule || inFlight.current) return;
+    inFlight.current = true;
     setPending(dueId);
     setError(null);
     try {
@@ -49,6 +52,7 @@ export function VehiclePreventiveDues({ vehicleId, siteId }: { vehicleId: string
     } catch (failure) {
       setError(failure);
     } finally {
+      inFlight.current = false;
       setPending(null);
     }
   }
