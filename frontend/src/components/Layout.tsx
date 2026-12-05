@@ -13,6 +13,10 @@ import { useSites } from "../site/SiteContext";
 import { Icon, type IconName } from "./Icon";
 import { ConnectivityStatus } from "./Connectivity";
 
+function normalizeModuleSearch(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("fr");
+}
+
 export function Layout() {
   const me = useMe();
   const { logout } = useAuth();
@@ -82,7 +86,7 @@ export function Layout() {
     { to: "/indicateurs", text: "Indicateurs", show: can(me.grants, "dispatch.indicators.read") },
     { to: "/administration", text: "Administration", show: canAdminister(me.grants) },
   ];
-  const visibleLinks = links.filter((l) => l.show && l.text.toLocaleLowerCase("fr").includes(moduleSearch.trim().toLocaleLowerCase("fr")));
+  const visibleLinks = links.filter((l) => l.show && normalizeModuleSearch(l.text).includes(normalizeModuleSearch(moduleSearch)));
   // Associer l'icône au chemin, jamais à la position du lien : les permissions filtrent des entrées.
   const iconFor = (to: string): IconName => {
     if (to.startsWith("/plateforme") || to.startsWith("/administration")) return "settings";
@@ -171,7 +175,7 @@ export function Layout() {
             {moduleSearch.trim() && visibleLinks.length === 0 && <p className="muted small" role="status">Aucun module autorisé ne correspond.</p>}
             {visibleLinks.map((l) => (
                 // Lien exact si une sous-page a son propre lien (Flotte GPS / Alertes GPS, Atelier / Fiabilité).
-                <NavLink key={l.to} to={l.to} end={links.some((o) => o.to.startsWith(`${l.to}/`))} onClick={() => setMenuOpen(false)}>
+                <NavLink key={l.to} to={l.to} end={links.some((o) => o.to.startsWith(`${l.to}/`))} onClick={() => { setMenuOpen(false); setModuleSearch(""); }}>
                   <Icon name={iconFor(l.to)} />{l.text}
                 </NavLink>
               ))}
