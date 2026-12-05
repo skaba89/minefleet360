@@ -21,6 +21,9 @@ class PreparedMeasurement:
     measured_at: datetime
     received_at: datetime
     digest: str
+    pressure_kpa: float | None = None
+    temperature_c: float | None = None
+    wheel_loose: bool | None = None
 
 
 def prepare_measurement(
@@ -46,4 +49,7 @@ def prepare_measurement(
         measured_at=measurement.measured_at.astimezone(UTC),
         received_at=received_at.astimezone(UTC),
         digest=measurement_digest(measurement),
+        pressure_kpa=measurement.pressure_kpa,
+        temperature_c=measurement.temperature_c,
+        wheel_loose=measurement.wheel_loose,
     )
