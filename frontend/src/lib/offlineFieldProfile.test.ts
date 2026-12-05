@@ -22,6 +22,12 @@ describe("profil terrain hors ligne", () => {
     expect(localStorage.getItem("minefleet-field-profile-v1")).not.toContain("discard");
   });
 
+  it("nettoie les anciens profils contenant des champs supplémentaires", () => {
+    localStorage.setItem("minefleet-field-profile-v1", JSON.stringify({ ...profile, extra: "legacy", sites: profile.sites.map((site) => ({ ...site, extra: "legacy" })) }));
+    expect(loadFieldProfile()).toEqual(profile);
+    expect(localStorage.getItem("minefleet-field-profile-v1")).not.toContain("legacy");
+  });
+
   it("refuse un site malformé", () => {
     localStorage.setItem("minefleet-field-profile-v1", JSON.stringify({ ...profile, sites: [null] }));
     expect(loadFieldProfile()).toBeNull();
