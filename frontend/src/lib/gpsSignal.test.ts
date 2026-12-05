@@ -53,6 +53,15 @@ describe("fraîcheur des relevés GPS", () => {
     expect(gpsSignalState({ ...recent, speed_kmh }, NOW)).toBe("stopped");
   });
 
+  it("ne considère jamais une source désactivée comme active", () => {
+    expect(gpsSignalState({ ...recent, source_active: false }, NOW)).toBe("offline");
+    expect(gpsSignalState({ ...recent, source_active: true }, NOW)).toBe("moving");
+  });
+
+  it("refuse une réception ancienne même si le relevé semble récent", () => {
+    expect(gpsSignalState({ ...recent, received_at: "2026-10-29T11:57:59Z" }, NOW)).toBe("offline");
+  });
+
   it("refuse une horloge locale invalide", () => {
     expect(gpsSignalState(recent, Number.NaN)).toBe("offline");
   });
