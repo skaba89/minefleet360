@@ -24,6 +24,7 @@ class PreparedMeasurement:
     pressure_kpa: float | None = None
     temperature_c: float | None = None
     wheel_loose: bool | None = None
+    sensor_kind: str | None = None
 
 
 def prepare_measurement(
@@ -52,4 +53,5 @@ def prepare_measurement(
         pressure_kpa=measurement.pressure_kpa,
         temperature_c=measurement.temperature_c,
         wheel_loose=measurement.wheel_loose,
+        sensor_kind=registered_sensor_kind,
     )
