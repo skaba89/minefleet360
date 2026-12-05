@@ -1,13 +1,14 @@
 """Exercise ORM mappings against the migrated PostgreSQL schema."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import select, text
 
 from app.core.db import new_session
-from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor
+from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor, IoTWheelMeasurement
 from app.iot.schemas import (
     GatewayCreate,
     GatewayOut,
@@ -56,6 +57,27 @@ def test_registry_orm_roundtrip(api: Api) -> None:
         assert GatewayOut.model_validate(gateway).status == "REGISTERED"
         assert SensorOut.model_validate(sensor).source_kind == "SIMULATED"
         assert session.scalar(select(IoTSensor).where(IoTSensor.sensor_id == sensor.sensor_id)) is sensor
+        instant = datetime(2026, 12, 5, tzinfo=UTC)
+        measurement = IoTWheelMeasurement(
+            tenant_id=tenant.tenant_id,
+            sensor_id=sensor.sensor_id,
+            site_id=sensor.site_id,
+            source_kind=sensor.source_kind,
+            sensor_kind=sensor.sensor_kind,
+            external_event_id="orm-event-1",
+            digest="a" * 64,
+            measured_at=instant,
+            received_at=instant,
+            pressure_kpa=800,
+        )
+        session.add(measurement)
+        session.flush()
+        measurement_id = measurement.measurement_id
+        session.expire(measurement)
+        assert measurement.pressure_kpa == 800
+        assert measurement.measured_at == instant
+        assert measurement.wheel_loose is None
+        assert session.get(IoTWheelMeasurement, measurement_id) is measurement
         session.rollback()
 
 
