@@ -23,6 +23,17 @@ class HealthLoadProbeTests(unittest.TestCase):
         self.assertFalse(any(isinstance(handler, probe.urllib.request.ProxyHandler)
                              for handler in probe._OPENER.handlers))
 
+    def test_unsafe_origins_refused_before_network(self):
+        for origin in ("http://example.invalid", "https://user@example.invalid",
+                       "https://example.invalid/path", "https://example.invalid?x=1",
+                       "https://example.invalid#fragment", "ftp://example.invalid"):
+            with self.subTest(origin=origin):
+                argv = ["probe", "--origin", origin, "--approve", "staging-health-only"]
+                with patch("sys.argv", argv), patch.object(probe, "probe") as request:
+                    with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                        probe.main()
+                    request.assert_not_called()
+
     def test_bounds_refused_before_network(self):
         for option, value in (("--requests", "1001"), ("--workers", "11")):
             with self.subTest(option=option):
