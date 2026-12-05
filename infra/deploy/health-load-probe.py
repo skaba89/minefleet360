@@ -17,7 +17,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(NoRedirect())
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
 
 def probe(url: str) -> tuple[bool, float]:
