@@ -35,9 +35,14 @@ export function FleetDashboard() {
     { label: "À l'atelier", value: counts[1]?.data?.total, icon: "tool", tone: "amber", detail: "Véhicules en maintenance", to: "/atelier" },
     { label: "Indisponibles", value: ready ? (values[2] ?? 0) + (values[3] ?? 0) : undefined, icon: "shield", tone: "red", detail: "Immobilisés ou hors service", to: "/vehicules" },
   ];
+  const refreshing = [...counts, fleet, gps, ...siteCounts].some((q) => q.isFetching);
+  function refreshDashboard() {
+    for (const query of [...counts, fleet, gps, ...siteCounts]) void query.refetch();
+  }
   let cumulative = 0;
   return <section>
     <div className="page-head"><div><h1>Tableau de bord</h1><p className="muted">Vue d'ensemble de votre exploitation</p></div><span className="dashboard-live"><span className="connection-dot" />{[...counts, fleet, gps].some((q) => q.isError) ? "Actualisation partielle" : [...counts, fleet, gps].every((q) => q.isSuccess) ? "Données actualisées automatiquement" : "Chargement des indicateurs"}</span></div>
+    <div className="page-head"><p className="muted small" role="status">{refreshing ? "Actualisation des données…" : "Périmètre du site sélectionné"}</p><button type="button" disabled={refreshing} onClick={refreshDashboard}>Actualiser les indicateurs</button></div>
     <div className="dashboard-metrics">{cards.map((c) => <Link className="metric-card" key={c.label} to={c.to}><span className={`metric-icon ${c.tone}`}><Icon name={c.icon} /></span><div><span>{c.label}</span><strong>{c.value === undefined ? "—" : c.value.toLocaleString("fr-FR")}</strong><small>{c.detail}</small></div></Link>)}</div>
     {[...counts, fleet, gps].some((q) => q.isError) && <p role="alert" className="error">Certains indicateurs ne sont pas disponibles. Les tirets signalent les données non reçues.</p>}
     <div className="dashboard-panels">
