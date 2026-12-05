@@ -41,6 +41,7 @@ def test_prepare_uses_registered_kind(registered_kind: str) -> None:
         future_tolerance=timedelta(seconds=30),
         maximum_age=timedelta(hours=1),
     )
+    assert prepared.sensor_kind == registered_kind
     assert prepared.tenant_id == TENANT
     assert prepared.sensor_id == SENSOR
     assert prepared.digest == measurement_digest(measurement)
