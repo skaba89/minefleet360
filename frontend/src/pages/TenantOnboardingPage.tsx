@@ -44,6 +44,10 @@ export function TenantOnboardingPage() {
 function Progress({ checklist }: { checklist: Checklist }) {
   return (
     <div>
+      <div className="dashboard-metrics">
+        <div className="metric-card"><div><span>Étapes réalisées</span><strong>{checklist.done_count}</strong><small>Constatées par le serveur</small></div></div>
+        <div className="metric-card"><div><span>Étapes restantes</span><strong>{Math.max(0, checklist.total - checklist.done_count)}</strong><small>Préparation de votre espace</small></div></div>
+      </div>
       <p className="muted" aria-live="polite">
         {checklist.done_count}/{checklist.total} étapes réalisées ({checklist.progress_percent} %)
       </p>
