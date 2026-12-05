@@ -298,6 +298,7 @@ function UsersAdmin() {
             onChange={(e) => {
               setStatus(e.target.value);
               setPage(1);
+              setSelected(null);
             }}
           >
             <Options map={USER_STATUS} empty="Tous" />
@@ -341,9 +342,9 @@ function UsersAdmin() {
             ))}
           </tbody>
         </table>
-        <Pager page={page} pageSize={50} total={users.data?.total ?? 0} onPage={setPage} />
+        <Pager page={page} pageSize={50} total={users.data?.total ?? 0} onPage={(next) => { setSelected(null); setPage(next); }} />
       </DataState>
-      {selected && <UserPanel userId={selected} onChanged={refresh} />}
+      {selected && items.some((u) => u.user_account_id === selected) && <UserPanel userId={selected} onChanged={refresh} />}
     </>
   );
 }
