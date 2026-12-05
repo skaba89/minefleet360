@@ -66,7 +66,13 @@ def test_registry_constraints_and_rls(api: Api) -> None:
             with rejected(conn, "23514"):
                 conn.execute(measurement, {**mp, "event": "evt-3", "pressure": -1})
             with rejected(conn, "42501"):
+                conn.execute(text("UPDATE iot_wheel_measurement SET pressure_kpa = 900"))
+            with rejected(conn, "42501"):
                 conn.execute(text("DELETE FROM iot_wheel_measurement"))
+            with rejected(conn, "23503"):
+                conn.execute(measurement, {**mp, "event": "evt-source", "source": "PHYSICAL"})
+            with rejected(conn, "23514"):
+                conn.execute(measurement, {**mp, "event": "evt-digest", "digest": "invalid"})
             with rejected(conn, "23505"):
                 conn.execute(sensor, sp)
             with rejected(conn, "23503"):
