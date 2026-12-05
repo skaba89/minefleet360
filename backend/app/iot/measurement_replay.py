@@ -7,9 +7,7 @@ from app.iot.measurement_ingestion import PreparedMeasurement
 ReplayDecision = Literal["NEW", "REPLAY", "CONFLICT"]
 
 
-def classify_replay(
-    incoming: PreparedMeasurement, existing: PreparedMeasurement | None
-) -> ReplayDecision:
+def classify_replay(incoming: PreparedMeasurement, existing: PreparedMeasurement | None) -> ReplayDecision:
     """Compare only events with the same server-resolved identity."""
     if existing is None:
         return "NEW"
