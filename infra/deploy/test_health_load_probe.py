@@ -19,6 +19,10 @@ class HealthLoadProbeTests(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertIsNone(handler.redirect_request(None, None, code, "", {}, "https://example.invalid/"))
 
+    def test_opener_has_no_environment_proxy_handler(self):
+        self.assertFalse(any(isinstance(handler, probe.urllib.request.ProxyHandler)
+                             for handler in probe._OPENER.handlers))
+
     def test_bounds_refused_before_network(self):
         for option, value in (("--requests", "1001"), ("--workers", "11")):
             with self.subTest(option=option):
