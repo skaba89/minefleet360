@@ -13,6 +13,12 @@ spec.loader.exec_module(probe)
 
 
 class HealthLoadProbeTests(unittest.TestCase):
+    def test_redirect_handler_refuses_followup(self):
+        handler = probe.NoRedirect()
+        for code in (301, 302, 303, 307, 308):
+            with self.subTest(code=code):
+                self.assertIsNone(handler.redirect_request(None, None, code, "", {}, "https://example.invalid/"))
+
     def test_bounds_refused_before_network(self):
         for option, value in (("--requests", "1001"), ("--workers", "11")):
             with self.subTest(option=option):
