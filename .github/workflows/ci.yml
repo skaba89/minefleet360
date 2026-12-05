@@ -286,3 +286,10 @@ jobs:
           [ "$ok" = "1" ] || { echo "Installation Chromium impossible après 4 tentatives"; exit 1; }
       - name: Smoke navigateur (page de connexion sans API)
         run: npx playwright test --config=playwright.smoke.config.ts
+      - name: Publier les captures publiques de connexion
+        uses: actions/upload-artifact@v7
+        with:
+          name: premium-login-captures
+          path: frontend/test-results/**/login-*.png
+          if-no-files-found: error
+          retention-days: 14
