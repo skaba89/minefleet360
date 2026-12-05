@@ -39,6 +39,12 @@ export function IoTRegistryPage() {
         </select>
       </label>
       <p className="muted">Registre des équipements autorisés par le serveur. Le statut enregistré ne confirme ni la connexion physique ni la réception de mesures.</p>
+      <div className="dashboard-metrics">
+        <div className="metric-card"><div><span>{en ? "Registered inventory — gateways" : "Inventaire — passerelles"}</span><strong>{gateways.isSuccess ? gateways.data.total : "—"}</strong><small>{en ? "All visible statuses" : "Tous les statuts visibles"}</small></div></div>
+        <div className="metric-card"><div><span>{en ? "Registered inventory — sensors" : "Inventaire — capteurs"}</span><strong>{sensors.isSuccess ? sensors.data.total : "—"}</strong><small>{en ? "All visible statuses" : "Tous les statuts visibles"}</small></div></div>
+      </div>
+      <p role="status">{gateways.isError || sensors.isError ? (en ? "Inventory partially unavailable" : "Inventaire partiellement indisponible") : gateways.isFetching || sensors.isFetching ? (en ? "Refreshing inventory…" : "Actualisation de l’inventaire…") : (en ? "Read-only inventory" : "Inventaire en lecture seule")}</p>
+      <button type="button" disabled={gateways.isFetching || sensors.isFetching} onClick={() => { void gateways.refetch(); void sensors.refetch(); }}>{en ? "Refresh inventory" : "Actualiser l’inventaire"}</button>
       <section className="card">
         <h2>Passerelles</h2>
         <DataState loading={gateways.isLoading} error={gateways.error} empty={!gateways.data?.items.length} emptyText="Aucune passerelle enregistrée.">
