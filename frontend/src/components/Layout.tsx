@@ -19,6 +19,7 @@ export function Layout() {
   const { sites, siteId, setSiteId } = useSites();
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moduleSearch, setModuleSearch] = useState("");
   const canReadFuel = can(me.grants, "fuel.stock.read", siteId);
   const fuelAlerts = useQuery({
     queryKey: ["fuel-stock-alerts", siteId],
@@ -81,6 +82,7 @@ export function Layout() {
     { to: "/indicateurs", text: "Indicateurs", show: can(me.grants, "dispatch.indicators.read") },
     { to: "/administration", text: "Administration", show: canAdminister(me.grants) },
   ];
+  const visibleLinks = links.filter((l) => l.show && l.text.toLocaleLowerCase("fr").includes(moduleSearch.trim().toLocaleLowerCase("fr")));
   // Associer l'icône au chemin, jamais à la position du lien : les permissions filtrent des entrées.
   const iconFor = (to: string): IconName => {
     if (to.startsWith("/plateforme") || to.startsWith("/administration")) return "settings";
@@ -165,9 +167,9 @@ export function Layout() {
             <NavLink to="/" end>
               <Icon name="dashboard" /> Tableau de bord
             </NavLink>
-            {links
-              .filter((l) => l.show)
-              .map((l) => (
+            <label className="muted small">Rechercher un module<input type="search" value={moduleSearch} onChange={(e) => setModuleSearch(e.target.value)} placeholder="GPS, maintenance…" /></label>
+            {moduleSearch.trim() && visibleLinks.length === 0 && <p className="muted small" role="status">Aucun module autorisé ne correspond.</p>}
+            {visibleLinks.map((l) => (
                 // Lien exact si une sous-page a son propre lien (Flotte GPS / Alertes GPS, Atelier / Fiabilité).
                 <NavLink key={l.to} to={l.to} end={links.some((o) => o.to.startsWith(`${l.to}/`))} onClick={() => setMenuOpen(false)}>
                   <Icon name={iconFor(l.to)} />{l.text}
