@@ -44,3 +44,40 @@
 /* Écran trop étroit pour les trois zones : la carte seule, avant la présentation qui n'est pas indispensable. */
 @media (max-width:1120px) { .login-mine { grid-template-columns:minmax(0,1fr); padding:1rem; } .lm-intro { display:none; } .lm-card { grid-column:1; min-height:0; width:min(560px,100%); margin:0 auto; } }
 @media (max-width:700px) { .login-mine { background-position:78% center; padding:.75rem; } .lm-card { padding:1.2rem 1.1rem 1rem; border-radius:18px; } .lm-card .lm-field input { min-height:44px; font-size:16px; } .lm-card .lm-password button,.lm-card .lm-password button:hover:not(:disabled) { height:44px; min-height:44px; } .lm-secure { gap:.5rem; } .lm-secure span { padding:.45rem .9rem; font-size:1rem; } .lm-by { font-size:1.05rem; } }
+
+/* B27: polished industrial identity; preserve native form semantics and MFA. */
+.login-mine {
+  --lm-gold:#e8c17a;
+  background-image:linear-gradient(180deg,rgb(5 18 37 / 12%),rgb(5 18 37 / 52%)),url('/assets/login-mine.webp');
+}
+.lm-card {
+  background:linear-gradient(145deg,rgb(24 52 83 / 96%),rgb(6 20 40 / 97%));
+  border-color:#819db8;
+  box-shadow:0 24px 80px rgb(0 8 20 / 62%),inset 0 1px 0 rgb(255 255 255 / 15%);
+}
+.lm-card .lm-field input {
+  min-height:48px;
+  background:#243c56;
+  border-radius:10px;
+}
+.lm-card .lm-password button,.lm-card .lm-password button:hover:not(:disabled) { height:48px; }
+.lm-card .lm-submit,.lm-card .lm-submit:hover:not(:disabled) {
+  color:#fff;
+  background:linear-gradient(115deg,#175b92,#092b50 70%);
+  border:1px solid var(--lm-gold);
+  border-radius:12px;
+  box-shadow:0 7px 22px rgb(0 9 23 / 32%);
+}
+.lm-card .lm-submit:hover:not(:disabled) { background:linear-gradient(115deg,#246fa5,#123c65 70%); }
+.lm-card .lm-submit .icon { color:var(--lm-gold); }
+.lm-links a,.lm-links summary { color:#d5ecff; }
+@media (max-width:700px) {
+  .login-mine { min-height:100svh; padding:clamp(72px,14vh,130px) 12px 24px; align-items:start; background-position:65% top; }
+  .lm-card { gap:.8rem; padding:1.35rem 1rem 1.15rem; border-radius:24px; }
+  .lm-card h1 img { width:min(300px,92%); }
+  .lm-card .lm-field input { min-height:48px; }
+  .lm-card .lm-password button,.lm-card .lm-password button:hover:not(:disabled) { height:48px; }
+  .lm-card .lm-submit { min-height:56px; font-size:1.15rem; }
+  .lm-links { justify-content:center; text-align:center; }
+  .lm-footer { font-size:.9rem; }
+}
