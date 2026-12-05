@@ -45,6 +45,17 @@ class HealthLoadProbeTests(unittest.TestCase):
                     ok, _ = probe.probe("https://example.invalid/api/v1/health")
                 self.assertFalse(ok)
 
+    def test_health_requires_http_200_and_ok_status(self):
+        for status, expected in ((200, True), (201, False), (503, False)):
+            with self.subTest(status=status):
+                response = unittest.mock.MagicMock()
+                response.__enter__.return_value = response
+                response.status = status
+                response.read.return_value = b'{"status":"ok"}'
+                with patch.object(probe._OPENER, "open", return_value=response):
+                    ok, _ = probe.probe("https://example.invalid/api/v1/health")
+                self.assertEqual(ok, expected)
+
     def test_bounds_refused_before_network(self):
         for option, value in (("--requests", "1001"), ("--workers", "11")):
             with self.subTest(option=option):
