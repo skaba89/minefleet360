@@ -52,6 +52,21 @@ def test_registry_constraints_and_rls(api: Api) -> None:
                 conn.execute(gateway, {**params, "site": second.sites["S1"], "external": "G2"})
             sp = {**params, "g": g, "external": "S1", "kind": "TPMS"}
             sid = conn.execute(sensor, sp).scalar_one()
+            measurement = text(
+                "INSERT INTO iot_wheel_measurement (tenant_id, sensor_id, site_id, source_kind, "
+                "sensor_kind, external_event_id, digest, measured_at, received_at, pressure_kpa) "
+                "VALUES (:t, :sid, :site, :source, :kind, :event, :digest, now(), now(), :pressure)"
+            )
+            mp = {**sp, "sid": sid, "event": "evt-1", "digest": "a" * 64, "pressure": 800}
+            conn.execute(measurement, mp)
+            with rejected(conn, "23505"):
+                conn.execute(measurement, mp)
+            with rejected(conn, "23503"):
+                conn.execute(measurement, {**mp, "event": "evt-2", "site": first.sites["S2"]})
+            with rejected(conn, "23514"):
+                conn.execute(measurement, {**mp, "event": "evt-3", "pressure": -1})
+            with rejected(conn, "42501"):
+                conn.execute(text("DELETE FROM iot_wheel_measurement"))
             with rejected(conn, "23505"):
                 conn.execute(sensor, sp)
             with rejected(conn, "23503"):
@@ -72,6 +87,7 @@ def test_registry_constraints_and_rls(api: Api) -> None:
             assert conn.execute(text("SELECT count(*) FROM iot_manufacturer")).scalar_one() == 0
             assert conn.execute(text("SELECT count(*) FROM iot_gateway")).scalar_one() == 0
             assert conn.execute(text("SELECT count(*) FROM iot_sensor")).scalar_one() == 0
+            assert conn.execute(text("SELECT count(*) FROM iot_wheel_measurement")).scalar_one() == 0
             other_m = conn.execute(manufacturer, {"t": second.tenant_id, "name": "Demo OEM"}).scalar_one()
             with rejected(conn, "23503"):
                 conn.execute(gateway, {**params, "t": second.tenant_id, "site": second.sites["S1"]})
