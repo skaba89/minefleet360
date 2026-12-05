@@ -106,6 +106,8 @@ export function LiveFleetPage() {
     () => (gps.data ?? []).filter((item) => [item.vehicle_id, byId.get(item.vehicle_id)?.fleet_number, byId.get(item.vehicle_id)?.registration_number].some((value) => value?.toLowerCase().includes(search.toLowerCase()))),
     [gps.data, search, byId],
   );
+  const visibleSelectedId = shown.some((point) => point.vehicle_id === selectedId) ? selectedId : null;
+  useEffect(() => { setSelectedId(null); }, [siteId]);
   const geofences = useQuery({
     queryKey: ["gps-geofences", siteId],
     queryFn: () => get<{ site_geofence_id: string; name: string; coordinates: [number, number][] }[]>("/geofences", siteId ? { site_id: siteId } : undefined),
@@ -159,10 +161,10 @@ export function LiveFleetPage() {
         <div className="card"><span className="muted">Téléphones localisés</span><strong>{shown.filter((p) => p.source === "PHONE").length}</strong></div>
       </div>
       <div className="gps-workspace">
-        <FleetMap vehicles={mapVehicles} geofences={zones} selectedId={selectedId} onSelect={setSelectedId} />
-        <aside className="card" aria-label="Liste des véhicules GPS"><div className="page-head"><h2>Véhicules</h2>{selectedId && <button type="button" className="link" onClick={() => setSelectedId(null)}>Vue d'ensemble</button>}</div>
+        <FleetMap vehicles={mapVehicles} geofences={zones} selectedId={visibleSelectedId} onSelect={setSelectedId} />
+        <aside className="card" aria-label="Liste des véhicules GPS"><div className="page-head"><h2>Véhicules</h2>{visibleSelectedId && <button type="button" className="link" onClick={() => setSelectedId(null)}>Vue d'ensemble</button>}</div>
           <label htmlFor="gps-search">Rechercher un véhicule</label><input id="gps-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Immatriculation, n° de parc…" />
-          <div className="gps-vehicle-list">{shown.map((p) => <button type="button" key={p.vehicle_id} aria-pressed={p.vehicle_id === selectedId} onClick={() => setSelectedId(p.vehicle_id)}><span className={`connection-dot gps-dot--${gpsSignalState(p, now)}`} /><span><strong>{vehicleLabel(p.vehicle_id)}</strong><small>{p.source === "PHONE" ? "Téléphone du compte" : "Traceur GPS"}{p.source_active === false ? " · partage arrêté" : ""}</small></span><span className={`gps-status gps-status--${gpsSignalState(p, now)}`}>{GPS_SIGNAL_LABEL[gpsSignalState(p, now)]}</span></button>)}</div>
+          <div className="gps-vehicle-list">{shown.map((p) => <button type="button" key={p.vehicle_id} aria-pressed={p.vehicle_id === visibleSelectedId} onClick={() => setSelectedId(p.vehicle_id)}><span className={`connection-dot gps-dot--${gpsSignalState(p, now)}`} /><span><strong>{vehicleLabel(p.vehicle_id)}</strong><small>{p.source === "PHONE" ? "Téléphone du compte" : "Traceur GPS"}{p.source_active === false ? " · partage arrêté" : ""}</small></span><span className={`gps-status gps-status--${gpsSignalState(p, now)}`}>{GPS_SIGNAL_LABEL[gpsSignalState(p, now)]}</span></button>)}</div>
         </aside>
       </div>
       {vehicles.error && <p className="muted small">Les noms du parc sont indisponibles ; les identifiants des véhicules restent affichés.</p>}
