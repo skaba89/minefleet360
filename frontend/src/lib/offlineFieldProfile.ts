@@ -75,7 +75,12 @@ export function loadFieldProfile(): FieldProfile | null {
     const raw = storage()?.getItem(KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    return valid(parsed) ? parsed : null;
+    if (!valid(parsed) || parsed.sites.length === 0) return null;
+    const { workspace_code, user_account_id, display_name, timezone, sites } = parsed;
+    const minimal = { workspace_code, user_account_id, display_name, timezone, sites: sites.map(({ site_id, code, name, timezone }) => ({ site_id, code, name, timezone })) };
+    // Scrub legacy extra fields without allowing a failed write to expose them.
+    try { storage()?.setItem(KEY, JSON.stringify(minimal)); } catch { /* read remains safe */ }
+    return minimal;
   } catch {
     return null;
   }
