@@ -51,7 +51,7 @@ export function IoTRegistryPage() {
       <button type="button" disabled={gateways.isFetching || sensors.isFetching} onClick={() => { void gateways.refetch(); void sensors.refetch(); }}>{en ? "Refresh inventory" : "Actualiser l’inventaire"}</button>
       <section className="card">
         <h2>{en ? "Gateways" : "Passerelles"}</h2>
-        <p className="muted small">{en ? "Last successful retrieval" : "Dernière récupération réussie"} : {gateways.dataUpdatedAt > 0 ? new Date(gateways.dataUpdatedAt).toLocaleString(dateLocale) : "—"}</p>
+        <p className="muted small">{en ? "Last successful retrieval" : "Dernière récupération réussie"} : {gateways.dataUpdatedAt > 0 ? new Date(gateways.dataUpdatedAt).toLocaleString(dateLocale, { timeZone: me.timezone }) : "—"}</p>
         <DataState loading={gateways.isLoading} error={gateways.error} empty={!gateways.data?.items.length} emptyText={en ? "No registered gateways." : "Aucune passerelle enregistrée."}>
           <table><thead><tr><th scope="col">{en ? "Identifier" : "Identifiant"}</th><th scope="col">{en ? "Model" : "Modèle"}</th><th scope="col">Site</th><th scope="col">{en ? "Origin" : "Origine"}</th><th scope="col">{en ? "Status" : "Statut"}</th></tr></thead>
             <tbody>{gateways.data?.items.map((g) => <tr key={g.gateway_id}><td>{g.external_id}</td><td>{g.model}</td><td>{siteLabels.get(g.site_id) ?? "—"}</td><td>{g.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</td><td>{g.status === "REGISTERED" ? (en ? "Registered" : "Enregistrée") : (en ? "Retired" : "Retirée")}</td></tr>)}</tbody>
@@ -61,7 +61,7 @@ export function IoTRegistryPage() {
       </section>
       <section className="card">
         <h2>{en ? "Sensors" : "Capteurs"}</h2>
-        <p className="muted small">{en ? "Last successful retrieval" : "Dernière récupération réussie"} : {sensors.dataUpdatedAt > 0 ? new Date(sensors.dataUpdatedAt).toLocaleString(dateLocale) : "—"}</p>
+        <p className="muted small">{en ? "Last successful retrieval" : "Dernière récupération réussie"} : {sensors.dataUpdatedAt > 0 ? new Date(sensors.dataUpdatedAt).toLocaleString(dateLocale, { timeZone: me.timezone }) : "—"}</p>
         <DataState loading={sensors.isLoading} error={sensors.error} empty={!sensors.data?.items.length} emptyText={en ? "No registered sensors." : "Aucun capteur enregistré."}>
           <table><thead><tr><th scope="col">{en ? "Identifier" : "Identifiant"}</th><th scope="col">Type</th><th scope="col">Site</th><th scope="col">{en ? "Origin" : "Origine"}</th><th scope="col">{en ? "Status" : "Statut"}</th></tr></thead>
             <tbody>{sensors.data?.items.map((s) => <tr key={s.sensor_id}><td>{s.external_id}</td><td>{sensorLabel(s.sensor_kind, locale)}</td><td>{siteLabels.get(s.site_id) ?? "—"}</td><td>{s.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</td><td>{s.status === "REGISTERED" ? (en ? "Registered" : "Enregistré") : (en ? "Retired" : "Retiré")}</td></tr>)}</tbody>
