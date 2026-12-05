@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { call, read, type Schemas } from "../api/client";
@@ -34,6 +34,7 @@ export function VehiclesPage() {
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  useEffect(() => { setPage(1); }, [siteId]);
   const vehicles = useQuery({
     queryKey: ["vehicles", siteId, status, page],
     queryFn: () =>
@@ -55,7 +56,7 @@ export function VehiclesPage() {
   return (
     <section>
       <div className="page-head">
-        <h1>Véhicules et engins</h1>
+        <div><h1>Véhicules et engins</h1><p className="muted" role="status">{vehicles.isError ? "Inventaire indisponible" : vehicles.isSuccess ? `${vehicles.data.total} véhicule(s) dans le périmètre filtré` : "Chargement de l’inventaire…"}</p></div>
         {can(me.grants, "fleet.document.read") && <Link to="/vehicules/echeances">Documents à échéance</Link>}
         {can(me.grants, "fleet.vehicle.create") && !creating && (
           <button type="button" className="primary" onClick={() => setCreating(true)}>
