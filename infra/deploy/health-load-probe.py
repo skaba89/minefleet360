@@ -24,7 +24,8 @@ def probe(url: str) -> tuple[bool, float]:
     start = time.monotonic()
     try:
         with _OPENER.open(url, timeout=5) as response:
-            ok = response.status == 200 and json.loads(response.read(4096)).get("status") == "ok"
+            payload = json.loads(response.read(4096))
+            ok = response.status == 200 and isinstance(payload, dict) and payload.get("status") == "ok"
     except (OSError, ValueError, AttributeError):
         ok = False
     return ok, (time.monotonic() - start) * 1000
