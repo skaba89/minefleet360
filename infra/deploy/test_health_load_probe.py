@@ -34,6 +34,17 @@ class HealthLoadProbeTests(unittest.TestCase):
                         probe.main()
                     request.assert_not_called()
 
+    def test_invalid_health_payloads_fail(self):
+        for payload in (b"[]", b"null", b"{}", b'{"status":"error"}', b"invalid"):
+            with self.subTest(payload=payload):
+                response = unittest.mock.MagicMock()
+                response.__enter__.return_value = response
+                response.status = 200
+                response.read.return_value = payload
+                with patch.object(probe._OPENER, "open", return_value=response):
+                    ok, _ = probe.probe("https://example.invalid/api/v1/health")
+                self.assertFalse(ok)
+
     def test_bounds_refused_before_network(self):
         for option, value in (("--requests", "1001"), ("--workers", "11")):
             with self.subTest(option=option):
