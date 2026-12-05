@@ -1,6 +1,6 @@
 """Timestamp validation for future authenticated wheel ingestion."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.iot.measurements import WheelMeasurement
 
@@ -17,7 +17,7 @@ def validate_measurement_time(
         raise ValueError("received_at must include a timezone")
     if future_tolerance < timedelta(0) or maximum_age <= timedelta(0):
         raise ValueError("invalid measurement time policy")
-    age = received_at - measurement.measured_at
+    age = received_at.astimezone(UTC) - measurement.measured_at.astimezone(UTC)
     if age < -future_tolerance:
         raise ValueError("measurement is too far in the future")
     if age > maximum_age:
