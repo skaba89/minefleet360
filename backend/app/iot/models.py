@@ -1,9 +1,9 @@
-"""ORM mappings for migration 0078; database constraints remain authoritative."""
+"""ORM mappings for migrations 0078 and 0095; database constraints remain authoritative."""
 
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, text
+from sqlalchemy import Boolean, DateTime, Float, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -62,3 +62,24 @@ class IoTSensor(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
+
+
+class IoTWheelMeasurement(Base):
+    __tablename__ = "iot_wheel_measurement"
+    __mapper_args__ = {"eager_defaults": True}
+
+    measurement_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    sensor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    site_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    source_kind: Mapped[str] = mapped_column(String, nullable=False)
+    sensor_kind: Mapped[str] = mapped_column(String, nullable=False)
+    external_event_id: Mapped[str] = mapped_column(String, nullable=False)
+    digest: Mapped[str] = mapped_column(String, nullable=False)
+    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    pressure_kpa: Mapped[float | None] = mapped_column(Float)
+    temperature_c: Mapped[float | None] = mapped_column(Float)
+    wheel_loose: Mapped[bool | None] = mapped_column(Boolean)
