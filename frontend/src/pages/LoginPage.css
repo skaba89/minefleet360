@@ -81,3 +81,18 @@
   .lm-links { justify-content:center; text-align:center; }
   .lm-footer { font-size:.9rem; }
 }
+
+/* Keep keyboard navigation visible regardless of the decorative background. */
+.lm-card input:focus-visible,
+.lm-card button:focus-visible,
+.lm-card a:focus-visible,
+.lm-card summary:focus-visible {
+  outline:3px solid #e8c17a;
+  outline-offset:3px;
+}
+@media (prefers-reduced-motion:reduce) {
+  .login-mine *, .login-mine *::before, .login-mine *::after {
+    animation:none !important;
+    transition:none !important;
+  }
+}
