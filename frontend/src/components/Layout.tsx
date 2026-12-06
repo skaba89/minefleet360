@@ -17,6 +17,17 @@ function normalizeModuleSearch(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("fr");
 }
 
+function moduleDomain(path: string): string {
+  if (path.startsWith("/plateforme")) return "Plateforme SaaS";
+  if (/^\/(vehicules|flotte-gps|mon-suivi|conducteurs|affectations|missions|pesees|mine)(\/|$)/.test(path)) return "Exploitation & flotte";
+  if (/^\/(atelier|maintenance|carburant|iot|pneus|pieces)(\/|$)/.test(path)) return "Maintenance & équipements";
+  if (/^\/(hse|juridique)(\/|$)/.test(path)) return "Sécurité & conformité";
+  if (/^\/(couts|indicateurs)(\/|$)/.test(path)) return "Performance & coûts";
+  return "Gestion de l'entreprise";
+}
+
+const MODULE_DOMAINS = ["Exploitation & flotte", "Maintenance & équipements", "Sécurité & conformité", "Performance & coûts", "Gestion de l'entreprise", "Plateforme SaaS"];
+
 export function Layout() {
   const me = useMe();
   const { logout } = useAuth();
@@ -173,12 +184,19 @@ export function Layout() {
             </NavLink>
             <label className="muted small">Rechercher un module<input type="search" value={moduleSearch} onChange={(e) => setModuleSearch(e.target.value)} placeholder="GPS, maintenance…" /></label>
             {moduleSearch.trim() && visibleLinks.length === 0 && <p className="muted small" role="status">Aucun module autorisé ne correspond.</p>}
-            {visibleLinks.map((l) => (
+            {MODULE_DOMAINS.map((domain) => {
+              const group = visibleLinks.filter((l) => moduleDomain(l.to) === domain);
+              if (!group.length) return null;
+              return <div key={domain} role="group" aria-label={domain}>
+                <p style={{ color: "#c3d3e6", fontSize: ".72rem", fontWeight: 650, margin: ".8rem .8rem .25rem" }}>{domain}</p>
+                {group.map((l) => (
                 // Lien exact si une sous-page a son propre lien (Flotte GPS / Alertes GPS, Atelier / Fiabilité).
                 <NavLink key={l.to} to={l.to} end={links.some((o) => o.to.startsWith(`${l.to}/`))} onClick={() => { setMenuOpen(false); setModuleSearch(""); }}>
                   <Icon name={iconFor(l.to)} />{l.text}
                 </NavLink>
               ))}
+              </div>;
+            })}
             <div className="sidebar-footer"><span className="connection-dot" /> Exploitation minière<small>{me.workspace_code}</small></div>
           </nav>
           <main className="content" ref={watchScrollable}>
