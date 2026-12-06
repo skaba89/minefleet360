@@ -8,7 +8,12 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import select, text
 
+from app.authz.dependencies import Authorized
+from app.authz.principal import PermissionScope, Principal
+from app.core.clock import FrozenClock
 from app.core.db import new_session
+from app.core.errors import AppError
+from app.iot.history_access import authorized_wheel_history
 from app.iot.measurement_ingestion import PreparedMeasurement
 from app.iot.measurement_read import read_wheel_history
 from app.iot.measurement_storage import store_measurement
@@ -120,6 +125,25 @@ def test_registry_orm_roundtrip(api: Api) -> None:
             end=instant + timedelta(seconds=1),
         )
         assert empty == []
+        principal = Principal(uuid.uuid4(), tenant.tenant_id, "CUSTOMER", uuid.uuid4(), ())
+        scope = PermissionScope("iot.registry.read", False, frozenset({sensor.site_id}), frozenset())
+        auth = Authorized(principal, scope, session, FrozenClock(instant))
+        points = authorized_wheel_history(
+            auth,
+            sensor_id=sensor.sensor_id,
+            start=instant - timedelta(seconds=1),
+            end=instant + timedelta(seconds=1),
+        )
+        assert {point.measurement_id for point in points} == {measurement_id, stored_id}
+        denied_scope = replace(scope, site_ids=frozenset({tenant.sites["S2"]}))
+        with pytest.raises(AppError) as denied:
+            authorized_wheel_history(
+                replace(auth, scope=denied_scope),
+                sensor_id=sensor.sensor_id,
+                start=instant - timedelta(seconds=1),
+                end=instant + timedelta(seconds=1),
+            )
+        assert denied.value.code == "NOT_FOUND"
         session.rollback()
 
 
