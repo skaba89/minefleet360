@@ -54,9 +54,10 @@ def test_gateway_credential_storage_isolation(api: Api) -> None:
                 conn.execute(text("DELETE FROM iot_gateway_credential"))
         with engine.begin() as conn:
             conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(second.tenant_id)})
-            assert conn.execute(
+            count = conn.execute(
                 text("SELECT count(*) FROM iot_gateway_credential WHERE credential_id = :id"),
                 {"id": credential_id},
-            ).scalar_one() == 0
+            ).scalar_one()
+            assert count == 0
     finally:
         engine.dispose()
