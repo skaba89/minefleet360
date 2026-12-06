@@ -253,7 +253,7 @@ export function FleetMap({
     }, (error) => {
       if (locationRequest.current !== requestId) return;
       setLocating(false);
-      setLocationMessage(error.code === 1 ? "Localisation refusée : autorisez-la dans les réglages du navigateur." : "Position indisponible : vérifiez le GPS et réessayez.");
+      setLocationMessage(error.code === 1 ? "Localisation refusée : autorisez-la dans les réglages du navigateur." : error.code === 3 ? "Délai de localisation dépassé : réessayez dans une zone dégagée." : "Position indisponible : vérifiez le GPS et réessayez.");
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
   }
 
