@@ -15,8 +15,10 @@ def test_gateway_credential_storage_isolation(api: Api) -> None:
         with engine.begin() as conn:
             conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(first.tenant_id)})
             manufacturer_id = conn.execute(
-                text("INSERT INTO iot_manufacturer (tenant_id, name) VALUES (:t, 'Credential OEM') "
-                     "RETURNING manufacturer_id"),
+                text(
+                    "INSERT INTO iot_manufacturer (tenant_id, name) VALUES (:t, 'Credential OEM') "
+                    "RETURNING manufacturer_id"
+                ),
                 {"t": first.tenant_id},
             ).scalar_one()
             gateway = text(
