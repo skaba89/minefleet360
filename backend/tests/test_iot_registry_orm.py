@@ -2,7 +2,7 @@
 
 import uuid
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -10,6 +10,7 @@ from sqlalchemy import select, text
 
 from app.core.db import new_session
 from app.iot.measurement_ingestion import PreparedMeasurement
+from app.iot.measurement_read import read_wheel_history
 from app.iot.measurement_storage import store_measurement
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor, IoTWheelMeasurement
 from app.iot.schemas import (
@@ -100,6 +101,25 @@ def test_registry_orm_roundtrip(api: Api) -> None:
         assert stored is not None
         assert stored.pressure_kpa == 810
         assert stored.digest == "b" * 64
+        history = read_wheel_history(
+            session,
+            tenant_id=tenant.tenant_id,
+            site_ids=(sensor.site_id,),
+            sensor_id=sensor.sensor_id,
+            start=instant - timedelta(seconds=1),
+            end=instant + timedelta(seconds=1),
+            limit=10,
+        )
+        assert {row.measurement_id for row in history} == {measurement_id, stored_id}
+        empty = read_wheel_history(
+            session,
+            tenant_id=tenant.tenant_id,
+            site_ids=(),
+            sensor_id=sensor.sensor_id,
+            start=instant - timedelta(seconds=1),
+            end=instant + timedelta(seconds=1),
+        )
+        assert empty == []
         session.rollback()
 
 
