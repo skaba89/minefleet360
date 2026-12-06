@@ -207,3 +207,26 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
   .shell a.metric-card { transition:border-color .15s ease,box-shadow .15s ease; }
   .shell a.metric-card:hover { box-shadow:0 5px 18px rgb(19 35 56 / 10%); }
 }
+
+/* Opt-in dark workspace frame. Keep business content in the validated light
+   palette until all embedded charts, forms, maps and safety colors are audited. */
+.shell .theme-picker { flex-direction:row; align-items:center; gap:.35rem; }
+.shell[data-enterprise-theme=dark] .topbar {
+  background:#16263a;
+  color:#eef4fa;
+  border-bottom-color:#40556d;
+}
+.shell[data-enterprise-theme=dark] .topbar .muted,
+.shell[data-enterprise-theme=dark] .topbar .user-name small,
+.shell[data-enterprise-theme=dark] .topbar .site-picker { color:#b8c9dd; }
+.shell[data-enterprise-theme=dark] .topbar a { color:#8bc4ff; }
+.shell[data-enterprise-theme=dark] .topbar select,
+.shell[data-enterprise-theme=dark] .topbar .menu-toggle {
+  background:#0d1828;
+  color:#eef4fa;
+  border-color:#819db8;
+}
+.shell[data-enterprise-theme=dark] .topbar :focus-visible { outline-color:#e8c17a; }
+@media (max-width:700px) {
+  .shell .theme-picker { flex-wrap:wrap; }
+}
