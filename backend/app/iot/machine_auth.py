@@ -8,7 +8,7 @@ or tenant-context elevation is provided here.
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.iot.machine_credential_policy import credential_is_valid
@@ -43,6 +43,15 @@ def authenticate_gateway(
     if result is None:
         return None
     gateway, credential = result
+    revoked = db.scalar(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM iot_credential_revocation "
+            "WHERE tenant_id = :tenant AND credential_id = :credential)"
+        ),
+        {"tenant": tenant_id, "credential": credential_id},
+    )
+    if revoked:
+        return None
     if not credential_is_valid(
         created_at=credential.created_at,
         expires_at=credential.expires_at,

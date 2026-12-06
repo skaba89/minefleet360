@@ -55,4 +55,9 @@ def test_machine_authentication_scope(api: Api) -> None:
         assert authenticate_gateway(db, **{**args, "credential_id": uuid4()}) is None
         assert authenticate_gateway(db, **{**args, "now": now + timedelta(hours=1)}) is None
         assert authenticate_gateway(db, **{**args, "tenant_id": second.tenant_id}) is None
+        db.execute(
+            text("INSERT INTO iot_credential_revocation (tenant_id, credential_id) VALUES (:t, :c)"),
+            {"t": first.tenant_id, "c": credential.credential_id},
+        )
+        assert authenticate_gateway(db, **args) is None
         db.rollback()
