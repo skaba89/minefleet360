@@ -3,7 +3,9 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.core.db import new_session
 from app.iot.machine_auth import authenticate_gateway
@@ -59,5 +61,13 @@ def test_machine_authentication_scope(api: Api) -> None:
             text("INSERT INTO iot_credential_revocation (tenant_id, credential_id) VALUES (:t, :c)"),
             {"t": first.tenant_id, "c": credential.credential_id},
         )
+        assert authenticate_gateway(db, **args) is None
+        for statement in (
+            "UPDATE iot_credential_revocation SET revoked_at = now()",
+            "DELETE FROM iot_credential_revocation",
+        ):
+            with pytest.raises(DBAPIError) as error, db.begin_nested():
+                db.execute(text(statement))
+            assert getattr(error.value.orig, "sqlstate", None) == "42501"
         assert authenticate_gateway(db, **args) is None
         db.rollback()
