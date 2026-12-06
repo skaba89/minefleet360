@@ -300,6 +300,15 @@ jobs:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.demo.config.ts
 
+      - name: Publish authenticated Enterprise screenshots
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: enterprise-dashboard-captures
+          path: frontend/test-results/**/enterprise-dashboard-*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Persist failed-run traces (step-level diagnosis)
         if: failure()
         uses: actions/upload-artifact@v7
