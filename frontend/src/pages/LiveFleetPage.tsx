@@ -6,7 +6,7 @@ import { get, GpsStreamAccessDenied, streamGpsSnapshots, type Schemas } from "..
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState } from "../components/common";
 import { can } from "../lib/permissions";
-import { GPS_SIGNAL_LABEL, gpsSignalState } from "../lib/gpsSignal";
+import { GPS_SIGNAL_LABEL, gpsSignalState, type GpsSignalState } from "../lib/gpsSignal";
 import { vehicleTypeIcon } from "../lib/vehicleTypeIcon";
 import { gpsRetryDelayMs } from "../lib/gpsRetry";
 import { useConnectivity } from "../lib/connectivity";
@@ -35,6 +35,7 @@ export function LiveFleetPage() {
   const online = useConnectivity();
   const { siteId, timezoneOf } = useSites();
   const [search, setSearch] = useState("");
+  const [signalFilter, setSignalFilter] = useState<GpsSignalState | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -103,8 +104,8 @@ export function LiveFleetPage() {
   const byId = useMemo(() => new Map((vehicles.data?.items ?? []).map((v) => [v.vehicle_id, v])), [vehicles.data]);
   const vehicleLabel = (id: string) => byId.get(id)?.registration_number || byId.get(id)?.fleet_number || id.slice(0, 8);
   const shown = useMemo(
-    () => (gps.data ?? []).filter((item) => [item.vehicle_id, byId.get(item.vehicle_id)?.fleet_number, byId.get(item.vehicle_id)?.registration_number].some((value) => value?.toLowerCase().includes(search.toLowerCase()))),
-    [gps.data, search, byId],
+    () => (gps.data ?? []).filter((item) => (signalFilter === "all" || gpsSignalState(item, now) === signalFilter) && [item.vehicle_id, byId.get(item.vehicle_id)?.fleet_number, byId.get(item.vehicle_id)?.registration_number].some((value) => value?.toLowerCase().includes(search.trim().toLowerCase()))),
+    [gps.data, search, byId, signalFilter, now],
   );
   const visibleSelectedId = shown.some((point) => point.vehicle_id === selectedId) ? selectedId : null;
   useEffect(() => { setSelectedId(null); }, [siteId]);
@@ -164,6 +165,15 @@ export function LiveFleetPage() {
         <FleetMap vehicles={mapVehicles} geofences={zones} selectedId={visibleSelectedId} onSelect={setSelectedId} />
         <aside className="card" aria-label="Liste des véhicules GPS"><div className="page-head"><h2>Véhicules</h2>{visibleSelectedId && <button type="button" className="link" onClick={() => setSelectedId(null)}>Vue d'ensemble</button>}</div>
           <label htmlFor="gps-search">Rechercher un véhicule</label><input id="gps-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Immatriculation, n° de parc…" />
+          <label htmlFor="gps-signal-filter">État du signal</label>
+          <select id="gps-signal-filter" value={signalFilter} onChange={(event) => {
+            const value = event.target.value;
+            setSignalFilter(value === "moving" || value === "stopped" || value === "offline" || value === "unknown" ? value : "all");
+          }}>
+            <option value="all">Tous les signaux</option>
+            {Object.entries(GPS_SIGNAL_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <p className="muted small" role="status">{shown.length} résultat(s) sur {(gps.data ?? []).length} position(s) reçue(s)</p>
           <div className="gps-vehicle-list">{shown.map((p) => <button type="button" key={p.vehicle_id} aria-pressed={p.vehicle_id === visibleSelectedId} onClick={() => setSelectedId(p.vehicle_id)}><span className={`connection-dot gps-dot--${gpsSignalState(p, now)}`} /><span><strong>{vehicleLabel(p.vehicle_id)}</strong><small>{p.source === "PHONE" ? "Téléphone du compte" : "Traceur GPS"}{p.source_active === false ? " · partage arrêté" : ""}</small></span><span className={`gps-status gps-status--${gpsSignalState(p, now)}`}>{GPS_SIGNAL_LABEL[gpsSignalState(p, now)]}</span></button>)}</div>
         </aside>
       </div>
