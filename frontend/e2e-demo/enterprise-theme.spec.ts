@@ -7,7 +7,9 @@ test("Enterprise theme follows explicit and system preferences", async ({ page }
   await page.emulateMedia({ colorScheme: "dark" });
   await login(page, demo("AUDITOR"));
   const shell = page.locator(".shell");
-  const theme = page.getByLabel("Thème", { exact: true });
+  const theme = page.locator(".theme-picker").getByRole("combobox");
+  await expect(theme).toBeVisible();
+  await expect(theme).toHaveValue("light");
   await expect(shell).toHaveAttribute("data-enterprise-theme", "light");
   await theme.selectOption("dark");
   await expect(shell).toHaveAttribute("data-enterprise-theme", "dark");
