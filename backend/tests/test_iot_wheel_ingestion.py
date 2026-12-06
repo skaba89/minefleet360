@@ -80,6 +80,29 @@ def test_authenticated_ingestion(api: Api) -> None:
         assert ingest_wheel_event(db, **{**args, "measurement": changed}) == ("CONFLICT", stored_id)
         wrong_secret, _ = issue_machine_credential()
         assert ingest_wheel_event(db, **{**args, "secret": wrong_secret}) is None
+        other_gateway = IoTGateway(
+            tenant_id=tenant.tenant_id,
+            site_id=gateway.site_id,
+            manufacturer_id=manufacturer.manufacturer_id,
+            external_id="other-gateway",
+            model="Test",
+            source_kind="PHYSICAL",
+        )
+        db.add(other_gateway)
+        db.flush()
+        other_sensor = IoTSensor(
+            tenant_id=tenant.tenant_id,
+            gateway_id=other_gateway.gateway_id,
+            site_id=other_gateway.site_id,
+            manufacturer_id=manufacturer.manufacturer_id,
+            external_id="other-sensor",
+            model="Test",
+            source_kind="PHYSICAL",
+            sensor_kind="TPMS",
+        )
+        db.add(other_sensor)
+        db.flush()
+        assert ingest_wheel_event(db, **{**args, "sensor_id": other_sensor.sensor_id}) is None
         stored = db.scalar(select(IoTWheelMeasurement))
         assert stored is not None
         assert stored.measurement_id == stored_id
