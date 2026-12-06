@@ -30,7 +30,11 @@ def ingest_wheel_event(
     maximum_age: timedelta,
 ) -> tuple[StorageDecision, UUID] | None:
     gateway = authenticate_gateway(
-        db, tenant_id=tenant_id, credential_id=credential_id, secret=secret, now=received_at
+        db,
+        tenant_id=tenant_id,
+        credential_id=credential_id,
+        secret=secret,
+        now=received_at,
     )
     if gateway is None:
         return None
