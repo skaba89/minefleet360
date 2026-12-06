@@ -246,3 +246,13 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
   .shell .user a { display:inline-flex; align-items:center; min-height:44px; }
   .shell .user button { margin-left:auto; }
 }
+
+/* Accessible loading skeletons; never represent unavailable values as data. */
+.data-loading-placeholder { display:grid; gap:.65rem; padding:.3rem 0 1rem; }
+.data-loading-placeholder span { display:block; height:12px; width:100%; border-radius:6px; background:#dce6f0; }
+.data-loading-placeholder span:nth-child(2) { width:82%; }
+.data-loading-placeholder span:nth-child(3) { width:64%; }
+@media (prefers-reduced-motion:no-preference) {
+  .data-loading-placeholder span { animation:enterprise-loading 1.8s ease-in-out infinite alternate; }
+  @keyframes enterprise-loading { from { opacity:.55; } to { opacity:1; } }
+}
