@@ -1,6 +1,7 @@
 """Exercise ORM mappings against the migrated PostgreSQL schema."""
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -8,6 +9,8 @@ from pydantic import ValidationError
 from sqlalchemy import select, text
 
 from app.core.db import new_session
+from app.iot.measurement_ingestion import PreparedMeasurement
+from app.iot.measurement_storage import store_measurement
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor, IoTWheelMeasurement
 from app.iot.schemas import (
     GatewayCreate,
@@ -78,6 +81,25 @@ def test_registry_orm_roundtrip(api: Api) -> None:
         assert measurement.measured_at == instant
         assert measurement.wheel_loose is None
         assert session.get(IoTWheelMeasurement, measurement_id) is measurement
+        event = PreparedMeasurement(
+            tenant_id=tenant.tenant_id,
+            sensor_id=sensor.sensor_id,
+            external_event_id="storage-event-1",
+            measured_at=instant,
+            received_at=instant,
+            digest="b" * 64,
+            pressure_kpa=810,
+            sensor_kind=sensor.sensor_kind,
+        )
+        decision, stored_id = store_measurement(session, event, sensor)
+        assert decision == "NEW"
+        assert store_measurement(session, event, sensor) == ("REPLAY", stored_id)
+        conflicting = replace(event, digest="c" * 64, pressure_kpa=900)
+        assert store_measurement(session, conflicting, sensor) == ("CONFLICT", stored_id)
+        stored = session.get(IoTWheelMeasurement, stored_id)
+        assert stored is not None
+        assert stored.pressure_kpa == 810
+        assert stored.digest == "b" * 64
         session.rollback()
 
 
