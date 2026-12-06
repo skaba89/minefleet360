@@ -144,6 +144,15 @@ def test_registry_orm_roundtrip(api: Api) -> None:
                 end=instant + timedelta(seconds=1),
             )
         assert denied.value.code == "NOT_FOUND"
+        foreign_principal = replace(principal, tenant_id=uuid.uuid4())
+        with pytest.raises(AppError) as foreign:
+            authorized_wheel_history(
+                replace(auth, principal=foreign_principal),
+                sensor_id=sensor.sensor_id,
+                start=instant - timedelta(seconds=1),
+                end=instant + timedelta(seconds=1),
+            )
+        assert foreign.value.code == "NOT_FOUND"
         session.rollback()
 
 
