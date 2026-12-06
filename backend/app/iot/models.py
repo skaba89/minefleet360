@@ -1,4 +1,4 @@
-"""ORM mappings for migrations 0078 and 0095; database constraints remain authoritative."""
+"""ORM mappings for migrations 0078, 0095 and 0096; database constraints remain authoritative."""
 
 import uuid
 from datetime import datetime
@@ -83,3 +83,22 @@ class IoTWheelMeasurement(Base):
     pressure_kpa: Mapped[float | None] = mapped_column(Float)
     temperature_c: Mapped[float | None] = mapped_column(Float)
     wheel_loose: Mapped[bool | None] = mapped_column(Boolean)
+
+
+class IoTGatewayCredential(Base):
+    __tablename__ = "iot_gateway_credential"
+    __mapper_args__ = {"eager_defaults": True}
+
+    credential_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    gateway_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    site_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    source_kind: Mapped[str] = mapped_column(String, nullable=False)
+    verifier: Mapped[str] = mapped_column(String, nullable=False, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
