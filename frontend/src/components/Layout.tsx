@@ -200,8 +200,8 @@ export function Layout() {
       ) : (
         <>
           <nav id="main-navigation" className="mainnav" aria-label="Navigation principale">
-            <Link to="/" className="sidebar-brand"><Icon name="shield" /><strong>MINEFLEET 360</strong></Link>
-            <NavLink to="/" end>
+            <Link to="/" className="sidebar-brand"><img className="sidebar-logo" src="/assets/minefleet360-logo.webp" alt="" /><span><strong>MINEFLEET 360</strong><small>by DSIG Consulting</small></span></Link>
+            <NavLink to="/" end onClick={() => { setMenuOpen(false); setModuleSearch(""); }}>
               <Icon name="dashboard" /> Tableau de bord
             </NavLink>
             <label className="muted small">Rechercher un module<input type="search" value={moduleSearch} onChange={(e) => setModuleSearch(e.target.value)} placeholder="GPS, maintenance…" /></label>

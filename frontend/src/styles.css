@@ -230,3 +230,19 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
 @media (max-width:700px) {
   .shell .theme-picker { flex-wrap:wrap; }
 }
+
+/* Enterprise visual review: compact mobile header and consistent product identity. */
+.shell .sidebar-logo { width:42px; height:42px; object-fit:contain; flex:none; }
+.shell .sidebar-brand span { min-width:0; }
+.shell .sidebar-brand small { display:block; font-size:.65rem; font-weight:400; letter-spacing:0; color:#c3d3e6; }
+@media (max-width:900px) {
+  .shell .topbar { gap:.45rem .7rem; }
+  .shell .workspace-brand { display:block; flex:1 1 120px; min-width:0; margin-right:0; }
+  .shell .site-picker { order:3; flex:1 1 100%; }
+  .shell .site-picker select { min-width:0; flex:1; }
+  .shell .theme-picker { order:4; flex:0 1 auto; }
+  .shell .user { order:5; flex:1 1 100%; margin-left:0; flex-wrap:wrap; gap:.3rem .75rem; }
+  .shell .user .user-avatar { display:none; }
+  .shell .user a { display:inline-flex; align-items:center; min-height:44px; }
+  .shell .user button { margin-left:auto; }
+}
