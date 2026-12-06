@@ -47,7 +47,7 @@ export function FleetDashboard() {
   let cumulative = 0;
   return <section>
     <div className="page-head"><div><h1>Tableau de bord</h1><p className="muted">Vue d'ensemble de votre exploitation</p></div><span className="dashboard-live"><span className="connection-dot" />{[...counts, fleet, gps].some((q) => q.isError) ? "Actualisation partielle" : [...counts, fleet, gps].every((q) => q.isSuccess) ? "Données actualisées automatiquement" : "Chargement des indicateurs"}</span></div>
-    <div className="page-head"><p className="muted small" role="status">{refreshing ? "Actualisation des données…" : "Périmètre du site sélectionné"}</p><button type="button" disabled={refreshing} onClick={refreshDashboard}>Actualiser les indicateurs</button></div>
+    <div className="page-head"><p className="muted small" role="status">{refreshing ? "Actualisation des données…" : siteId ? `Site : ${sites.find((site) => site.site_id === siteId)?.name ?? "site sélectionné"}` : "Tous les sites autorisés"}</p><button type="button" disabled={refreshing} onClick={refreshDashboard}>Actualiser les indicateurs</button></div>
     <div className="dashboard-metrics">{cards.map((c) => <Link className="metric-card" key={c.label} to={c.to}><span className={`metric-icon ${c.tone}`}><Icon name={c.icon} /></span><div><span>{c.label}</span><strong>{c.value === undefined ? "—" : c.value.toLocaleString("fr-FR")}</strong><small>{c.detail}</small></div></Link>)}</div>
     {[...counts, fleet, gps].some((q) => q.isError) && <p role="alert" className="error">Certains indicateurs ne sont pas disponibles. Les tirets signalent les données non reçues.</p>}
     <div className="card">
@@ -60,7 +60,7 @@ export function FleetDashboard() {
       <p className="muted small">Un tiret indique un indicateur non calculable, des données incohérentes ou un parc vide.</p>
     </div>
     <div className="dashboard-panels">
-      <div className="card"><h2>Parc par site</h2><p className="muted small">Véhicules non réformés · {siteRows.length} site(s) affiché(s)</p>{siteRows.length === 0 ? <p className="muted">Aucun site disponible.</p> : <svg viewBox={`0 0 500 ${siteRows.length * 43 + 15}`} className="site-chart" role="img" aria-label="Nombre de véhicules par site">{siteRows.map((site, i) => {
+      <div className="card"><h2>Parc par site</h2><p className="muted small">Véhicules non réformés · {siteRows.length} site(s) affiché(s){!siteId && sites.length > siteRows.length ? ` sur ${sites.length} sites autorisés (vue limitée)` : ""}</p>{siteRows.length === 0 ? <p className="muted">Aucun site disponible.</p> : <svg viewBox={`0 0 500 ${siteRows.length * 43 + 15}`} className="site-chart" role="img" aria-label="Nombre de véhicules par site">{siteRows.map((site, i) => {
         const value = siteCounts[i]?.isSuccess ? siteCounts[i]?.data?.total : undefined;
         const max = Math.max(1, ...siteCounts.map((q) => q.data?.total ?? 0));
         return <g key={site.site_id}><text x="0" y={i * 43 + 22}>{site.code}</text><rect x="90" y={i * 43 + 6} width="350" height="22" rx="4" fill="#edf3fa" /><rect x="90" y={i * 43 + 6} width={(value ?? 0) / max * 350} height="22" rx="4" fill="#1784ef" /><text x="455" y={i * 43 + 22}>{value ?? "—"}</text><title>{site.name} : {value ?? "indisponible"}</title></g>;
