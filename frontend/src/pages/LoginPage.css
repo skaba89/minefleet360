@@ -96,3 +96,16 @@
     transition:none !important;
   }
 }
+
+/* Compact portrait and landscape: preserve all authentication controls. */
+@media (max-width:380px) {
+  .login-mine { padding:24px 8px; }
+  .lm-card { box-sizing:border-box; min-width:0; padding:1rem .75rem; }
+  .lm-secure span { padding:.45rem .6rem; font-size:.9rem; }
+  .lm-field label { overflow-wrap:anywhere; }
+  .lm-links { gap:.25rem; }
+  .lm-footer { overflow-wrap:anywhere; }
+}
+@media (max-height:600px) and (max-width:1120px) {
+  .login-mine { align-items:start; padding-top:16px; padding-bottom:16px; }
+}
