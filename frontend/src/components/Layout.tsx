@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { resolveEnterpriseTheme, type EnterpriseTheme } from "../lib/enterpriseTheme";
 import { Link, NavLink, Outlet } from "react-router";
 
 import { read } from "../api/client";
@@ -32,6 +33,14 @@ export function Layout() {
   const me = useMe();
   const { logout } = useAuth();
   const { sites, siteId, setSiteId } = useSites();
+  const [theme, setTheme] = useState<EnterpriseTheme>("light");
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemDark(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [moduleSearch, setModuleSearch] = useState("");
@@ -115,7 +124,7 @@ export function Layout() {
     return "calendar";
   };
   return (
-    <div className={`shell${menuOpen ? " menu-open" : ""}`}>
+    <div className={`shell${menuOpen ? " menu-open" : ""}`} data-enterprise-theme={resolveEnterpriseTheme(theme, systemDark)}>
       <header className="topbar">
         <button type="button" className="menu-toggle" aria-label="Afficher le menu" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}><Icon name="menu" /></button>
         <div className="workspace-brand">
@@ -133,6 +142,16 @@ export function Layout() {
           </select>
         </label>
         <ConnectivityStatus />
+        <label className="theme-picker">Thème
+          <select value={theme} onChange={(event) => {
+            const value = event.target.value;
+            setTheme(value === "dark" || value === "system" ? value : "light");
+          }}>
+            <option value="light">Clair</option>
+            <option value="dark">Sombre</option>
+            <option value="system">Automatique</option>
+          </select>
+        </label>
         {canReadFuel && <Link className="notification-link" to="/carburant" aria-label={`${fuelAlerts.data?.total ?? 0} alerte(s) de stock carburant`}><Icon name="bell" />{(fuelAlerts.data?.total ?? 0) > 0 && <span>{fuelAlerts.data?.total}</span>}</Link>}
         <div className="user">
           <span className="user-avatar" aria-hidden="true">{me.display_name.slice(0, 1).toUpperCase()}</span>
