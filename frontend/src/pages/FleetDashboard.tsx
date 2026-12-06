@@ -35,6 +35,11 @@ export function FleetDashboard() {
     { label: "À l'atelier", value: counts[1]?.isSuccess ? counts[1].data?.total : undefined, icon: "tool", tone: "amber", detail: "Véhicules en maintenance", to: "/atelier" },
     { label: "Indisponibles", value: ready ? (values[2] ?? 0) + (values[3] ?? 0) : undefined, icon: "shield", tone: "red", detail: "Immobilisés ou hors service", to: "/vehicules" },
   ];
+  const consistent = ready && fleet.isSuccess && values.reduce((sum, value) => sum + value, 0) === total;
+  const availability = consistent && total > 0 ? (values[0] ?? 0) / total * 100 : undefined;
+  const gpsCoverage = consistent && gps.isSuccess && total > 0 && active !== undefined && active <= total
+    ? active / total * 100 : undefined;
+  const percent = (value: number | undefined) => value === undefined ? "—" : value.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
   const refreshing = [...counts, fleet, gps, ...siteCounts].some((q) => q.isFetching);
   function refreshDashboard() {
     for (const query of [...counts, fleet, gps, ...siteCounts]) void query.refetch();
@@ -45,6 +50,15 @@ export function FleetDashboard() {
     <div className="page-head"><p className="muted small" role="status">{refreshing ? "Actualisation des données…" : "Périmètre du site sélectionné"}</p><button type="button" disabled={refreshing} onClick={refreshDashboard}>Actualiser les indicateurs</button></div>
     <div className="dashboard-metrics">{cards.map((c) => <Link className="metric-card" key={c.label} to={c.to}><span className={`metric-icon ${c.tone}`}><Icon name={c.icon} /></span><div><span>{c.label}</span><strong>{c.value === undefined ? "—" : c.value.toLocaleString("fr-FR")}</strong><small>{c.detail}</small></div></Link>)}</div>
     {[...counts, fleet, gps].some((q) => q.isError) && <p role="alert" className="error">Certains indicateurs ne sont pas disponibles. Les tirets signalent les données non reçues.</p>}
+    <div className="card">
+      <h2>Indicateurs de pilotage</h2>
+      <p className="muted small">Périmètre sélectionné · instantané, sans estimation de disponibilité historique.</p>
+      <div className="dashboard-metrics">
+        <div className="metric-card"><div><span>Part du parc disponible</span><strong>{percent(availability)}</strong><small>Véhicules disponibles / parc total</small></div></div>
+        <div className="metric-card"><div><span>Couverture GPS récente</span><strong>{percent(gpsCoverage)}</strong><small>Signaux récents / parc total</small></div></div>
+      </div>
+      <p className="muted small">Un tiret indique un indicateur non calculable, des données incohérentes ou un parc vide.</p>
+    </div>
     <div className="dashboard-panels">
       <div className="card"><h2>Parc par site</h2><p className="muted small">Véhicules non réformés · {siteRows.length} site(s) affiché(s)</p>{siteRows.length === 0 ? <p className="muted">Aucun site disponible.</p> : <svg viewBox={`0 0 500 ${siteRows.length * 43 + 15}`} className="site-chart" role="img" aria-label="Nombre de véhicules par site">{siteRows.map((site, i) => {
         const value = siteCounts[i]?.isSuccess ? siteCounts[i]?.data?.total : undefined;
