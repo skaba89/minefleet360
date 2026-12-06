@@ -34,6 +34,8 @@ export function IoTRegistryPage() {
   });
   if (!allowed) return <AccessDenied />;
   const dateLocale = en ? "en-GB" : "fr-FR";
+  const gatewayRows = gateways.data?.items ?? [];
+  const sensorRows = sensors.data?.items ?? [];
   return (
     <section>
       <h1>{en ? "Smart Wheel Safety — IoT equipment" : "Smart Wheel Safety — équipements IoT"}</h1>
@@ -46,6 +48,12 @@ export function IoTRegistryPage() {
       <div className="dashboard-metrics">
         <div className="metric-card"><div><span>{en ? "Registered inventory — gateways" : "Inventaire — passerelles"}</span><strong>{gateways.isSuccess ? gateways.data.total : "—"}</strong><small>{en ? "All visible statuses" : "Tous les statuts visibles"}</small></div></div>
         <div className="metric-card"><div><span>{en ? "Registered inventory — sensors" : "Inventaire — capteurs"}</span><strong>{sensors.isSuccess ? sensors.data.total : "—"}</strong><small>{en ? "All visible statuses" : "Tous les statuts visibles"}</small></div></div>
+      </div>
+      <div className="card">
+        <h2>{en ? "Equipment provenance — current pages" : "Origine des équipements — pages affichées"}</h2>
+        <p className="muted small">{en ? "Counts describe the displayed pages only, not the complete inventory or live connectivity." : "Comptages limités aux pages affichées, sans indication de connexion en temps réel."}</p>
+        <p>{en ? "Physical gateways" : "Passerelles physiques"} : <strong>{gateways.isSuccess ? gatewayRows.filter((g) => g.source_kind === "PHYSICAL").length : "—"}</strong> · {en ? "Simulated gateways" : "Passerelles simulées"} : <strong>{gateways.isSuccess ? gatewayRows.filter((g) => g.source_kind === "SIMULATED").length : "—"}</strong></p>
+        <p>{en ? "Physical sensors" : "Capteurs physiques"} : <strong>{sensors.isSuccess ? sensorRows.filter((s) => s.source_kind === "PHYSICAL").length : "—"}</strong> · {en ? "Simulated sensors" : "Capteurs simulés"} : <strong>{sensors.isSuccess ? sensorRows.filter((s) => s.source_kind === "SIMULATED").length : "—"}</strong></p>
       </div>
       <p role="status">{gateways.isError || sensors.isError ? (en ? "Inventory partially unavailable" : "Inventaire partiellement indisponible") : gateways.isFetching || sensors.isFetching ? (en ? "Refreshing inventory…" : "Actualisation de l’inventaire…") : (en ? "Read-only inventory" : "Inventaire en lecture seule")}</p>
       <button type="button" disabled={gateways.isFetching || sensors.isFetching} onClick={() => { void gateways.refetch(); void sensors.refetch(); }}>{en ? "Refresh inventory" : "Actualiser l’inventaire"}</button>
