@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+from zoneinfo import ZoneInfo
+
 import pytest
 
 from app.iot.machine_credential_policy import credential_is_valid
@@ -31,3 +33,12 @@ def test_naive_expiration_is_rejected() -> None:
     assert not credential_is_valid(
         created_at=START, expires_at=END.replace(tzinfo=None), revoked_at=None, now=START
     )
+
+
+def test_daylight_saving_fold_compares_absolute_instants() -> None:
+    zone = ZoneInfo("Europe/Paris")
+    start = datetime(2026, 10, 25, 2, 30, tzinfo=zone, fold=0)
+    end = datetime(2026, 10, 25, 2, 30, tzinfo=zone, fold=1)
+    inside = datetime(2026, 10, 25, 2, 15, tzinfo=zone, fold=1)
+    assert credential_is_valid(created_at=start, expires_at=end, revoked_at=None, now=inside)
+    assert not credential_is_valid(created_at=start, expires_at=end, revoked_at=None, now=end)

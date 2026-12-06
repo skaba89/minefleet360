@@ -1,6 +1,6 @@
 """Pure credential validity checks; no authentication or database access."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 
 def credential_is_valid(
@@ -13,4 +13,4 @@ def credential_is_valid(
     instants = (created_at, expires_at, now)
     if any(value.utcoffset() is None for value in instants):
         return False
-    return revoked_at is None and created_at <= now < expires_at
+    return revoked_at is None and created_at.astimezone(UTC) <= now.astimezone(UTC) < expires_at.astimezone(UTC)
