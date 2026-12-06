@@ -1,0 +1,55 @@
+"""Internal scoped verification of physical gateway credentials.
+
+The caller must establish the correct tenant RLS context using trusted routing,
+enforce request rate limits and keep credentials out of logs. No public endpoint
+or tenant-context elevation is provided here.
+"""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.iot.machine_credential_policy import credential_is_valid
+from app.iot.machine_credentials import verify_machine_credential
+from app.iot.models import IoTGateway, IoTGatewayCredential
+
+
+def authenticate_gateway(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    credential_id: UUID,
+    secret: str,
+    now: datetime,
+) -> IoTGateway | None:
+    result = db.execute(
+        select(IoTGateway, IoTGatewayCredential)
+        .join(
+            IoTGatewayCredential,
+            (IoTGatewayCredential.tenant_id == IoTGateway.tenant_id)
+            & (IoTGatewayCredential.gateway_id == IoTGateway.gateway_id)
+            & (IoTGatewayCredential.site_id == IoTGateway.site_id)
+            & (IoTGatewayCredential.source_kind == IoTGateway.source_kind),
+        )
+        .where(
+            IoTGateway.tenant_id == tenant_id,
+            IoTGatewayCredential.credential_id == credential_id,
+            IoTGateway.status == "REGISTERED",
+            IoTGateway.source_kind == "PHYSICAL",
+        )
+    ).one_or_none()
+    if result is None:
+        return None
+    gateway, credential = result
+    if not credential_is_valid(
+        created_at=credential.created_at,
+        expires_at=credential.expires_at,
+        revoked_at=credential.revoked_at,
+        now=now,
+    ):
+        return None
+    if not verify_machine_credential(secret, credential.verifier):
+        return None
+    return gateway
