@@ -153,6 +153,7 @@ export function LiveFleetPage() {
         <button type="button" disabled={!online || gps.isFetching} onClick={() => { if (!online) return; setNow(Date.now()); void gps.refetch(); }}>
           Actualiser
         </button>
+        {can(me.grants, "iot.registry.read", siteId) && <Link className="button-link" to="/iot">Équipements IoT</Link>}
         {can(me.grants, "fleet.gps.share", siteId) && <Link className="button-link" to="/mon-suivi">Partager mon téléphone</Link>}
       </div>
       <div className="live-fleet-metrics" aria-label="État des signaux GPS">
