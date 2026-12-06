@@ -29,6 +29,11 @@ export function HomePage() {
     return (
       <>
         <TodoPanel />
+        {can(me.grants, "iot.registry.read") && (
+          <nav className="tiles" aria-label="Accès aux équipements connectés">
+            <Link className="tile" to="/iot">Équipements IoT</Link>
+          </nav>
+        )}
         <FleetDashboard />
       </>
     );
