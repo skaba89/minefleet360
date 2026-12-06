@@ -33,7 +33,7 @@ const MOVE_MS = 800;
 const LABEL_ZOOM = 11;
 
 function validPosition(v: MapVehicle): boolean {
-  return Number.isFinite(v.latitude) && Number.isFinite(v.longitude) && Math.abs(v.latitude) <= 90 && Math.abs(v.longitude) <= 180;
+  return Number.isFinite(v.latitude) && Number.isFinite(v.longitude) && Math.abs(v.latitude) <= 85.051129 && Math.abs(v.longitude) <= 180;
 }
 
 /**
