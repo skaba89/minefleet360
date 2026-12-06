@@ -18,9 +18,7 @@ NOW = datetime(2026, 12, 6, tzinfo=UTC)
         (NOW - timedelta(minutes=2), NOW, "RECENT"),
     ],
 )
-def test_signal_quality(
-    measurement: datetime | None, receipt: datetime | None, expected: str
-) -> None:
+def test_signal_quality(measurement: datetime | None, receipt: datetime | None, expected: str) -> None:
     assert (
         classify_signal(
             measurement,
