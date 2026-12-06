@@ -34,10 +34,13 @@ export function Layout() {
   const { logout } = useAuth();
   const { sites, siteId, setSiteId } = useSites();
   const [theme, setTheme] = useState<EnterpriseTheme>("light");
-  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const [systemDark, setSystemDark] = useState(() => typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const update = () => setSystemDark(media.matches);
+    update();
+    if (typeof media.addEventListener !== "function") return;
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
