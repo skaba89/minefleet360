@@ -54,7 +54,7 @@ export function FleetDashboard() {
       <h2>Indicateurs de pilotage</h2>
       <p className="muted small">Périmètre sélectionné · instantané, sans estimation de disponibilité historique.</p>
       <div className="dashboard-metrics">
-        <div className="metric-card"><div><span>Part du parc disponible</span><strong>{percent(availability)}</strong><small>Véhicules disponibles / parc total</small></div></div>
+        <div className="metric-card"><div><span>Part du parc disponible</span><strong>{percent(availability)}</strong><small>Part disponible rapportée au parc total</small></div></div>
         <div className="metric-card"><div><span>Couverture GPS récente</span><strong>{percent(gpsCoverage)}</strong><small>Signaux récents / parc total</small></div></div>
       </div>
       <p className="muted small">Un tiret indique un indicateur non calculable, des données incohérentes ou un parc vide.</p>
