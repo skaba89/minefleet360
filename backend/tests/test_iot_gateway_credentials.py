@@ -22,7 +22,8 @@ def test_gateway_credential_storage_isolation(api: Api) -> None:
                 {"t": first.tenant_id},
             ).scalar_one()
             gateway = text(
-                "INSERT INTO iot_gateway (tenant_id, site_id, manufacturer_id, external_id, model, source_kind) "
+                "INSERT INTO iot_gateway (tenant_id, site_id, manufacturer_id, "
+                "external_id, model, source_kind) "
                 "VALUES (:t, :site, :m, :external, 'Test', :source) RETURNING gateway_id"
             )
             scope = {"t": first.tenant_id, "site": first.sites["S1"], "m": manufacturer_id}
