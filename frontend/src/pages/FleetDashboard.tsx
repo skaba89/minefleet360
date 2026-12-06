@@ -53,7 +53,7 @@ export function FleetDashboard() {
     <div className="card">
       <h2>Indicateurs de pilotage</h2>
       <p className="muted small">Périmètre sélectionné · instantané, sans estimation de disponibilité historique.</p>
-      <div className="dashboard-metrics">
+      <div className="dashboard-metrics" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))", marginBottom: ".6rem" }}>
         <div className="metric-card"><div><span>Part du parc disponible</span><strong>{percent(availability)}</strong><small>Part disponible rapportée au parc total</small></div></div>
         <div className="metric-card"><div><span>Couverture GPS récente</span><strong>{percent(gpsCoverage)}</strong><small>Signaux récents / parc total</small></div></div>
       </div>
