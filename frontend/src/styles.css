@@ -161,3 +161,49 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
 .track-replay-status { margin:.3rem 0; }
 .replay-marker { width:18px; height:18px; border-radius:50%; background:#0667df; border:3px solid #fff; box-shadow:0 1px 4px rgba(19,35,56,.4); }
 .replay-marker--interpolated { background:#fff; border:3px dashed #0667df; }.replay-marker--gap { background:#8a99ab; }
+
+/* Enterprise visual foundation: authenticated shell only; preserve existing
+   semantic colors, responsive breakpoints and safety status distinctions. */
+.shell {
+  --enterprise-navy:#10243e;
+  --enterprise-gold:#e8c17a;
+  --enterprise-radius:12px;
+}
+.shell .mainnav {
+  background:linear-gradient(165deg,#102b47,var(--enterprise-navy) 45%,#08192d);
+}
+.shell .mainnav a { border-radius:8px; }
+.shell .mainnav .sidebar-brand {
+  border-radius:0;
+  letter-spacing:.04em;
+}
+.shell .mainnav .sidebar-brand .icon { color:var(--enterprise-gold); }
+.shell .mainnav a.active {
+  background:#234d76;
+  box-shadow:inset 3px 0 var(--enterprise-gold);
+}
+.shell .mainnav label { color:#c3d3e6; padding:.2rem .5rem; }
+.shell .mainnav input[type=search] {
+  background:#1b3653;
+  color:#fff;
+  border-color:#819db8;
+  border-radius:8px;
+  min-width:0;
+}
+.shell .mainnav input[type=search]::placeholder { color:#c3d3e6; }
+.shell .mainnav :focus-visible { outline-color:var(--enterprise-gold); }
+.shell .card,.shell .metric-card,.shell .facts,.shell .tile {
+  border-radius:var(--enterprise-radius);
+  box-shadow:0 3px 14px rgb(19 35 56 / 5%);
+}
+.shell .metric-card strong { font-variant-numeric:tabular-nums; }
+.shell .metric-card { border-top:3px solid #c3d3e6; }
+.shell .page-head h1 { color:var(--enterprise-navy); }
+.shell .content button.primary,.shell .content .button-link { border-radius:8px; }
+@media (min-width:1181px) {
+  .shell { grid-template-columns:244px minmax(0,1fr); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .shell a.metric-card { transition:border-color .15s ease,box-shadow .15s ease; }
+  .shell a.metric-card:hover { box-shadow:0 5px 18px rgb(19 35 56 / 10%); }
+}
