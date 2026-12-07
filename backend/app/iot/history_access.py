@@ -1,6 +1,6 @@
 """Authorization boundary for wheel history; no HTTP exposure yet."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
@@ -31,6 +31,10 @@ def authorized_wheel_history(
     site_id = auth.db.scalar(query)
     if site_id is None:
         raise AppError("NOT_FOUND")
+    if start.utcoffset() is None or end.utcoffset() is None:
+        raise AppError("VALIDATION_ERROR")
+    if end.astimezone(UTC) - start.astimezone(UTC) > timedelta(days=31):
+        raise AppError("VALIDATION_ERROR")
     try:
         rows = read_wheel_history(
             auth.db,
