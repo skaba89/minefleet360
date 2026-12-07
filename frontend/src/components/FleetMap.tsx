@@ -40,7 +40,16 @@ function validPosition(v: MapVehicle): boolean {
  * Transition **visuelle** entre deux positions mesurées : le marqueur glisse de l'ancienne vers la nouvelle, puis
  * s'arrête exactement sur la mesure. Aucune position intermédiaire n'est affichée comme mesurée ni enregistrée.
  */
+const animationFrames = new WeakMap<Marker, number>();
+
+function cancelGlide(marker: Marker) {
+  const frame = animationFrames.get(marker);
+  if (frame !== undefined) cancelAnimationFrame(frame);
+  animationFrames.delete(marker);
+}
+
 function glide(marker: Marker, to: [number, number]) {
+  cancelGlide(marker);
   const from = marker.getLngLat();
   if (reducedMotion() || (from.lng === to[0] && from.lat === to[1])) {
     marker.setLngLat(to);
@@ -50,9 +59,10 @@ function glide(marker: Marker, to: [number, number]) {
   const step = (time: number) => {
     const t = Math.min(1, (time - start) / MOVE_MS);
     marker.setLngLat([from.lng + (to[0] - from.lng) * t, from.lat + (to[1] - from.lat) * t]);
-    if (t < 1) requestAnimationFrame(step);
+    if (t < 1) animationFrames.set(marker, requestAnimationFrame(step));
+    else animationFrames.delete(marker);
   };
-  requestAnimationFrame(step);
+  animationFrames.set(marker, requestAnimationFrame(step));
 }
 
 function showHeading(v: MapVehicle): v is MapVehicle & { headingDeg: number } {
@@ -135,7 +145,10 @@ export function FleetMap({
       locationRequest.current++;
       locationMarker.current?.remove();
       locationMarker.current = null;
-      for (const { marker } of markers.current.values()) marker.remove();
+      for (const { marker } of markers.current.values()) {
+        cancelGlide(marker);
+        marker.remove();
+      }
       markers.current.clear();
       mapRef.current?.remove();
       mapRef.current = null;
@@ -188,6 +201,7 @@ export function FleetMap({
     }
     for (const [id, entry] of markers.current) {
       if (!seen.has(id)) {
+        cancelGlide(entry.marker);
         entry.marker.remove();
         markers.current.delete(id);
       }
