@@ -11698,25 +11698,27 @@ export interface components {
         /** WheelHistoryPoint */
         WheelHistoryPoint: {
             /**
-             * Measurement Id
-             * Format: uuid
-             */
-            measurement_id: string;
-            /**
-             * Sensor Id
-             * Format: uuid
-             */
-            sensor_id: string;
-            /**
              * Measured At
              * Format: date-time
              */
             measured_at: string;
             /**
+             * Measurement Id
+             * Format: uuid
+             */
+            measurement_id: string;
+            /** Pressure Kpa */
+            pressure_kpa: number | null;
+            /**
              * Received At
              * Format: date-time
              */
             received_at: string;
+            /**
+             * Sensor Id
+             * Format: uuid
+             */
+            sensor_id: string;
             /**
              * Sensor Kind
              * @enum {string}
@@ -11727,8 +11729,6 @@ export interface components {
              * @enum {string}
              */
             source_kind: "SIMULATED" | "PHYSICAL";
-            /** Pressure Kpa */
-            pressure_kpa: number | null;
             /** Temperature C */
             temperature_c: number | null;
             /** Wheel Loose */
