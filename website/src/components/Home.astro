@@ -15,15 +15,21 @@ const cycle: [string, string, string][] = [
 const by = (status: string) => modules.filter((m) => m.status === status);
 const sectors = pages.filter((p) => p.kind === 'sector');
 ---
-<section class="hero">
+<section class="hero premium-hero">
   <div class="wrap hero-grid">
-    <div>
-      <h1>{tr('De la fosse au pont-bascule, chaque rotation laisse une preuve', 'From pit to weighbridge, every rotation leaves a record')}</h1>
-      <p class="lead">{tr('MineFleet360 relie engins, conducteurs, missions, pesées, carburant, atelier et HSE. Conçu pour les sites miniers de Guinée, y compris quand le réseau tombe.', 'MineFleet360 ties together vehicles, drivers, missions, weighing, fuel, workshop and HSE. Built for mine sites in Guinea, including when the network drops.')}</p>
+    <div class="hero-copy">
+      <p class="eyebrow">{tr("DSIG CONSULTING · TECHNOLOGIE MINIÈRE", "DSIG CONSULTING · MINING TECHNOLOGY")}</p>
+      <h1>{tr('Pilotez vos opérations minières avec une vision à 360°', 'Manage your mining operations with a 360° view')}</h1>
+      <p class="lead">{tr('MineFleet360 relie engins, conducteurs, missions, pesées, carburant, atelier et HSE. Conçu pour les exploitants et sous-traitants miniers de Guinée. Les usages hors ligne restent limités aux parcours qualifiés.', 'MineFleet360 ties together vehicles, drivers, missions, weighing, fuel, workshop and HSE. Designed for mine operators and contractors in Guinea. Offline use is limited to qualified workflows.')}</p>
       <p class="actions"><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a><a class="ghost" href={link('solutions', lang)}>{tr('Voir les modules', 'See the modules')}</a></p>
     </div>
-    <Pit lang={lang} />
+    <div class="hero-visual"><p class="visual-label">{tr("CHAÎNE OPÉRATIONNELLE · SCHÉMA", "OPERATING CYCLE · DIAGRAM")}</p><Pit lang={lang} /><p class="visual-caption">{tr("Illustration du cycle minier, sans données client.", "Mining cycle illustration, no customer data.")}</p></div>
   </div>
+</section>
+<section class="wrap value-band" aria-label={tr("Axes de pilotage", "Operating priorities")}>
+  <div><span>01</span><h2>{tr("Performance du parc", "Fleet performance")}</h2><p>{tr("Disponibilité, missions et suivi des engins.", "Availability, missions and vehicle monitoring.")}</p></div>
+  <div><span>02</span><h2>{tr("Maîtrise des coûts", "Cost control")}</h2><p>{tr("Carburant, atelier et pièces détachées.", "Fuel, workshop and spare parts.")}</p></div>
+  <div><span>03</span><h2>{tr("Traçabilité & HSE", "Traceability & HSE")}</h2><p>{tr("Pesées, inspections et actions correctives.", "Weighing, inspections and corrective actions.")}</p></div>
 </section>
 <section class="wrap band">
   <h2>{tr('Ce qui est enregistré à chaque étape', 'What gets recorded at each stage')}</h2>
@@ -45,3 +51,20 @@ const sectors = pages.filter((p) => p.kind === 'sector');
 <section class="deep">
   <div class="wrap band"><h2>{tr('Un pilote court, sur un site, avec des critères écrits', 'A short pilot, on one site, with written criteria')}</h2><p class="lead">{tr('Décrivez votre parc : nous vous dirons ce que MineFleet360 couvre et ce qu\'il ne couvre pas.', 'Describe your fleet: we will tell you what MineFleet360 covers and what it does not.')}</p><p><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a></p></div>
 </section>
+
+<style>
+  .premium-hero { background: radial-gradient(ellipse at 85% 20%, #17486b 0%, #0b2238 35%, #071525 75%); }
+  .premium-hero .hero-grid { padding-block: clamp(3rem, 7vw, 6rem); gap: clamp(2rem, 5vw, 5rem); }
+  .hero-copy { min-width: 0; }
+  .eyebrow, .visual-label { color: #b7deef; font-size: .75rem; font-weight: 700; letter-spacing: .12em; }
+  .premium-hero h1 { font-size: clamp(2.4rem, 5vw, 4.3rem); letter-spacing: -.045em; }
+  .premium-hero .cta, .premium-hero .ghost { border-radius: .65rem; }
+  .hero-visual { min-width: 0; padding: clamp(1rem, 2vw, 1.6rem); border: 1px solid #547690; background: #0b2238; border-radius: 1.3rem; }
+  .visual-caption { color: #c2d5e5; font-size: .85rem; margin-bottom: 0; }
+  .value-band { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; padding-block: 2rem; }
+  .value-band > div { background: #f4f7fa; border: 1px solid #cfd9e4; border-radius: 1rem; padding: 1.5rem; }
+  .value-band span { color: #123b5d; font-weight: 700; font-size: .85rem; }
+  .value-band h2 { font-size: 1.3rem; margin: .6rem 0; }
+  .value-band p { color: #52627a; margin: 0; font-size: 1rem; }
+  @media (max-width: 700px) { .value-band { grid-template-columns: 1fr; } }
+</style>
