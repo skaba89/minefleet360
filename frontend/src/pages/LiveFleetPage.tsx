@@ -160,6 +160,7 @@ export function LiveFleetPage() {
         <div className="card"><span className="muted">Véhicules et engins localisés</span><strong>{shown.length}</strong></div>
         <div className="card"><span className="muted">En mouvement</span><strong>{moving}</strong></div>
         <div className="card"><span className="muted">Signal ancien</span><strong>{offline}</strong></div>
+        <div className="card"><span className="muted">Mouvement inconnu</span><strong>{shown.filter((p) => gpsSignalState(p, now) === "unknown").length}</strong></div>
         <div className="card"><span className="muted">Téléphones localisés</span><strong>{shown.filter((p) => p.source === "PHONE").length}</strong></div>
       </div>
       <div className="gps-workspace">
