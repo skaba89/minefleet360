@@ -53,7 +53,7 @@
    "summary":["Raccorder traceurs et capteurs sans dépendre d'un seul constructeur.","Connect trackers and sensors without depending on one manufacturer."],
    "problem":["Un parc mélange des matériels de générations et de marques différentes.","A fleet mixes hardware of different generations and brands."],
    "features":[["Adaptateurs constructeurs","Manufacturer adapters"],["Gestion des SIM et micrologiciels","SIM and firmware management"],["Protocoles CAN Bus et MQTT","CAN Bus and MQTT protocols"]],
-   "limits":["Le registre des fabricants, passerelles et capteurs existe. Aucune donnée de capteur n'est encore reçue.","A register of manufacturers, gateways and sensors exists. No sensor data is received yet."]},
+   "limits":["Le registre et les composants de persistance des mesures existent et sont testés en développement. La réception depuis des équipements physiques reste à qualifier.","The registry and measurement persistence components exist and are tested in development. Reception from physical equipment remains to be qualified."]},
   {"id":"wheel","slug":["smart-wheel-safety","smart-wheel-safety"],"name":["Smart Wheel Safety","Smart Wheel Safety"],"status":"planned","evidence":[],
    "summary":["La pression et la température des pneus, mesurées par capteurs.","Tyre pressure and temperature, measured by sensors."],
    "problem":["Entre deux contrôles manuels, une perte de pression reste invisible.","Between manual checks, a pressure loss goes unseen."],
