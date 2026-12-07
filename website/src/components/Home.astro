@@ -46,7 +46,7 @@ const sectors = pages.filter((p) => p.kind === 'sector');
 </section>
 <section class="wrap band split">
   <div><h2>{tr('La séparation des données est dans la base', 'Data separation lives in the database')}</h2><p>{tr('Chaque société est isolée par des règles appliquées par PostgreSQL, en plus des droits par rôle et par site. Ces règles sont testées à chaque modification du code.', 'Each company is isolated by rules enforced by PostgreSQL, on top of per-role and per-site permissions. These rules are tested on every code change.')}</p><p><a href={link('security', lang)}>{tr('Lire nos mesures et nos limites', 'Read our measures and limits')}</a></p></div>
-  <div><h2>{tr('Secteurs', 'Industries')}</h2><ul class="inline">{sectors.map((p) => <li><a href={href(p, lang)}>{t(p.title, lang)}</a></li>)}</ul></div>
+  <div><h2>{tr("Des solutions adaptées à votre activité", "Solutions tailored to your operations")}</h2><ul class="sector-discovery">{sectors.map((p) => <li><a href={href(p, lang)}><strong>{t(p.title, lang)}</strong><span>{tr("Découvrir les usages", "Explore use cases")} →</span></a></li>)}</ul><p><a href={link("offers", lang)}>{tr("Comparer les offres sur devis", "Compare plans by quotation")}</a></p></div>
 </section>
 <section class="deep">
   <div class="wrap band"><h2>{tr('Un pilote court, sur un site, avec des critères écrits', 'A short pilot, on one site, with written criteria')}</h2><p class="lead">{tr('Décrivez votre parc : nous vous dirons ce que MineFleet360 couvre et ce qu\'il ne couvre pas.', 'Describe your fleet: we will tell you what MineFleet360 covers and what it does not.')}</p><p><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a></p></div>
@@ -67,4 +67,8 @@ const sectors = pages.filter((p) => p.kind === 'sector');
   .value-band h2 { font-size: 1.3rem; margin: .6rem 0; }
   .value-band p { color: #52627a; margin: 0; font-size: 1rem; }
   @media (max-width: 700px) { .value-band { grid-template-columns: 1fr; } }
+  .sector-discovery { list-style: none; padding: 0; display: grid; gap: .65rem; }
+  .sector-discovery a { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; padding: .85rem 1rem; border: 1px solid #cfd9e4; border-radius: .65rem; text-decoration: none; }
+  .sector-discovery a:hover { background: #f4f7fa; text-decoration: underline; }
+  .sector-discovery span { font-size: .85rem; }
 </style>
