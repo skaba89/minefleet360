@@ -108,7 +108,7 @@ export function IoTRegistryPage() {
         </label>
         <button type="button" onClick={() => setSelection(null)}>{en ? "Close history" : "Fermer l’historique"}</button>
         <button type="button" onClick={() => setSelection({ sensorId: selectedSensor.sensor_id, end: new Date().toISOString() })}>{en ? "Refresh history" : "Actualiser l’historique"}</button>
-        {history.isFetching ? <p role="status">{en ? "Loading history…" : "Chargement de l’historique…"}</p> : history.isError ? <p role="alert">{en ? "History unavailable." : "Historique indisponible."}</p> : history.isSuccess ? <WheelHistoryPanel rows={history.data} locale={locale} /> : null}
+        {history.isFetching ? <p role="status">{en ? "Loading history…" : "Chargement de l’historique…"}</p> : history.isError ? <p role="alert">{en ? "History unavailable." : "Historique indisponible."}</p> : history.isSuccess ? <>{history.data.length === 500 && <p role="status">{en ? "Record limit reached. Select a shorter period to inspect recent measurements." : "Limite de relevés atteinte. Sélectionnez une période plus courte pour consulter les mesures récentes."}</p>}<WheelHistoryPanel rows={history.data} locale={locale} /></> : null}
       </section>}
     </section>
   );
