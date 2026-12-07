@@ -39,6 +39,7 @@ const sectors = pages.filter((p) => p.kind === 'sector');
   <div class="wrap band">
     <h2>{tr('Ce qui fonctionne aujourd\'hui', 'What works today')}</h2>
     <p class="lead">{tr('« Disponible » signifie développé et couvert par des tests automatisés. Le produit entre en préparation de pilote fermé.', '“Available” means built and covered by automated tests. The product is being prepared for a closed pilot.')}</p>
+    <div class="available-cards">{by('available').map((m) => <article><h3><a href={moduleLink(m.id, lang)}>{t(m.name, lang)}</a></h3><p>{t(m.summary, lang)}</p><p class="module-limit">{t(m.limits, lang)}</p></article>)}</div>
     <Ledger items={by('available')} lang={lang} />
     <h2>{tr('Ce qui reste à qualifier ou à construire', 'What is still to be qualified or built')}</h2>
     <Ledger items={[...by('pilot'), ...by('qualification'), ...by('planned')]} lang={lang} />
@@ -72,4 +73,8 @@ const sectors = pages.filter((p) => p.kind === 'sector');
   .sector-discovery a:hover { background: #f4f7fa; text-decoration: underline; }
   .sector-discovery span { font-size: .85rem; }
   .pilot-steps { display: grid; gap: .6rem; padding-left: 1.5rem; max-width: 65ch; margin-block: 1.5rem; }
+  .available-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin-block: 2rem; }
+  .available-cards article { background: white; border: 1px solid #cfd9e4; border-radius: 1rem; padding: 1.4rem; }
+  .available-cards h3 { margin-top: 0; }
+  .module-limit { color: #52627a; font-size: .9rem; margin-bottom: 0; }
 </style>
