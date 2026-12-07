@@ -1,8 +1,14 @@
 """HTTP contract for the industrial IoT registry."""
 
+from datetime import UTC, datetime
+from uuid import UUID
+
 from fastapi.testclient import TestClient
 
 from app.cli import change_iot_entitlement
+from app.core.db import new_session
+from app.core.tenancy import set_tenant_context
+from app.iot.models import IoTWheelMeasurement
 from tests.conftest import API, Api
 
 
@@ -50,6 +56,33 @@ def test_registry_api(client: TestClient, api: Api) -> None:
     assert client.get(history_url, params=period).status_code == 401
     assert client.get(history_url, headers=driver, params=period).status_code == 403
     assert client.get(history_url, headers=local, params=period).json() == []
+    with new_session() as db:
+        set_tenant_context(db, tenant.tenant_id)
+        instant = datetime(2026, 12, 1, 12, tzinfo=UTC)
+        db.add(
+            IoTWheelMeasurement(
+                tenant_id=tenant.tenant_id,
+                site_id=tenant.sites["S1"],
+                sensor_id=UUID(made.json()["sensor_id"]),
+                source_kind="SIMULATED",
+                sensor_kind="TPMS",
+                external_event_id="http-history-test",
+                digest="a" * 64,
+                measured_at=instant,
+                received_at=instant,
+                pressure_kpa=810,
+            )
+        )
+        db.commit()
+    response = client.get(history_url, headers=local, params=period)
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert len(rows) == 1
+    assert rows[0]["pressure_kpa"] == 810
+    assert rows[0]["source_kind"] == "SIMULATED"
+    assert rows[0]["sensor_id"] == made.json()["sensor_id"]
+    assert "digest" not in rows[0]
+    assert "external_event_id" not in rows[0]
     assert client.get(history_url, headers=remote, params=period).status_code == 404
     assert client.get(history_url, headers=other.admin.headers, params=period).status_code == 404
     assert client.get(history_url, headers=local, params={**period, "limit": 501}).status_code == 422
