@@ -38,7 +38,7 @@ export function IoTRegistryPage() {
     ? sensors.data.items.find((sensor) => sensor.sensor_id === selection?.sensorId && (!siteId || sensor.site_id === siteId) && can(me.grants, "iot.registry.read", sensor.site_id)) : undefined;
   const historyEnd = selection?.end ?? "";
   const history = useQuery({
-    queryKey: ["iot-wheel-history", me.tenant_id, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd],
+    queryKey: ["iot-wheel-history", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd],
     queryFn: () => read("/iot/sensors/{sensor_id}/history", {
       path: { sensor_id: selectedSensor!.sensor_id },
       query: { start: new Date(Date.parse(historyEnd) - 24 * 60 * 60 * 1000).toISOString(), end: historyEnd, limit: 500 },
