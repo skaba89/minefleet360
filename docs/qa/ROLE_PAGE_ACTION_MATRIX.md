@@ -274,7 +274,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `billing.subscription.read` | 2a | `GET /tenant/subscription` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
 | `billing.invoice.manage` | 2a | `POST /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices/{invoice_id}`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/issue`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/void` | `PLATFORM_ADMIN` |
 | `billing.invoice.read` | 2a | `GET /tenant/invoices`<br>`GET /tenant/invoices/{invoice_id}` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
-| `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors`<br>`GET /iot/sensors/{sensor_id}/history` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.manufacturer.create` | 2a | `POST /iot/manufacturers` | `TENANT_ADMIN` |
 | `iot.registry.manage` | 2a | `POST /iot/gateways`<br>`POST /iot/sensors` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 
@@ -283,19 +283,19 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 74 | 148 |
-| `DIRECTION` | 46 | 115 |
-| `OPS_MANAGER` | 95 | 209 |
+| `TENANT_ADMIN` | 74 | 149 |
+| `DIRECTION` | 46 | 116 |
+| `OPS_MANAGER` | 95 | 210 |
 | `DISPATCHER` | 39 | 94 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 43 | 116 |
-| `MECHANIC` | 18 | 49 |
+| `WORKSHOP_CHIEF` | 43 | 117 |
+| `MECHANIC` | 18 | 50 |
 | `STOREKEEPER` | 17 | 50 |
 | `FUEL_MANAGER` | 28 | 63 |
-| `HSE` | 38 | 94 |
+| `HSE` | 38 | 95 |
 | `FINANCE` | 32 | 72 |
-| `AUDITOR` | 46 | 117 |
+| `AUDITOR` | 46 | 118 |
 
 ## 6. Anomalies détectées mécaniquement
 
