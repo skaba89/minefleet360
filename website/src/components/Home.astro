@@ -49,7 +49,7 @@ const sectors = pages.filter((p) => p.kind === 'sector');
   <div><h2>{tr("Des solutions adaptées à votre activité", "Solutions tailored to your operations")}</h2><ul class="sector-discovery">{sectors.map((p) => <li><a href={href(p, lang)}><strong>{t(p.title, lang)}</strong><span>{tr("Découvrir les usages", "Explore use cases")} →</span></a></li>)}</ul><p><a href={link("offers", lang)}>{tr("Comparer les offres sur devis", "Compare plans by quotation")}</a></p></div>
 </section>
 <section class="deep">
-  <div class="wrap band"><h2>{tr('Un pilote court, sur un site, avec des critères écrits', 'A short pilot, on one site, with written criteria')}</h2><p class="lead">{tr('Décrivez votre parc : nous vous dirons ce que MineFleet360 couvre et ce qu\'il ne couvre pas.', 'Describe your fleet: we will tell you what MineFleet360 covers and what it does not.')}</p><p><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a></p></div>
+  <div class="wrap band"><h2>{tr('Un pilote court, sur un site, avec des critères écrits', 'A short pilot, on one site, with written criteria')}</h2><p class="lead">{tr('Décrivez votre parc : nous vous dirons ce que MineFleet360 couvre et ce qu\'il ne couvre pas.', 'Describe your fleet: we will tell you what MineFleet360 covers and what it does not.')}</p><ol class="pilot-steps"><li>{tr("Cadrer les usages et le périmètre du site.", "Define use cases and site scope.")}</li><li>{tr("Démontrer les parcours disponibles avec des données de démonstration.", "Demonstrate available workflows using demo data.")}</li><li>{tr("Convenir des critères de recette et des limites avant tout pilote.", "Agree acceptance criteria and limitations before any pilot.")}</li></ol><p><a class="cta" href={link('contact', lang)}>{tr('Demander une démonstration', 'Request a demo')}</a></p></div>
 </section>
 
 <style>
@@ -71,4 +71,5 @@ const sectors = pages.filter((p) => p.kind === 'sector');
   .sector-discovery a { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; padding: .85rem 1rem; border: 1px solid #cfd9e4; border-radius: .65rem; text-decoration: none; }
   .sector-discovery a:hover { background: #f4f7fa; text-decoration: underline; }
   .sector-discovery span { font-size: .85rem; }
+  .pilot-steps { display: grid; gap: .6rem; padding-left: 1.5rem; max-width: 65ch; margin-block: 1.5rem; }
 </style>
