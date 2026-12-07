@@ -1461,6 +1461,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iot/sensors/{sensor_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Wheel History */
+        get: operations["wheel_history_api_v1_iot_sensors__sensor_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/legal-contracts": {
         parameters: {
             query?: never;
@@ -11678,6 +11695,45 @@ export interface components {
              */
             reason_code: "ENTRY_ERROR" | "WRONG_ROTATION" | "WRONG_VEHICLE" | "DUPLICATE" | "CALIBRATION_ISSUE" | "OTHER";
         };
+        /** WheelHistoryPoint */
+        WheelHistoryPoint: {
+            /**
+             * Measurement Id
+             * Format: uuid
+             */
+            measurement_id: string;
+            /**
+             * Sensor Id
+             * Format: uuid
+             */
+            sensor_id: string;
+            /**
+             * Measured At
+             * Format: date-time
+             */
+            measured_at: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /**
+             * Sensor Kind
+             * @enum {string}
+             */
+            sensor_kind: "TPMS" | "HUB_TEMPERATURE" | "WHEEL_LOOSENING" | "COMBINED";
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "SIMULATED" | "PHYSICAL";
+            /** Pressure Kpa */
+            pressure_kpa: number | null;
+            /** Temperature C */
+            temperature_c: number | null;
+            /** Wheel Loose */
+            wheel_loose: boolean | null;
+        };
         /** WorkOrderCreate */
         WorkOrderCreate: {
             /** Description */
@@ -15527,6 +15583,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SensorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    wheel_history_api_v1_iot_sensors__sensor_id__history_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                sensor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WheelHistoryPoint"][];
                 };
             };
             /** @description Validation Error */

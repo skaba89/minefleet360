@@ -1651,6 +1651,7 @@ permissions:
       - { method: GET, path: /iot/manufacturers, shape: collection, success: 200 }
       - { method: GET, path: /iot/gateways, shape: collection, success: 200 }
       - { method: GET, path: /iot/sensors, shape: collection, success: 200 }
+      - { method: GET, path: '/iot/sensors/{sensor_id}/history', shape: item, success: 200 }
     grants:
       TENANT_ADMIN: [TENANT]
       DIRECTION: [TENANT]

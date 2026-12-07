@@ -45,6 +45,14 @@ def test_registry_api(client: TestClient, api: Api) -> None:
     made = client.post(f"{base}/sensors", headers=local, json=sensor)
     assert made.status_code == 201, made.text
     assert made.json()["source_kind"] == "SIMULATED"
+    history_url = f"{base}/sensors/{made.json()['sensor_id']}/history"
+    period = {"start": "2026-12-01T00:00:00Z", "end": "2026-12-02T00:00:00Z"}
+    assert client.get(history_url, params=period).status_code == 401
+    assert client.get(history_url, headers=driver, params=period).status_code == 403
+    assert client.get(history_url, headers=local, params=period).json() == []
+    assert client.get(history_url, headers=remote, params=period).status_code == 404
+    assert client.get(history_url, headers=other.admin.headers, params=period).status_code == 404
+    assert client.get(history_url, headers=local, params={**period, "limit": 501}).status_code == 422
     assert client.post(f"{base}/sensors", headers=remote, json=sensor).status_code == 422
     assert client.post(f"{base}/sensors", headers=other.admin.headers, json=sensor).status_code == 422
     for collection in ("gateways", "sensors"):

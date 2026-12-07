@@ -1,4 +1,4 @@
-"""Authorization boundary for wheel history; no HTTP exposure yet."""
+"""Authorization boundary for wheel history."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import UUID

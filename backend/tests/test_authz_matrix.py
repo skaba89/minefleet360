@@ -21,6 +21,7 @@ from sqlalchemy import text
 from app.authz.dependencies import Authorized
 from app.authz.matrix import load_matrix
 from app.authz.principal import Grant, Principal, evaluate
+from app.cli import change_iot_entitlement
 from app.core.clock import SystemClock
 from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
@@ -238,6 +239,10 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
 
 # Paramètres de requête obligatoires ({nom} remplacé par l'identifiant de l'objet du monde de test).
 SAMPLE_QUERIES: dict[tuple[str, str], dict[str, str]] = {
+    ("GET", "/iot/sensors/{sensor_id}/history"): {
+        "start": "2026-12-01T00:00:00Z",
+        "end": "2026-12-02T00:00:00Z",
+    },
     ("GET", "/vehicles/{vehicle_id}/gps/track"): {"purpose": "SECURITY"},
     ("GET", "/gps/geofence-events"): {"purpose": "SECURITY", "site_id": "{site_id}"},
     # Nœuds inconnus → aperçu explicite « indisponible » (200 found=false) ; fenêtre littérale valide.
@@ -611,7 +616,36 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
     # Boucle readiness (Phase 6) : cibles des routes readiness du tour RBAC
     # (révision propre, qualification approuvée quatre-yeux, rapport enregistré).
     mining_revision, mining_report = _mining_world(client, a, ops, hse)
+    assert change_iot_entitlement(a.tenant_id, True, "RBAC IoT fixture", True) == 0
+    manufacturer = client.post(f"{API}/iot/manufacturers", headers=a.admin.headers, json={"name": "RBAC OEM"})
+    assert manufacturer.status_code == 201, manufacturer.text
+    manufacturer_id = manufacturer.json()["manufacturer_id"]
+    gateway = client.post(
+        f"{API}/iot/gateways",
+        headers=a.admin.headers,
+        json={
+            "site_id": str(a.sites["S1"]),
+            "manufacturer_id": manufacturer_id,
+            "external_id": "RBAC-G1",
+            "model": "Demo",
+            "source_kind": "SIMULATED",
+        },
+    )
+    assert gateway.status_code == 201, gateway.text
+    sensor = client.post(
+        f"{API}/iot/sensors",
+        headers=a.admin.headers,
+        json={
+            "gateway_id": gateway.json()["gateway_id"],
+            "manufacturer_id": manufacturer_id,
+            "external_id": "RBAC-S1",
+            "model": "Demo",
+            "sensor_kind": "TPMS",
+        },
+    )
+    assert sensor.status_code == 201, sensor.text
     objects = {
+        "sensor_id": uuid.UUID(sensor.json()["sensor_id"]),
         "subscription_id": uuid.UUID(subscription.json()["subscription_id"]),
         "invoice_id": uuid.UUID(invoice.json()["invoice_id"]),
         "template_id": uuid.UUID(template.json()["hse_checklist_template_id"]),

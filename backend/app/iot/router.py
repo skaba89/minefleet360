@@ -1,14 +1,18 @@
 """Authenticated registry endpoints; no machine ingestion or physical activation."""
 
+from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
 from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.http import Page, Pagination
 from app.iot import service
+from app.iot.history_access import authorized_wheel_history
+from app.iot.history_projection import WheelHistoryPoint
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor
 from app.iot.schemas import (
     GatewayCreate,
@@ -90,3 +94,14 @@ def list_sensors(auth: Read, page: Pagination) -> Page[SensorOut]:
 @router.post("/sensors", status_code=201, response_model=SensorOut)
 def create_sensor(body: SensorCreate, auth: Manage) -> SensorOut:
     return service.create_sensor(auth, body)
+
+
+@router.get("/sensors/{sensor_id}/history", response_model=list[WheelHistoryPoint])
+def wheel_history(
+    sensor_id: UUID,
+    auth: Read,
+    start: datetime,
+    end: datetime,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> list[WheelHistoryPoint]:
+    return authorized_wheel_history(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)
