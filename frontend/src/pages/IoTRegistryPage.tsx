@@ -23,6 +23,7 @@ export function IoTRegistryPage() {
   const en = locale === "en";
   const [gatewayPage, setGatewayPage] = useState(1);
   const [sensorPage, setSensorPage] = useState(1);
+  const [historyHours, setHistoryHours] = useState(24);
   const [selection, setSelection] = useState<{ sensorId: string; end: string } | null>(null);
   const gateways = useQuery({
     queryKey: ["iot-gateways", gatewayPage],
@@ -38,10 +39,10 @@ export function IoTRegistryPage() {
     ? sensors.data.items.find((sensor) => sensor.sensor_id === selection?.sensorId && (!siteId || sensor.site_id === siteId) && can(me.grants, "iot.registry.read", sensor.site_id)) : undefined;
   const historyEnd = selection?.end ?? "";
   const history = useQuery({
-    queryKey: ["iot-wheel-history", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd],
+    queryKey: ["iot-wheel-history", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd, historyHours],
     queryFn: () => read("/iot/sensors/{sensor_id}/history", {
       path: { sensor_id: selectedSensor!.sensor_id },
-      query: { start: new Date(Date.parse(historyEnd) - 24 * 60 * 60 * 1000).toISOString(), end: historyEnd, limit: 500 },
+      query: { start: new Date(Date.parse(historyEnd) - historyHours * 60 * 60 * 1000).toISOString(), end: historyEnd, limit: 500 },
     }),
     enabled: allowed && !!selectedSensor && !!historyEnd,
     retry: false,
@@ -96,8 +97,15 @@ export function IoTRegistryPage() {
       </section>
       {selectedSensor && <section className="card">
         <h2>{en ? "Selected sensor" : "Capteur sélectionné"} : {selectedSensor.external_id}</h2>
-        <p className="muted small">{en ? "Last 24 hours at request time, up to 500 latest records; not a live safety assessment." : "Dernières 24 heures à la demande, au maximum 500 relevés récents ; pas de diagnostic de sécurité en temps réel."}</p>
+        <p className="muted small">{en ? "Selected period at request time, up to 500 latest records; not a live safety assessment." : "Période sélectionnée à la demande, au maximum 500 relevés récents ; pas de diagnostic de sécurité en temps réel."}</p>
         <p>{en ? "Origin" : "Origine"} : {selectedSensor.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</p>
+        <label>{en ? "History period" : "Période historique"}{" "}
+          <select value={historyHours} onChange={(event) => setHistoryHours(Number(event.target.value))}>
+            <option value={6}>{en ? "6 hours" : "6 heures"}</option>
+            <option value={24}>{en ? "24 hours" : "24 heures"}</option>
+            <option value={168}>{en ? "7 days" : "7 jours"}</option>
+          </select>
+        </label>
         <button type="button" onClick={() => setSelection(null)}>{en ? "Close history" : "Fermer l’historique"}</button>
         <button type="button" onClick={() => setSelection({ sensorId: selectedSensor.sensor_id, end: new Date().toISOString() })}>{en ? "Refresh history" : "Actualiser l’historique"}</button>
         {history.isFetching ? <p role="status">{en ? "Loading history…" : "Chargement de l’historique…"}</p> : history.isError ? <p role="alert">{en ? "History unavailable." : "Historique indisponible."}</p> : history.isSuccess ? <WheelHistoryPanel rows={history.data} locale={locale} /> : null}
