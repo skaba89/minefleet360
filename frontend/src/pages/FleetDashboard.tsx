@@ -62,6 +62,8 @@ export function FleetDashboard() {
         <div className="metric-card"><div><span>Couverture GPS récente</span><strong>{percent(gpsCoverage)}</strong><small>Signaux récents / parc total</small></div></div>
       </div>
       <p className="muted small">Un tiret indique un indicateur non calculable, des données incohérentes ou un parc vide.</p>
+      {fleet.isSuccess && total === 0 && <p role="status" className="muted small">Aucun véhicule dans le périmètre : aucun taux de disponibilité ou de couverture GPS ne peut être calculé.</p>}
+      {consistent && gps.isSuccess && active !== undefined && active > total && <p role="status" className="warn-text small">Couverture GPS non calculée : les signaux récents dépassent le nombre de véhicules du périmètre.</p>}
     </div>
     <div className="dashboard-panels">
       <div className="card"><h2>Parc par site</h2><p className="muted small">Véhicules non réformés · {siteRows.length} site(s) affiché(s){!siteId && sites.length > siteRows.length ? ` sur ${sites.length} sites autorisés (vue limitée)` : ""}</p>{siteRows.length === 0 ? <p className="muted">Aucun site disponible.</p> : <svg viewBox={`0 0 500 ${siteRows.length * 43 + 15}`} className="site-chart" role="img" aria-label="Nombre de véhicules par site">{siteRows.map((site, i) => {
