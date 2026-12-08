@@ -24,7 +24,7 @@ export function IoTRegistryPage() {
   const [gatewayPage, setGatewayPage] = useState(1);
   const [sensorPage, setSensorPage] = useState(1);
   const [historyHours, setHistoryHours] = useState(24);
-  const [selection, setSelection] = useState<{ sensorId: string; end: string } | null>(null);
+  const [selection, setSelection] = useState<{ sensorId: string; end: string; context: string } | null>(null);
   const gateways = useQuery({
     queryKey: ["iot-gateways", gatewayPage],
     queryFn: () => get<Page<Gateway>>("/iot/gateways", { page: gatewayPage, page_size: PAGE_SIZE }),
@@ -35,7 +35,8 @@ export function IoTRegistryPage() {
     queryFn: () => get<Page<Sensor>>("/iot/sensors", { page: sensorPage, page_size: PAGE_SIZE }),
     enabled: allowed,
   });
-  const selectedSensor = sensors.isSuccess && !sensors.isFetching
+  const context = JSON.stringify([me.workspace_code, me.user_account_id, siteId]);
+  const selectedSensor = selection?.context === context && sensors.isSuccess && !sensors.isFetching
     ? sensors.data.items.find((sensor) => sensor.sensor_id === selection?.sensorId && (!siteId || sensor.site_id === siteId) && can(me.grants, "iot.registry.read", sensor.site_id)) : undefined;
   const historyEnd = selection?.end ?? "";
   const history = useQuery({
@@ -90,7 +91,7 @@ export function IoTRegistryPage() {
         <p className="muted small">{en ? "Last successful retrieval" : "Dernière récupération réussie"} : {sensors.dataUpdatedAt > 0 ? new Date(sensors.dataUpdatedAt).toLocaleString(dateLocale, { timeZone: me.timezone }) : "—"}</p>
         <DataState loading={sensors.isLoading} error={sensors.error} empty={!sensors.data?.items.length} emptyText={en ? "No registered sensors." : "Aucun capteur enregistré."}>
           <table><thead><tr><th scope="col">{en ? "Identifier" : "Identifiant"}</th><th scope="col">Type</th><th scope="col">Site</th><th scope="col">{en ? "Origin" : "Origine"}</th><th scope="col">{en ? "Status" : "Statut"}</th></tr></thead>
-            <tbody>{sensors.data?.items.map((s) => <tr key={s.sensor_id}><td>{s.external_id}{(!siteId || s.site_id === siteId) && can(me.grants, "iot.registry.read", s.site_id) && <button type="button" onClick={() => setSelection({ sensorId: s.sensor_id, end: new Date().toISOString() })}>{en ? "View history" : "Voir l’historique"}</button>}</td><td>{sensorLabel(s.sensor_kind, locale)}</td><td>{siteLabels.get(s.site_id) ?? "—"}{siteId === s.site_id ? (en ? " (selected)" : " (sélectionné)") : ""}</td><td>{s.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</td><td>{s.status === "REGISTERED" ? (en ? "Registered" : "Enregistré") : (en ? "Retired" : "Retiré")}</td></tr>)}</tbody>
+            <tbody>{sensors.data?.items.map((s) => <tr key={s.sensor_id}><td>{s.external_id}{(!siteId || s.site_id === siteId) && can(me.grants, "iot.registry.read", s.site_id) && <button type="button" onClick={() => setSelection({ sensorId: s.sensor_id, end: new Date().toISOString(), context })}>{en ? "View history" : "Voir l’historique"}</button>}</td><td>{sensorLabel(s.sensor_kind, locale)}</td><td>{siteLabels.get(s.site_id) ?? "—"}{siteId === s.site_id ? (en ? " (selected)" : " (sélectionné)") : ""}</td><td>{s.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</td><td>{s.status === "REGISTERED" ? (en ? "Registered" : "Enregistré") : (en ? "Retired" : "Retiré")}</td></tr>)}</tbody>
           </table>
           <Pager page={sensorPage} pageSize={PAGE_SIZE} total={sensors.data?.total ?? 0} onPage={(page) => { setSelection(null); setSensorPage(page); }} />
         </DataState>
@@ -107,7 +108,7 @@ export function IoTRegistryPage() {
           </select>
         </label>
         <button type="button" onClick={() => setSelection(null)}>{en ? "Close history" : "Fermer l’historique"}</button>
-        <button type="button" onClick={() => setSelection({ sensorId: selectedSensor.sensor_id, end: new Date().toISOString() })}>{en ? "Refresh history" : "Actualiser l’historique"}</button>
+        <button type="button" onClick={() => setSelection({ sensorId: selectedSensor.sensor_id, end: new Date().toISOString(), context })}>{en ? "Refresh history" : "Actualiser l’historique"}</button>
         {history.isFetching ? <p role="status">{en ? "Loading history…" : "Chargement de l’historique…"}</p> : history.isError ? <p role="alert">{en ? "History unavailable." : "Historique indisponible."}</p> : history.isSuccess ? <>{history.data.length === 500 && <p role="status">{en ? "Record limit reached. Select a shorter period to inspect recent measurements." : "Limite de relevés atteinte. Sélectionnez une période plus courte pour consulter les mesures récentes."}</p>}<WheelHistoryPanel rows={history.data} locale={locale} /></> : null}
       </section>}
     </section>
