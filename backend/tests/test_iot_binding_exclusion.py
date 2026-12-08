@@ -13,10 +13,11 @@ from tests.test_iot_registry import rejected
 def test_binding_exclusion(client: TestClient, w: World) -> None:  # noqa: F811
     vehicle = _vehicle(client, w)
     engine = create_engine(get_settings().database_url(owner=True), hide_parameters=True)
+    app_engine = create_engine(get_settings().database_url(), hide_parameters=True)
     start = datetime(2026, 12, 8, tzinfo=UTC)
     end = start + timedelta(hours=1)
     try:
-        with engine.begin() as conn:
+        with app_engine.begin() as conn:
             conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(w.t.tenant_id)})
             params: dict[str, object] = {"t": w.t.tenant_id, "site": w.t.sites["S1"], "vehicle": vehicle}
             manufacturer = conn.execute(
@@ -43,6 +44,16 @@ def test_binding_exclusion(client: TestClient, w: World) -> None:  # noqa: F811
             )
             first = conn.execute(sensor_sql, {**params, "external": "S1"}).scalar_one()
             second = conn.execute(sensor_sql, {**params, "external": "S2"}).scalar_one()
+        with engine.connect() as conn, conn.begin() as transaction:
+            conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(w.t.tenant_id)})
+            # Transaction-local test policy: rolled back together with all binding writes.
+            conn.execute(
+                text(
+                    "CREATE POLICY test_binding_owner ON iot_wheel_binding TO mf_owner "
+                    "USING (tenant_id = current_setting('app.tenant_id')::uuid) "
+                    "WITH CHECK (tenant_id = current_setting('app.tenant_id')::uuid)"
+                )
+            )
             insert = text(
                 "INSERT INTO iot_wheel_binding (tenant_id, site_id, sensor_id, vehicle_id, "
                 "position_code, valid_from, valid_to) "
@@ -55,5 +66,7 @@ def test_binding_exclusion(client: TestClient, w: World) -> None:  # noqa: F811
             with rejected(conn, "23P01"):
                 conn.execute(insert, {**row, "sensor": second})
             conn.execute(insert, {**row, "sensor": second, "start": end, "end": end + timedelta(hours=1)})
+            transaction.rollback()
     finally:
+        app_engine.dispose()
         engine.dispose()
