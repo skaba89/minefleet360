@@ -1,6 +1,6 @@
 """Internal review ledger read, scoped by existing registry permission."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import text
@@ -17,6 +17,8 @@ def read_review_events(
     if not auth.scope.tenant_wide and site_id not in auth.scope.site_ids:
         raise AppError("NOT_FOUND")
     if start.utcoffset() is None or end.utcoffset() is None or start >= end or not 1 <= limit <= 500:
+        raise AppError("VALIDATION_ERROR")
+    if end.astimezone(UTC) - start.astimezone(UTC) > timedelta(days=31):
         raise AppError("VALIDATION_ERROR")
     rows = auth.db.execute(
         text(
