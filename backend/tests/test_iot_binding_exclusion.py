@@ -45,7 +45,8 @@ def test_binding_exclusion(client: TestClient, w: World) -> None:  # noqa: F811
             second = conn.execute(sensor_sql, {**params, "external": "S2"}).scalar_one()
             insert = text(
                 "INSERT INTO iot_wheel_binding (tenant_id, site_id, sensor_id, vehicle_id, "
-                "position_code, valid_from, valid_to) VALUES (:t, :site, :sensor, :vehicle, :pos, :start, :end)"
+                "position_code, valid_from, valid_to) "
+                "VALUES (:t, :site, :sensor, :vehicle, :pos, :start, :end)"
             )
             row = {**params, "sensor": first, "pos": "FL", "start": start, "end": end}
             conn.execute(insert, row)
