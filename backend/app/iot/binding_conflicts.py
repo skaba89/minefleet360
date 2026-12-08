@@ -27,7 +27,7 @@ def has_binding_conflict(
                 "WHERE tenant_id = :tenant AND "
                 "(sensor_id = :sensor OR (vehicle_id = :vehicle AND position_code = :position)) "
                 "AND (valid_to IS NULL OR valid_to > :start) "
-                "AND (CAST(:end AS timestamptz) IS NULL OR valid_from < :end))"
+                "AND (CAST(:end AS timestamptz) IS NULL OR valid_from < CAST(:end AS timestamptz)))"
             ),
             {
                 "tenant": tenant_id,
