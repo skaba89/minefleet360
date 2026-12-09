@@ -35,9 +35,10 @@ def recommend_from_pool(
     ]
     counts = Counter(estimate.vehicle_id for estimate in scoped)
     by_vehicle = {estimate.vehicle_id: estimate for estimate in scoped}
+    pool_counts = Counter(facts.vehicle_id for facts in pool if facts.site_id == site_id)
     candidates: list[DispatchCandidate] = []
     for facts in pool:
-        if facts.site_id != site_id or facts.status != "ACTIVE":
+        if facts.site_id != site_id or facts.status != "ACTIVE" or pool_counts[facts.vehicle_id] != 1:
             continue
         if facts.valid_from.tzinfo is None or facts.valid_from.utcoffset() is None:
             continue
