@@ -18,6 +18,7 @@ def has_binding_conflict(
     position_code: str,
     start: datetime,
     end: datetime | None,
+    tyre_id: UUID | None = None,
 ) -> bool:
     BindingWindow(start, end)
     return bool(
@@ -25,7 +26,8 @@ def has_binding_conflict(
             text(
                 "SELECT EXISTS (SELECT 1 FROM iot_wheel_binding "
                 "WHERE tenant_id = :tenant AND "
-                "(sensor_id = :sensor OR (vehicle_id = :vehicle AND position_code = :position)) "
+                "(sensor_id = :sensor OR (vehicle_id = :vehicle AND position_code = :position) "
+                "OR tyre_id = CAST(:tyre AS uuid)) "
                 "AND (valid_to IS NULL OR valid_to > :start) "
                 "AND (CAST(:end AS timestamptz) IS NULL OR valid_from < CAST(:end AS timestamptz)))"
             ),
@@ -34,6 +36,7 @@ def has_binding_conflict(
                 "sensor": sensor_id,
                 "vehicle": vehicle_id,
                 "position": position_code,
+                "tyre": tyre_id,
                 "start": start,
                 "end": end,
             },
