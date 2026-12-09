@@ -6,7 +6,7 @@ This is a release checklist, not evidence that the deployment has happened.
 - Verify signatures, provenance, immutable digests and the candidate Alembic head.
 - Record the actual running image revisions, database volume, schema and runtime mounts.
 - Verify a fresh encrypted offsite backup and restore it in isolation.
-- Rehearse the full upgrade to the exact candidate Alembic head (at least 0097 for this baseline) and verify tenant isolation.
+- Rehearse the full upgrade to the exact candidate Alembic head (at least 0102 for this baseline) and verify tenant isolation.
 - Verify the credential revocation ledger, restricted-role grants and authentication rejection on the restored isolated database.
 - Confirm the running application rollback versions remain compatible with the upgraded schema; record their exact digests.
 - Block apply if the baseline authenticated MFA business smoke fails. Resolve enrollment through authorized account recovery; never disable MFA.
@@ -20,4 +20,4 @@ Never print credentials or TOTP seeds. No automatic production promotion.
 
 ## Evidence required
 
-Record the candidate commit, release workflow ID, both signed digests, backup identifier and age, isolated restore duration, schema before/after, RLS/FORCE checks, smoke result and rollback rehearsal. Mark missing evidence NOT_RUN, never PASS. The 0094 rehearsal does not qualify 0097 or later.
+Record the candidate commit, release workflow ID, both signed digests, backup identifier and age, isolated restore duration, schema before/after, RLS/FORCE checks, smoke result and rollback rehearsal. Mark missing evidence NOT_RUN, never PASS. The 0094 rehearsal does not qualify 0102 or later. Verify append-only review ledger privileges and RLS on the exact restored candidate.
