@@ -26,12 +26,12 @@ export function IoTRegistryPage() {
   const [historyHours, setHistoryHours] = useState(24);
   const [selection, setSelection] = useState<{ sensorId: string; end: string; context: string } | null>(null);
   const gateways = useQuery({
-    queryKey: ["iot-gateways", gatewayPage],
+    queryKey: ["iot-gateways", me.workspace_code, me.user_account_id, gatewayPage],
     queryFn: () => get<Page<Gateway>>("/iot/gateways", { page: gatewayPage, page_size: PAGE_SIZE }),
     enabled: allowed,
   });
   const sensors = useQuery({
-    queryKey: ["iot-sensors", sensorPage],
+    queryKey: ["iot-sensors", me.workspace_code, me.user_account_id, sensorPage],
     queryFn: () => get<Page<Sensor>>("/iot/sensors", { page: sensorPage, page_size: PAGE_SIZE }),
     enabled: allowed,
   });
