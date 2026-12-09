@@ -5,9 +5,9 @@ from uuid import UUID
 
 from app.authz.dependencies import Authorized
 from app.core.errors import AppError
-from app.organization.contracts import active_site_in_scope
 from app.iot.review_projection import WheelReviewEvent, project_review_events
 from app.iot.review_read import read_review_events
+from app.organization.contracts import active_site_in_scope
 
 
 def authorized_review_history(
