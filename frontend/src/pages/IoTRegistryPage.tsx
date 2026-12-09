@@ -56,7 +56,7 @@ export function IoTRegistryPage() {
   const sensorRows = sensors.data?.items ?? [];
   return (
     <section>
-      <h1>{en ? "Smart Wheel Safety — IoT equipment" : "Smart Wheel Safety — équipements IoT"}</h1>
+      <div className="page-head"><div><h1>{en ? "Smart Wheel Safety — IoT equipment" : "Smart Wheel Safety — équipements IoT"}</h1><p className="muted">{en ? "Inventory and measurement history" : "Inventaire et historique des mesures"}</p></div></div>
       <label>{en ? "Language" : "Langue"}{" "}
         <select value={locale} onChange={(event) => setLocale(event.target.value === "en" ? "en" : "fr")}>
           <option value="fr">Français</option><option value="en">English</option>
@@ -96,8 +96,8 @@ export function IoTRegistryPage() {
           <Pager page={sensorPage} pageSize={PAGE_SIZE} total={sensors.data?.total ?? 0} onPage={(page) => { setSelection(null); setSensorPage(page); }} />
         </DataState>
       </section>
-      {selectedSensor && <section className="card">
-        <h2>{en ? "Selected sensor" : "Capteur sélectionné"} : {selectedSensor.external_id}</h2>
+      {selectedSensor && <section className="card" aria-labelledby="wheel-history-heading">
+        <h2 id="wheel-history-heading">{en ? "Selected sensor" : "Capteur sélectionné"} : {selectedSensor.external_id}</h2>
         <p className="muted small">{en ? "Selected period at request time, up to 500 latest records; not a live safety assessment." : "Période sélectionnée à la demande, au maximum 500 relevés récents ; pas de diagnostic de sécurité en temps réel."}</p>
         <p>{en ? "Origin" : "Origine"} : {selectedSensor.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</p>
         <label>{en ? "History period" : "Période historique"}{" "}
