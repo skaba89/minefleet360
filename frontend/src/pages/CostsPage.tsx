@@ -61,8 +61,10 @@ export function CostsPage() {
   const [days, setDays] = useState("30");
   const [selected, setSelected] = useState<VehicleCost | null>(null);
   useEffect(() => { setSelected(null); }, [siteId, days]);
+  const allowed = can(me.grants, "cost.vehicle.read", siteId);
   const report = useQuery({
-    queryKey: ["vehicle-costs", siteId, days],
+    queryKey: ["vehicle-costs", me.workspace_code, me.user_account_id, siteId, days],
+    enabled: allowed,
     queryFn: () => {
       const to = new Date();
       const from = new Date(to.getTime() - Number(days) * 86_400_000);
@@ -71,6 +73,7 @@ export function CostsPage() {
   });
   const siteCode = new Map(sites.map((s) => [s.site_id, s.code]));
   const rows = report.data?.vehicles ?? [];
+  if (!allowed) return <p role="alert">Accès aux coûts non autorisé pour ce périmètre.</p>;
   return (
     <section>
       <div className="page-head">
@@ -92,7 +95,7 @@ export function CostsPage() {
             ))}
           </select>
         </label>
-        {report.data && (
+        {report.isSuccess && !report.isFetching && report.data && (
           <ExportButton
             run={async () => {
               const r = report.data!;
