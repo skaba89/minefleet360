@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { get, type Schemas } from "../api/client";
+import { useMe } from "../auth/AuthContext";
+import { can } from "../lib/permissions";
 import { DataState } from "../components/common";
 import { Icon, type IconName } from "../components/Icon";
 import { gpsSignalState, type GpsSignalPoint } from "../lib/gpsSignal";
@@ -20,6 +22,15 @@ export function FleetDashboard() {
     return () => clearInterval(timer);
   }, []);
   const { siteId, sites } = useSites();
+  const me = useMe();
+  const iotAllowed = can(me.grants, "iot.registry.read");
+  const iotInventory = useQuery({
+    queryKey: ["dashboard-iot-inventory", me.workspace_code, me.user_account_id],
+    queryFn: () => get<{ total: number }>("/iot/sensors", { page_size: 1 }),
+    enabled: iotAllowed && !siteId,
+    refetchInterval: 30_000,
+    retry: false,
+  });
   const counts = useQueries({ queries: states.map((status) => ({ queryKey: ["dashboard-status", siteId, status], queryFn: () => get<VehiclePage>("/vehicles", { site_id: siteId, status, page_size: 1 }), refetchInterval: 30_000 })) });
   const fleet = useQuery({ queryKey: ["dashboard-fleet", siteId], queryFn: () => get<VehiclePage>("/vehicles", { site_id: siteId, page_size: 5 }), refetchInterval: 30_000 });
   const gps = useQuery({ queryKey: ["gps-latest", siteId], queryFn: () => get<GpsSignalPoint[]>("/vehicles/gps/latest", { site_id: siteId }), refetchInterval: 15_000 });
@@ -65,6 +76,7 @@ export function FleetDashboard() {
       {fleet.isSuccess && total === 0 && <p role="status" className="muted small">Aucun véhicule dans le périmètre : aucun taux de disponibilité ou de couverture GPS ne peut être calculé.</p>}
       {consistent && gps.isSuccess && active !== undefined && active > total && <p role="status" className="warn-text small">Couverture GPS non calculée : les signaux récents dépassent le nombre de véhicules du périmètre.</p>}
     </div>
+    {iotAllowed && !siteId && <div className="card"><h2>Équipements IoT</h2><p>Capteurs enregistrés sur les sites autorisés : <strong>{iotInventory.isSuccess ? iotInventory.data.total : "—"}</strong></p><p className="muted small">Inventaire administratif, sans indication de connexion physique ni de sécurité en temps réel.</p><Link to="/iot">Consulter Smart Wheel Safety</Link></div>}
     <div className="dashboard-panels">
       <div className="card"><h2>Parc par site</h2><p className="muted small">Véhicules non réformés · {siteRows.length} site(s) affiché(s){!siteId && sites.length > siteRows.length ? ` sur ${sites.length} sites autorisés (vue limitée)` : ""}</p>{siteRows.length === 0 ? <p className="muted">Aucun site disponible.</p> : <svg viewBox={`0 0 500 ${siteRows.length * 43 + 15}`} className="site-chart" role="img" aria-label="Nombre de véhicules par site">{siteRows.map((site, i) => {
         const value = siteCounts[i]?.isSuccess ? siteCounts[i]?.data?.total : undefined;
