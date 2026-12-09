@@ -4,7 +4,7 @@ import { Link } from "react-router";
 
 import { get, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
-import { can } from "../lib/permissions";
+import { can, type Permission } from "../lib/permissions";
 import { DataState } from "../components/common";
 import { Icon, type IconName } from "../components/Icon";
 import { gpsSignalState, type GpsSignalPoint } from "../lib/gpsSignal";
@@ -23,6 +23,19 @@ export function FleetDashboard() {
   }, []);
   const { siteId, sites } = useSites();
   const me = useMe();
+  const operationalModules: { label: string; permission: Permission; path: string; to: string; openOnly?: boolean }[] = [
+    { label: "Ordres de travail ouverts", permission: "maintenance.work_order.read", path: "/work-orders", to: "/atelier", openOnly: true },
+    { label: "Dossiers anomalies carburant", permission: "fuel.anomaly.read", path: "/fuel/anomaly-cases", to: "/carburant" },
+    { label: "Incidents HSE ouverts", permission: "hse.incident.read", path: "/hse/incidents", to: "/hse", openOnly: true },
+    { label: "Missions ouvertes", permission: "dispatch.mission.read", path: "/missions", to: "/missions", openOnly: true },
+  ];
+  const visibleModules = operationalModules.filter((module) => can(me.grants, module.permission, siteId));
+  const operationalQueries = useQueries({ queries: visibleModules.map((module) => ({
+    queryKey: ["dashboard-operations", me.workspace_code, me.user_account_id, siteId, module.path],
+    queryFn: () => get<{ total: number }>(module.path, { site_id: siteId, page_size: 1, ...(module.openOnly ? { open_only: true } : {}) }),
+    refetchInterval: 30_000,
+    retry: false,
+  })) });
   const iotAllowed = can(me.grants, "iot.registry.read");
   const iotInventory = useQuery({
     queryKey: ["dashboard-iot-inventory", me.workspace_code, me.user_account_id],
@@ -51,12 +64,12 @@ export function FleetDashboard() {
   const gpsCoverage = consistent && gps.isSuccess && total > 0 && active !== undefined && active <= total
     ? active / total * 100 : undefined;
   const percent = (value: number | undefined) => value === undefined ? "—" : value.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
-  const refreshing = [...counts, fleet, gps, ...siteCounts].some((q) => q.isFetching) || (iotAllowed && !siteId && iotInventory.isFetching);
+  const refreshing = [...counts, fleet, gps, ...siteCounts, ...operationalQueries].some((q) => q.isFetching) || (iotAllowed && !siteId && iotInventory.isFetching);
   const primaryQueries = [...counts, fleet, gps];
   const lastCompleteUpdate = primaryQueries.every((q) => q.isSuccess && q.dataUpdatedAt > 0)
     ? Math.min(...primaryQueries.map((q) => q.dataUpdatedAt)) : undefined;
   function refreshDashboard() {
-    for (const query of [...counts, fleet, gps, ...siteCounts]) void query.refetch();
+    for (const query of [...counts, fleet, gps, ...siteCounts, ...operationalQueries]) void query.refetch();
     if (iotAllowed && !siteId) void iotInventory.refetch();
   }
   let cumulative = 0;
@@ -78,6 +91,7 @@ export function FleetDashboard() {
       {consistent && gps.isSuccess && active !== undefined && active > total && <p role="status" className="warn-text small">Couverture GPS non calculée : les signaux récents dépassent le nombre de véhicules du périmètre.</p>}
     </div>
     {iotAllowed && !siteId && <div className="card"><h2>Équipements IoT</h2><p>Capteurs enregistrés sur les sites autorisés : <strong>{iotInventory.isSuccess ? iotInventory.data.total : "—"}</strong></p>{iotInventory.isError && <p role="alert">Inventaire IoT indisponible.</p>}<p className="muted small">Inventaire administratif, sans indication de connexion physique ni de sécurité en temps réel.</p><Link to="/iot">Consulter Smart Wheel Safety</Link></div>}
+    {visibleModules.length > 0 && <section className="card"><h2>Supervision opérationnelle</h2><p className="muted small">Comptages issus des registres autorisés pour le périmètre sélectionné. Les dossiers carburant incluent tous les statuts.</p><div className="dashboard-metrics">{visibleModules.map((module, index) => <Link className="metric-card" key={module.path} to={module.to}><div><span>{module.label}</span><strong>{operationalQueries[index]?.isSuccess ? operationalQueries[index]?.data?.total : "—"}</strong><small>{operationalQueries[index]?.isError ? "Indisponible" : "Consulter le registre"}</small></div></Link>)}</div></section>}
     <div className="dashboard-panels">
       <div className="card"><h2>Parc par site</h2><p className="muted small">Véhicules non réformés · {siteRows.length} site(s) affiché(s){!siteId && sites.length > siteRows.length ? ` sur ${sites.length} sites autorisés (vue limitée)` : ""}</p>{siteRows.length === 0 ? <p className="muted">Aucun site disponible.</p> : <svg viewBox={`0 0 500 ${siteRows.length * 43 + 15}`} className="site-chart" role="img" aria-label="Nombre de véhicules par site">{siteRows.map((site, i) => {
         const value = siteCounts[i]?.isSuccess ? siteCounts[i]?.data?.total : undefined;
