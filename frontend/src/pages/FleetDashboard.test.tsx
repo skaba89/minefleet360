@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
+import { get } from "../api/client";
 import { FleetDashboard } from "./FleetDashboard";
 
 vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ workspace_code: "test", user_account_id: "test-user", grants: [] }) }));
@@ -16,7 +17,10 @@ it("fait vieillir le compteur GPS même si les réponses successives du serveur 
   await act(async () => { await vi.advanceTimersByTimeAsync(100); });
   const value = () => screen.getByText("Signaux GPS récents").closest("a")?.querySelector("strong")?.textContent;
   expect(value()).toBe("1");
+  expect(screen.queryByText("Équipements IoT")).toBeNull();
+  expect(vi.mocked(get).mock.calls.some(([path]) => path === "/iot/sensors")).toBe(false);
   await act(async () => { await vi.advanceTimersByTimeAsync(135_000); });
   expect(value()).toBe("0");
+  expect(vi.mocked(get).mock.calls.some(([path]) => path === "/iot/sensors")).toBe(false);
   client.clear();
 });
