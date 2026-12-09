@@ -64,16 +64,23 @@ test("taux horaires : création FINANCE depuis /couts, contrôle croisé API, AU
   await expect(auditorPage.getByRole("button", { name: "Ajouter un taux" })).toHaveCount(0);
   await auditorContext.close();
 
-  // 4. Le DISPATCHER n'a pas accès aux coûts : la page n'a pas de pré-contrôle, le 403 serveur
-  //    s'affiche sous la forme canonique « …cette information » (défense en profondeur) ; 403 en API.
+  // 4. Le DISPATCHER est bloqué avant la requête par le pré-contrôle de page.
+  //    Le serveur doit aussi refuser la lecture et la mutation en accès direct.
   const dispatcherContext = await browser.newContext();
   const dispatcherPage = await dispatcherContext.newPage();
   await uiLogin(dispatcherPage, dispatcher);
   await dispatcherPage.goto("/couts");
-  await expect(dispatcherPage.getByText("Vous n'avez pas accès à cette information.")).toBeVisible();
+  await expect(dispatcherPage.getByRole("alert").filter({ hasText: "Vous n'avez pas accès à cette page." })).toBeVisible();
+  await expect(dispatcherPage.getByRole("heading", { name: "Coût complet par engin" })).toHaveCount(0);
   await dispatcherContext.close();
+  const dispatcherHeaders = await apiLogin(request, dispatcher);
+  const deniedRead = await request.get("/api/v1/costs/vehicles", {
+    headers: dispatcherHeaders,
+    params: { site_id: site, from: new Date(Date.now() - 86400000).toISOString(), to: new Date().toISOString() },
+  });
+  expect(deniedRead.status()).toBe(403);
   const denied = await request.post("/api/v1/costs/labour-rates", {
-    headers: await apiLogin(request, dispatcher),
+    headers: dispatcherHeaders,
     data: { site_id: site, hourly_rate: "1000", currency: "GNF", valid_from: validFrom },
   });
   expect(denied.status()).toBe(403);
