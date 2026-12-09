@@ -22,10 +22,13 @@ def read_review_events(
         raise AppError("VALIDATION_ERROR")
     rows = auth.db.execute(
         text(
-            "SELECT measurement_id, site_id, review_code, evaluated_at "
-            "FROM iot_wheel_review_event WHERE tenant_id = :tenant AND site_id = :site "
-            "AND evaluated_at >= :start AND evaluated_at < :end "
-            "ORDER BY evaluated_at DESC, measurement_id, review_code LIMIT :limit"
+            "SELECT e.measurement_id, e.site_id, e.review_code, e.evaluated_at, "
+            "m.source_kind, m.sensor_id, m.measured_at "
+            "FROM iot_wheel_review_event e JOIN iot_wheel_measurement m "
+            "ON m.tenant_id = e.tenant_id AND m.measurement_id = e.measurement_id "
+            "AND m.site_id = e.site_id WHERE e.tenant_id = :tenant AND e.site_id = :site "
+            "AND e.evaluated_at >= :start AND e.evaluated_at < :end "
+            "ORDER BY e.evaluated_at DESC, e.measurement_id, e.review_code LIMIT :limit"
         ),
         {"tenant": auth.tenant_id, "site": site_id, "start": start, "end": end, "limit": limit},
     ).mappings()
