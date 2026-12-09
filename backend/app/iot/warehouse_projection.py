@@ -23,8 +23,4 @@ class WarehouseObservation(BaseModel):
 def project_physical_observations(
     rows: list[IoTWheelMeasurement],
 ) -> list[WarehouseObservation]:
-    return [
-        WarehouseObservation.model_validate(row)
-        for row in rows
-        if row.source_kind == "PHYSICAL"
-    ]
+    return [WarehouseObservation.model_validate(row) for row in rows if row.source_kind == "PHYSICAL"]
