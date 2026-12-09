@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { FleetDashboard } from "./FleetDashboard";
 
+vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ workspace_code: "test", user_account_id: "test-user", grants: [] }) }));
 vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: null, sites: [] }) }));
 vi.mock("../api/client", async (original) => ({ ...await original<typeof import("../api/client")>(), get: vi.fn(async (path: string) => path === "/vehicles/gps/latest" ? [{ recorded_at: "2026-10-29T12:00:00Z", received_at: "2026-10-29T12:00:00Z", speed_kmh: 30 }] : { total: 0, items: [] }) }));
 afterEach(() => { cleanup(); vi.useRealTimers(); });
