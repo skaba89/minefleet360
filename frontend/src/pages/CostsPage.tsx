@@ -4,7 +4,7 @@ import { Link } from "react-router";
 
 import { call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
-import { Badge, DataState } from "../components/common";
+import { AccessDenied, Badge, DataState } from "../components/common";
 import { ExportButton } from "../components/ExportButton";
 import { ActionForm } from "../components/forms";
 import { downloadCsv, stamp, toCsv } from "../lib/csv";
@@ -73,7 +73,7 @@ export function CostsPage() {
   });
   const siteCode = new Map(sites.map((s) => [s.site_id, s.code]));
   const rows = report.data?.vehicles ?? [];
-  if (!allowed) return <p role="alert">Accès aux coûts non autorisé pour ce périmètre.</p>;
+  if (!allowed) return <AccessDenied />;
   return (
     <section>
       <div className="page-head">
