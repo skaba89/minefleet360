@@ -60,7 +60,7 @@ export function CostsPage() {
   const { siteId, sites } = useSites();
   const [days, setDays] = useState("30");
   const [selected, setSelected] = useState<VehicleCost | null>(null);
-  useEffect(() => { setSelected(null); }, [siteId, days]);
+  useEffect(() => { setSelected(null); }, [siteId, days, me.workspace_code, me.user_account_id]);
   const allowed = can(me.grants, "cost.vehicle.read", siteId);
   const report = useQuery({
     queryKey: ["vehicle-costs", me.workspace_code, me.user_account_id, siteId, days],
