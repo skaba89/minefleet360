@@ -22,6 +22,13 @@ describe("transitions de synchronisation terrain", () => {
     expect(transitionAfterResponse(0, 422, 1000).errorCode).toBe("invalid");
   });
 
+  it("refuse les horloges invalides avant tout rejeu", () => {
+    expect(canStartSync("pending", null, NaN, true, true)).toBe(false);
+    expect(canStartSync("pending", -Infinity, 2000, true, true)).toBe(false);
+    expect(canStartSync("pending", NaN, 2000, true, true)).toBe(false);
+    expect(canStartSync("pending", null, Infinity, true, true)).toBe(false);
+  });
+
   it("n'autorise la reprise que pour la bonne identité et après le délai", () => {
     expect(canStartSync("pending", 2000, 2000, true, true)).toBe(true);
     expect(canStartSync("pending", 2000, 1999, true, true)).toBe(false);
