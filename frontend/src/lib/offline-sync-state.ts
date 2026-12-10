@@ -9,7 +9,7 @@ export function transitionAfterResponse(
   nowMs: number,
   retryAfterSeconds?: number,
 ): SyncOutcome {
-  if (!Number.isFinite(nowMs)) throw new RangeError("Horodatage invalide");
+  if (!Number.isSafeInteger(nowMs)) throw new RangeError("Horodatage invalide");
   const decision = decideRetry(status, previousAttempts, retryAfterSeconds);
   if (!Number.isSafeInteger(previousAttempts + 1)) throw new RangeError("Compteur de tentatives invalide");
   const attempts = previousAttempts + 1;
@@ -37,5 +37,5 @@ export function canStartSync(
   sameScope: boolean,
 ): boolean {
   return Number.isFinite(nowMs) && authenticated && sameScope && state === "pending" &&
-    (retryAt === null || (Number.isFinite(retryAt) && retryAt <= nowMs));
+    (retryAt === null || (Number.isSafeInteger(retryAt) && retryAt <= nowMs));
 }
