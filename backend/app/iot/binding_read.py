@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.authz.dependencies import Authorized
 from app.core.errors import AppError
+from app.organization.contracts import site_in_scope
 
 
 def read_effective_bindings(
@@ -18,6 +19,9 @@ def read_effective_bindings(
         raise AppError("NOT_FOUND")
     if instant.utcoffset() is None or not 1 <= limit <= 500:
         raise AppError("VALIDATION_ERROR")
+    site = site_in_scope(auth.db, auth.scope, site_id)
+    if site is None or site.tenant_id != auth.tenant_id:
+        raise AppError("NOT_FOUND")
     rows = auth.db.execute(
         text(
             "SELECT binding_id, site_id, sensor_id, vehicle_id, tyre_id, position_code, valid_from, valid_to "
