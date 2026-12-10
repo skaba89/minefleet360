@@ -44,11 +44,11 @@ export function FleetDashboard() {
     refetchInterval: 30_000,
     retry: false,
   });
-  const counts = useQueries({ queries: states.map((status) => ({ queryKey: ["dashboard-status", siteId, status], queryFn: () => get<VehiclePage>("/vehicles", { site_id: siteId, status, page_size: 1 }), refetchInterval: 30_000 })) });
-  const fleet = useQuery({ queryKey: ["dashboard-fleet", siteId], queryFn: () => get<VehiclePage>("/vehicles", { site_id: siteId, page_size: 5 }), refetchInterval: 30_000 });
-  const gps = useQuery({ queryKey: ["gps-latest", siteId], queryFn: () => get<GpsSignalPoint[]>("/vehicles/gps/latest", { site_id: siteId }), refetchInterval: 15_000 });
+  const counts = useQueries({ queries: states.map((status) => ({ queryKey: ["dashboard-status", me.workspace_code, me.user_account_id, siteId, status], queryFn: () => get<VehiclePage>("/vehicles", { site_id: siteId, status, page_size: 1 }), refetchInterval: 30_000 })) });
+  const fleet = useQuery({ queryKey: ["dashboard-fleet", me.workspace_code, me.user_account_id, siteId], queryFn: () => get<VehiclePage>("/vehicles", { site_id: siteId, page_size: 5 }), refetchInterval: 30_000 });
+  const gps = useQuery({ queryKey: ["gps-latest", siteId, me.workspace_code, me.user_account_id], queryFn: () => get<GpsSignalPoint[]>("/vehicles/gps/latest", { site_id: siteId }), refetchInterval: 15_000 });
   const siteRows = (siteId ? sites.filter((s) => s.site_id === siteId) : sites).slice(0, 6);
-  const siteCounts = useQueries({ queries: siteRows.map((s) => ({ queryKey: ["dashboard-site", s.site_id], queryFn: () => get<VehiclePage>("/vehicles", { site_id: s.site_id, page_size: 1 }), refetchInterval: 30_000 })) });
+  const siteCounts = useQueries({ queries: siteRows.map((s) => ({ queryKey: ["dashboard-site", me.workspace_code, me.user_account_id, s.site_id], queryFn: () => get<VehiclePage>("/vehicles", { site_id: s.site_id, page_size: 1 }), refetchInterval: 30_000 })) });
   const total = fleet.data?.total ?? 0;
   const ready = counts.every((q) => q.isSuccess);
   const active = gps.data?.filter((p) => gpsSignalState(p, now) !== "offline").length;
