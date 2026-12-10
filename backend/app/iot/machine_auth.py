@@ -5,6 +5,7 @@ enforce request rate limits and keep credentials out of logs. No public endpoint
 or tenant-context elevation is provided here.
 """
 
+import re
 from datetime import datetime
 from uuid import UUID
 
@@ -24,6 +25,8 @@ def authenticate_gateway(
     secret: str,
     now: datetime,
 ) -> IoTGateway | None:
+    if re.fullmatch(r"[A-Za-z0-9_-]{43}", secret) is None or now.utcoffset() is None:
+        return None
     result = db.execute(
         select(IoTGateway, IoTGatewayCredential)
         .join(
