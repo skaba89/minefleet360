@@ -29,6 +29,12 @@ describe("transitions de synchronisation terrain", () => {
     expect(canStartSync("pending", null, Infinity, true, true)).toBe(false);
   });
 
+  it("refuse les compteurs et échéances hors des entiers sûrs", () => {
+    expect(() => transitionAfterResponse(Number.MAX_SAFE_INTEGER, 503, 1000)).toThrow(RangeError);
+    expect(() => transitionAfterResponse(0, 503, Number.MAX_SAFE_INTEGER)).toThrow(RangeError);
+    expect(transitionAfterResponse(0, 408, 1000).retryAt).toBe(2000);
+  });
+
   it("n'autorise la reprise que pour la bonne identité et après le délai", () => {
     expect(canStartSync("pending", 2000, 2000, true, true)).toBe(true);
     expect(canStartSync("pending", 2000, 1999, true, true)).toBe(false);
