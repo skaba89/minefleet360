@@ -130,9 +130,13 @@ def main() -> int:
     args = parser.parse_args()
     if not LOCAL.match(args.api):
         raise SystemExit("API locale uniquement")
+    levels = [int(x) for x in args.levels.split(",")]
+    if not levels or any(not 1 <= level <= 100 for level in levels):
+        parser.error("levels must be between 1 and 100")
+    if not 1 <= args.duration <= 600:
+        parser.error("duration must be between 1 and 600 seconds")
     tokens = sessions(args.accounts, args.api)
     mix = _mix()
-    levels = [int(x) for x in args.levels.split(",")]
     print(f"### Charge concurrente — {len(tokens)} sociétés, {args.duration:.0f} s par niveau\n")
     print("| Utilisateurs simultanés | Requêtes/s | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) | Erreurs |")
     print("|---:|---:|---:|---:|---:|---:|---|")
@@ -140,6 +144,8 @@ def main() -> int:
     for users in levels:
         r = run_level(args.api, tokens, users, args.duration, mix)
         values = r["all"]
+        if not values:
+            raise SystemExit("no latency samples collected")
         errors = ", ".join(f"{k} × {v}" for k, v in sorted(r["errors"].items())) or "aucune"
         print(
             f"| {users} | {len(values) / r['wall']:.1f} | {statistics.median(values):.0f} "
