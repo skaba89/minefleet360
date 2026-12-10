@@ -11,6 +11,7 @@ export function transitionAfterResponse(
 ): SyncOutcome {
   if (!Number.isFinite(nowMs)) throw new RangeError("Horodatage invalide");
   const decision = decideRetry(status, previousAttempts, retryAfterSeconds);
+  if (!Number.isSafeInteger(previousAttempts + 1)) throw new RangeError("Compteur de tentatives invalide");
   const attempts = previousAttempts + 1;
   switch (decision.action) {
     case "synchronized":
@@ -19,8 +20,11 @@ export function transitionAfterResponse(
       return { state: "reauthenticate", attempts, retryAt: null, errorCode: "SESSION_EXPIRED" };
     case "reject":
       return { state: "rejected", attempts, retryAt: null, errorCode: decision.reason };
-    case "retry":
-      return { state: "pending", attempts, retryAt: nowMs + decision.delayMs, errorCode: null };
+    case "retry": {
+      const retryAt = nowMs + decision.delayMs;
+      if (!Number.isSafeInteger(retryAt)) throw new RangeError("Échéance de rejeu invalide");
+      return { state: "pending", attempts, retryAt, errorCode: null };
+    }
   }
 }
 
