@@ -27,6 +27,9 @@ describe("transitions de synchronisation terrain", () => {
     expect(canStartSync("pending", -Infinity, 2000, true, true)).toBe(false);
     expect(canStartSync("pending", NaN, 2000, true, true)).toBe(false);
     expect(canStartSync("pending", null, Infinity, true, true)).toBe(false);
+    expect(canStartSync("pending", null, 1000.5, true, true)).toBe(false);
+    expect(canStartSync("pending", 999.5, 1000, true, true)).toBe(false);
+    expect(() => transitionAfterResponse(0, 503, 1000.5)).toThrow(RangeError);
   });
 
   it("refuse les compteurs et échéances hors des entiers sûrs", () => {
