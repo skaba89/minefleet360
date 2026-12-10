@@ -27,6 +27,7 @@ def read_review_events(
             "FROM iot_wheel_review_event e JOIN iot_wheel_measurement m "
             "ON m.tenant_id = e.tenant_id AND m.measurement_id = e.measurement_id "
             "AND m.site_id = e.site_id WHERE e.tenant_id = :tenant AND e.site_id = :site "
+            "AND m.source_kind = 'PHYSICAL' "
             "AND e.evaluated_at >= :start AND e.evaluated_at < :end "
             "ORDER BY e.evaluated_at DESC, e.measurement_id, e.review_code LIMIT :limit"
         ),
