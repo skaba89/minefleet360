@@ -141,8 +141,10 @@ def main() -> int:
     print("| Utilisateurs simultanés | Requêtes/s | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) | Erreurs |")
     print("|---:|---:|---:|---:|---:|---:|---|")
     last = None
+    failed = False
     for users in levels:
         r = run_level(args.api, tokens, users, args.duration, mix)
+        failed = failed or bool(r["errors"])
         values = r["all"]
         if not values:
             raise SystemExit("no latency samples collected")
@@ -174,7 +176,7 @@ def main() -> int:
         ):
             rows, pages, total_ms, slowest = export_pages(args.api, tokens[0], path)
             print(f"| {label} | {rows} | {pages} | {total_ms:.0f} | {slowest:.0f} |", flush=True)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
