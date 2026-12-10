@@ -89,6 +89,12 @@ def test_review_storage_roundtrip(api: Api) -> None:
             authorized_review_history(
                 auth, site_id=other.sites["S1"], start=now, end=now + timedelta(seconds=1)
             )
+        wide_scope = PermissionScope("iot.registry.read", True, frozenset(), frozenset())
+        wide_auth = Authorized(principal, wide_scope, db, FrozenClock(now))
+        with pytest.raises(AppError):
+            authorized_review_history(
+                wide_auth, site_id=other.sites["S1"], start=now, end=now + timedelta(seconds=1)
+            )
         assert len(rows) == 1
         assert rows[0].measurement_id == mid
         assert rows[0].source_kind == "PHYSICAL"
