@@ -36,6 +36,6 @@ export function canStartSync(
   authenticated: boolean,
   sameScope: boolean,
 ): boolean {
-  return Number.isFinite(nowMs) && authenticated && sameScope && state === "pending" &&
+  return Number.isSafeInteger(nowMs) && authenticated && sameScope && state === "pending" &&
     (retryAt === null || (Number.isSafeInteger(retryAt) && retryAt <= nowMs));
 }
