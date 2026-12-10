@@ -18,6 +18,9 @@ it("fait vieillir le compteur GPS même si les réponses successives du serveur 
   const value = () => screen.getByText("Signaux GPS récents").closest("a")?.querySelector("strong")?.textContent;
   expect(value()).toBe("1");
   expect(screen.queryByText("Équipements IoT")).toBeNull();
+  expect(screen.queryByText("Supervision opérationnelle")).toBeNull();
+  const restricted = ["/work-orders", "/fuel/anomaly-cases", "/hse/incidents", "/missions"];
+  expect(vi.mocked(get).mock.calls.some(([path]) => restricted.includes(path))).toBe(false);
   expect(vi.mocked(get).mock.calls.some(([path]) => path === "/iot/sensors")).toBe(false);
   await act(async () => { await vi.advanceTimersByTimeAsync(135_000); });
   expect(value()).toBe("0");
