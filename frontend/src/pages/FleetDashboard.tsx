@@ -74,11 +74,11 @@ export function FleetDashboard() {
   }
   let cumulative = 0;
   return <section>
-    <div className="page-head"><div><h1>Tableau de bord</h1><p className="muted">Vue d'ensemble de votre exploitation</p></div><span className="dashboard-live"><span className="connection-dot" />{[...counts, fleet, gps].some((q) => q.isError) ? "Actualisation partielle" : [...counts, fleet, gps].every((q) => q.isSuccess) ? "Données actualisées automatiquement" : "Chargement des indicateurs"}</span></div>
+    <div className="page-head"><div><h1>Tableau de bord</h1><p className="muted">Vue d'ensemble de votre exploitation</p></div><span className="dashboard-live"><span className="connection-dot" />{[...counts, fleet, gps, ...operationalQueries].some((q) => q.isError) ? "Actualisation partielle" : [...counts, fleet, gps, ...operationalQueries].every((q) => q.isSuccess) ? "Données actualisées automatiquement" : "Chargement des indicateurs"}</span></div>
     <div className="page-head"><p className="muted small" role="status">{refreshing ? "Actualisation des données…" : siteId ? `Site : ${sites.find((site) => site.site_id === siteId)?.name ?? "site sélectionné"}` : "Tous les sites autorisés"}</p><button type="button" disabled={refreshing} onClick={refreshDashboard}>Actualiser les indicateurs</button></div>
     <p className="muted small">Dernière récupération la plus ancienne des indicateurs principaux : {lastCompleteUpdate === undefined ? "—" : new Date(lastCompleteUpdate).toLocaleString("fr-FR")}</p>
     <div className="dashboard-metrics">{cards.map((c) => <Link className="metric-card" key={c.label} to={c.to}><span className={`metric-icon ${c.tone}`}><Icon name={c.icon} /></span><div><span>{c.label}</span><strong>{c.value === undefined ? "—" : c.value.toLocaleString("fr-FR")}</strong><small>{c.detail}</small></div></Link>)}</div>
-    {[...counts, fleet, gps].some((q) => q.isError) && <p role="alert" className="error">Certains indicateurs ne sont pas disponibles. Les tirets signalent les données non reçues.</p>}
+    {[...counts, fleet, gps, ...operationalQueries].some((q) => q.isError) && <p role="alert" className="error">Certains indicateurs ne sont pas disponibles. Les tirets signalent les données non reçues.</p>}
     <div className="card">
       <h2>Indicateurs de pilotage</h2>
       <p className="muted small">Périmètre sélectionné · instantané, sans estimation de disponibilité historique.</p>
