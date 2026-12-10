@@ -27,6 +27,8 @@ def sensor_deviation(
             or row.sensor_id != current.sensor_id
             or row.measurement_id in seen
             or row.measured_at.utcoffset() is None
+            or row.received_at.utcoffset() is None
+            or row.received_at > current.measured_at
             or row.measured_at >= current.measured_at
             or row.pressure_kpa is None
         ):
