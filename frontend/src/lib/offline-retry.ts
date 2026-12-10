@@ -22,7 +22,7 @@ export function decideRetry(
   if (status === 403) return { action: "reject", reason: "forbidden" };
   if (status === 409) return { action: "reject", reason: "conflict" };
   if (status === 422) return { action: "reject", reason: "invalid" };
-  if (status !== null && status >= 400 && status < 500 && status !== 429) {
+  if (status !== null && status >= 300 && status < 500 && status !== 408 && status !== 429) {
     return { action: "reject", reason: "client_error" };
   }
   // Backoff plafonné à 60 s. Les erreurs réseau, 429 et 5xx sont transitoires.
