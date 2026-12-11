@@ -1653,6 +1653,7 @@ permissions:
       - { method: GET, path: /iot/sensors, shape: collection, success: 200 }
       - { method: GET, path: '/iot/sensors/{sensor_id}/history', shape: item, success: 200 }
       - { method: GET, path: '/iot/sensors/{sensor_id}/reviews', shape: item, success: 200 }
+      - { method: GET, path: '/iot/sensors/{sensor_id}/review-decisions', shape: item, success: 200 }
     grants:
       TENANT_ADMIN: [TENANT]
       DIRECTION: [TENANT]
@@ -1677,6 +1678,18 @@ permissions:
       - { method: POST, path: /iot/sensors, shape: collection, success: 201 }
     audit: { action: iot.gateway.create }
     grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE], WORKSHOP_CHIEF: [TENANT, SITE] }
+  iot.review.decide:
+    tranche: 2a
+    kind: create
+    site_bound: true
+    routes:
+      - { method: POST, path: /iot/review-decisions, shape: item, success: 200 }
+    audit: { action: iot.review.decide }
+    grants:
+      TENANT_ADMIN: [TENANT]
+      OPS_MANAGER: [TENANT, SITE]
+      WORKSHOP_CHIEF: [TENANT, SITE]
+      HSE: [TENANT, SITE]
 
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.

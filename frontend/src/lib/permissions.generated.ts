@@ -1405,6 +1405,23 @@ export const GRANTS = {
       "SITE"
     ]
   },
+  "iot.review.decide": {
+    "HSE": [
+      "TENANT",
+      "SITE"
+    ],
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ],
+    "WORKSHOP_CHIEF": [
+      "TENANT",
+      "SITE"
+    ]
+  },
   "legal.contract.create": {
     "OPS_MANAGER": [
       "TENANT",

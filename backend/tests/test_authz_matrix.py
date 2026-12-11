@@ -73,6 +73,12 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
         "responsible_user_id": "00000000-0000-0000-0000-000000000098",
     },
     ("POST", "/gps/alerts/{gps_alert_id}/acknowledge"): {},
+    ("POST", "/iot/review-decisions"): {
+        "measurement_id": "00000000-0000-4000-8000-0000000000aa",
+        "review_code": "LOW_PRESSURE",
+        "action": "QUALIFIED",
+        "note": "Qualification du tour RBAC",
+    },
     ("PUT", "/sites/{site_id}/gps-policy"): {"speed_limit_kmh": 40},
     ("PUT", "/me/alert-notifications"): {"email_enabled": False, "sms_enabled": False},
     ("POST", "/fuel/pumps/{fuel_pump_id}/anomaly-cases"): {
@@ -244,6 +250,10 @@ SAMPLE_QUERIES: dict[tuple[str, str], dict[str, str]] = {
         "end": "2026-12-02T00:00:00Z",
     },
     ("GET", "/iot/sensors/{sensor_id}/reviews"): {
+        "start": "2026-12-01T00:00:00Z",
+        "end": "2026-12-02T00:00:00Z",
+    },
+    ("GET", "/iot/sensors/{sensor_id}/review-decisions"): {
         "start": "2026-12-01T00:00:00Z",
         "end": "2026-12-02T00:00:00Z",
     },

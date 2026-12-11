@@ -26,3 +26,18 @@ it("annonce explicitement l'absence d'événements en anglais", () => {
     "No physical review events in this sample.",
   );
 });
+
+it("affiche la décision enregistrée et la prochaine action humaine", () => {
+  const html = renderToStaticMarkup(
+    <WheelReviewPanel
+      rows={[row]}
+      locale="fr"
+      canDecide
+      decisions={[{ measurement_id: row.measurement_id, review_code: row.review_code, action: "QUALIFIED", note: "Seuil" }]}
+      onDecide={() => undefined}
+    />,
+  );
+  expect(html).toContain("Qualifiée");
+  expect(html).toContain("M&#x27;affecter");
+  expect(html).toContain("sans alarme de sécurité en temps réel");
+});
