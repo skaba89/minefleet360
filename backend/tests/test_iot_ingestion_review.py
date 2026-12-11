@@ -13,6 +13,7 @@ from app.iot.models import IoTGateway, IoTGatewayCredential, IoTManufacturer, Io
 from app.iot.persisted_deviation import persisted_sensor_deviation
 from app.iot.pressure_deviation import PressureDeviation
 from app.iot.tpms_adapter import adapt_tpms
+from app.iot.tpms_request import TpmsRequest
 from app.iot.wheel_review_rules import ReviewLimits
 from tests.conftest import Api
 
@@ -58,7 +59,9 @@ def test_authenticated_ingestion_review_replay_and_revocation(api: Api) -> None:
         )
         db.add_all([sensor, credential])
         db.flush()
-        event = adapt_tpms(external_event_id="event-1", measured_at=now, pressure=5, unit="bar")
+        event = TpmsRequest(
+            external_event_id="event-1", measured_at=now, pressure=5, unit="bar"
+        ).to_measurement()
 
         def submit(token: str, measurement: WheelMeasurement):
             return ingest_and_review(
