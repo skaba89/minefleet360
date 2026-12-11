@@ -29,6 +29,12 @@ def test_sensor_baseline_excludes_unrelated_and_future_samples() -> None:
     foreign.tenant_id = uuid4()
     simulated = row(2000, -5)
     simulated.source_kind = "SIMULATED"
-    history.extend([foreign, simulated, row(2000, 1), history[0]])
+    delayed = row(2000, -6)
+    delayed.received_at = now + timedelta(seconds=1)
+    naive = row(2000, -7)
+    naive.measured_at = naive.measured_at.replace(tzinfo=None)
+    other_sensor = row(2000, -8)
+    other_sensor.sensor_id = uuid4()
+    history.extend([foreign, simulated, row(2000, 1), history[0], delayed, naive, other_sensor])
     assert sensor_deviation(current, history, minimum_samples=3) == PressureDeviation(-60, 3)
     assert sensor_deviation(current, history, minimum_samples=4) is None
