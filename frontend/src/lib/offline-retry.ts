@@ -11,7 +11,7 @@ export function decideRetry(
   attempts: number,
   retryAfterSeconds?: number,
 ): RetryDecision {
-  if (!Number.isInteger(attempts) || attempts < 0) {
+  if (!Number.isSafeInteger(attempts) || attempts < 0) {
     throw new RangeError("attempts doit être un entier positif ou nul");
   }
   if (status !== null && (!Number.isInteger(status) || status < 100 || status > 599)) {
@@ -28,7 +28,8 @@ export function decideRetry(
   // Backoff plafonné à 60 s. Les erreurs réseau, 429 et 5xx sont transitoires.
   const backoff = Math.min(60_000, 1_000 * 2 ** Math.min(attempts, 6));
   const retryAfter = Number.isFinite(retryAfterSeconds)
-    ? Math.max(0, Math.min(60_000, (retryAfterSeconds ?? 0) * 1_000))
+    ? Math.max(0, Math.ceil((retryAfterSeconds ?? 0) * 1_000))
     : 0;
+  if (!Number.isSafeInteger(retryAfter)) throw new RangeError("Délai serveur invalide");
   return { action: "retry", delayMs: Math.max(backoff, retryAfter) };
 }
