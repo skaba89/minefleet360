@@ -10,6 +10,7 @@ from app.iot.ingestion_review import ingest_and_review
 from app.iot.machine_credentials import issue_machine_credential
 from app.iot.measurements import WheelMeasurement
 from app.iot.models import IoTGateway, IoTGatewayCredential, IoTManufacturer, IoTSensor
+from app.iot.tpms_adapter import adapt_tpms
 from app.iot.wheel_review_rules import ReviewLimits
 from tests.conftest import Api
 
@@ -55,12 +56,7 @@ def test_authenticated_ingestion_review_replay_and_revocation(api: Api) -> None:
         )
         db.add_all([sensor, credential])
         db.flush()
-        event = WheelMeasurement(
-            external_event_id="event-1",
-            measured_at=now,
-            sensor_kind="TPMS",
-            pressure_kpa=500,
-        )
+        event = adapt_tpms(external_event_id="event-1", measured_at=now, pressure=5, unit="bar")
 
         def submit(token: str, measurement: WheelMeasurement):
             return ingest_and_review(
@@ -81,7 +77,8 @@ def test_authenticated_ingestion_review_replay_and_revocation(api: Api) -> None:
         assert first is not None
         assert first[0] == "NEW"
         assert first[2] == ("LOW_PRESSURE",)
-        assert submit(secret, event) == ("REPLAY", first[1], ())
+        equivalent = adapt_tpms(external_event_id="event-1", measured_at=now, pressure=500, unit="kPa")
+        assert submit(secret, equivalent) == ("REPLAY", first[1], ())
         changed = event.model_copy(update={"pressure_kpa": 800})
         assert submit(secret, changed) == ("CONFLICT", first[1], ())
         db.execute(
