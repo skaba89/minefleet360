@@ -23,6 +23,8 @@ describe("politique de rejeu des opérations terrain", () => {
     expect(decideRetry(null, 0)).toEqual({ action: "retry", delayMs: 1000 });
     expect(decideRetry(500, 2)).toEqual({ action: "retry", delayMs: 4000 });
     expect(decideRetry(429, 0, 15)).toEqual({ action: "retry", delayMs: 15000 });
+    expect(decideRetry(429, 0, 120)).toEqual({ action: "retry", delayMs: 120000 });
+    expect(decideRetry(503, 0, 1.0001)).toEqual({ action: "retry", delayMs: 1001 });
     expect(decideRetry(408, 0)).toEqual({ action: "retry", delayMs: 1000 });
     expect(decideRetry(302, 0)).toEqual({ action: "reject", reason: "client_error" });
     expect(decideRetry(503, 20)).toEqual({ action: "retry", delayMs: 60000 });
