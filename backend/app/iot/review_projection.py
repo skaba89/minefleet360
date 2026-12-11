@@ -6,14 +6,12 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.iot.schemas import SourceKind
-
 
 class WheelReviewEvent(BaseModel):
     measurement_id: UUID
     site_id: UUID
     sensor_id: UUID
-    source_kind: SourceKind
+    source_kind: Literal["PHYSICAL"]
     measured_at: datetime
     evaluated_at: datetime
     review_code: Literal[
