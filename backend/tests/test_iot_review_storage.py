@@ -13,7 +13,7 @@ from app.core.db import new_session
 from app.core.errors import AppError
 from app.core.tenancy import set_tenant_context
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor, IoTWheelMeasurement
-from app.iot.review_access import authorized_review_history
+from app.iot.review_access import authorized_review_history, authorized_sensor_reviews
 from app.iot.review_storage import persist_review_events
 from app.iot.wheel_review_rules import ReviewLimits
 from tests.conftest import Api
@@ -95,6 +95,48 @@ def test_review_storage_roundtrip(api: Api) -> None:
             authorized_review_history(
                 wide_auth, site_id=other.sites["S1"], start=now, end=now + timedelta(seconds=1)
             )
+        assert (
+            authorized_sensor_reviews(
+                auth, sensor_id=sensor.sensor_id, start=now, end=now + timedelta(seconds=1)
+            )
+            == rows
+        )
+        denied = Authorized(
+            principal,
+            PermissionScope("iot.registry.manage", False, frozenset({site}), frozenset()),
+            db,
+            FrozenClock(now),
+        )
+        with pytest.raises(AppError) as denied_review:
+            authorized_sensor_reviews(
+                denied, sensor_id=sensor.sensor_id, start=now, end=now + timedelta(seconds=1)
+            )
+        assert denied_review.value.code == "PERMISSION_DENIED"
+        outside_site = Authorized(
+            principal,
+            PermissionScope("iot.registry.read", False, frozenset({tenant.sites["S2"]}), frozenset()),
+            db,
+            FrozenClock(now),
+        )
+        with pytest.raises(AppError) as hidden_site:
+            authorized_sensor_reviews(
+                outside_site, sensor_id=sensor.sensor_id, start=now, end=now + timedelta(seconds=1)
+            )
+        assert hidden_site.value.code == "NOT_FOUND"
+        other_auth = Authorized(
+            Principal(uuid4(), other.tenant_id, "CUSTOMER", uuid4(), ()),
+            PermissionScope("iot.registry.read", True, frozenset(), frozenset()),
+            db,
+            FrozenClock(now),
+        )
+        with pytest.raises(AppError) as foreign_tenant:
+            authorized_sensor_reviews(
+                other_auth, sensor_id=sensor.sensor_id, start=now, end=now + timedelta(seconds=1)
+            )
+        assert foreign_tenant.value.code == "NOT_FOUND"
+        with pytest.raises(AppError) as unknown_sensor:
+            authorized_sensor_reviews(auth, sensor_id=uuid4(), start=now, end=now + timedelta(seconds=1))
+        assert unknown_sensor.value.code == "NOT_FOUND"
         assert len(rows) == 1
         assert rows[0].measurement_id == mid
         assert rows[0].source_kind == "PHYSICAL"

@@ -14,6 +14,8 @@ from app.iot import service
 from app.iot.history_access import authorized_wheel_history
 from app.iot.history_projection import WheelHistoryPoint
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor
+from app.iot.review_access import authorized_sensor_reviews
+from app.iot.review_projection import WheelReviewEvent
 from app.iot.schemas import (
     GatewayCreate,
     GatewayOut,
@@ -105,3 +107,14 @@ def wheel_history(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[WheelHistoryPoint]:
     return authorized_wheel_history(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)
+
+
+@router.get("/sensors/{sensor_id}/reviews", response_model=list[WheelReviewEvent])
+def sensor_reviews(
+    sensor_id: UUID,
+    auth: Read,
+    start: datetime,
+    end: datetime,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> list[WheelReviewEvent]:
+    return authorized_sensor_reviews(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)

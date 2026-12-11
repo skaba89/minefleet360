@@ -5,6 +5,7 @@ import { get, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState, Pager } from "../components/common";
 import { WheelHistoryPanel } from "../components/WheelHistoryPanel";
+import { WheelReviewPanel, type ReviewRow } from "../components/WheelReviewPanel";
 import { can } from "../lib/permissions";
 import { useSites } from "../site/SiteContext";
 import { sensorLabel, type SensorLocale } from "../lib/iotSensorLabels";
@@ -50,13 +51,24 @@ export function IoTRegistryPage() {
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
+  const reviews = useQuery({
+    queryKey: ["iot-wheel-reviews", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd, historyHours],
+    queryFn: () => read("/iot/sensors/{sensor_id}/reviews", {
+      path: { sensor_id: selectedSensor!.sensor_id },
+      query: { start: new Date(Date.parse(historyEnd) - historyHours * 60 * 60 * 1000).toISOString(), end: historyEnd, limit: 100 },
+    }),
+    enabled: allowed && !!selectedSensor && !!historyEnd,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
   if (!allowed) return <AccessDenied />;
   const dateLocale = en ? "en-GB" : "fr-FR";
   const gatewayRows = gateways.data?.items ?? [];
   const sensorRows = sensors.data?.items ?? [];
   return (
     <section>
-      <div className="page-head"><div><h1>{en ? "Smart Wheel Safety — IoT equipment" : "Smart Wheel Safety — équipements IoT"}</h1><p className="muted">{en ? "Inventory and measurement history" : "Inventaire et historique des mesures"}</p></div></div>
+      <div className="page-head"><div><h1>{en ? "Smart Wheel Safety — IoT equipment" : "Smart Wheel Safety — équipements IoT"}</h1><p className="muted">{en ? "Inventory, measurement history and observations for review" : "Inventaire, historique des mesures et observations à examiner"}</p></div></div>
       <label>{en ? "Language" : "Langue"}{" "}
         <select value={locale} onChange={(event) => setLocale(event.target.value === "en" ? "en" : "fr")}>
           <option value="fr">Français</option><option value="en">English</option>
@@ -110,6 +122,7 @@ export function IoTRegistryPage() {
         <button type="button" onClick={() => setSelection(null)}>{en ? "Close history" : "Fermer l’historique"}</button>
         <button type="button" onClick={() => setSelection({ sensorId: selectedSensor.sensor_id, end: new Date().toISOString(), context })}>{en ? "Refresh history" : "Actualiser l’historique"}</button>
         {history.isFetching ? <p role="status">{en ? "Loading history…" : "Chargement de l’historique…"}</p> : history.isError ? <p role="alert">{en ? "History unavailable." : "Historique indisponible."}</p> : history.isSuccess ? <>{history.data.length === 500 && <p role="status">{en ? "Record limit reached. Select a shorter period to inspect recent measurements." : "Limite de relevés atteinte. Sélectionnez une période plus courte pour consulter les mesures récentes."}</p>}<WheelHistoryPanel rows={history.data} locale={locale} /></> : null}
+        {reviews.isFetching ? <p role="status">{en ? "Loading review observations…" : "Chargement des observations à examiner…"}</p> : reviews.isError ? <p role="alert">{en ? "Review observations unavailable." : "Observations à examiner indisponibles."}</p> : reviews.isSuccess ? <>{reviews.data.length === 100 && <p role="status">{en ? "Review observation limit reached for this period." : "Limite d’observations à examiner atteinte pour cette période."}</p>}<WheelReviewPanel rows={reviews.data.map((row): ReviewRow => ({ measurement_id: row.measurement_id, sensor_id: row.sensor_id, site_id: row.site_id, source_kind: row.source_kind, review_code: row.review_code, evaluated_at: row.evaluated_at }))} locale={locale} /></> : null}
       </section>}
     </section>
   );
