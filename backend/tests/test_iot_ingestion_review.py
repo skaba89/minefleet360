@@ -9,7 +9,9 @@ from app.core.tenancy import set_tenant_context
 from app.iot.ingestion_review import ingest_and_review
 from app.iot.machine_credentials import issue_machine_credential
 from app.iot.measurements import WheelMeasurement
-from app.iot.models import IoTGateway, IoTGatewayCredential, IoTManufacturer, IoTSensor
+from app.iot.models import IoTGateway, IoTGatewayCredential, IoTManufacturer, IoTSensor, IoTWheelMeasurement
+from app.iot.persisted_deviation import persisted_sensor_deviation
+from app.iot.pressure_deviation import PressureDeviation
 from app.iot.tpms_adapter import adapt_tpms
 from app.iot.wheel_review_rules import ReviewLimits
 from tests.conftest import Api
@@ -88,4 +90,41 @@ def test_authenticated_ingestion_review_replay_and_revocation(api: Api) -> None:
         assert submit(secret, event) is None
         assert db.scalar(text("SELECT count(*) FROM iot_wheel_measurement")) == 1
         assert db.scalar(text("SELECT count(*) FROM iot_wheel_review_event")) == 1
+        for index, pressure in enumerate((780, 800, 820), start=1):
+            instant = now - timedelta(minutes=index)
+            db.add(
+                IoTWheelMeasurement(
+                    tenant_id=tenant.tenant_id,
+                    site_id=site,
+                    sensor_id=sensor.sensor_id,
+                    source_kind="PHYSICAL",
+                    sensor_kind="TPMS",
+                    external_event_id=f"historical-{index}",
+                    digest="a" * 64,
+                    measured_at=instant,
+                    received_at=instant,
+                    pressure_kpa=pressure,
+                )
+            )
+        db.flush()
+        result = persisted_sensor_deviation(
+            db,
+            tenant_id=tenant.tenant_id,
+            site_id=site,
+            measurement_id=first[1],
+            start=now - timedelta(hours=1),
+            minimum_samples=3,
+        )
+        assert result == PressureDeviation(-300, 15)
+        assert (
+            persisted_sensor_deviation(
+                db,
+                tenant_id=tenant.tenant_id,
+                site_id=tenant.sites["S2"],
+                measurement_id=first[1],
+                start=now - timedelta(hours=1),
+                minimum_samples=3,
+            )
+            is None
+        )
         db.rollback()
