@@ -13,7 +13,7 @@ from app.core.db import new_session
 from app.core.errors import AppError
 from app.core.tenancy import set_tenant_context
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor, IoTWheelMeasurement
-from app.iot.review_access import authorized_review_history
+from app.iot.review_access import authorized_review_history, authorized_sensor_reviews
 from app.iot.review_storage import persist_review_events
 from app.iot.wheel_review_rules import ReviewLimits
 from tests.conftest import Api
@@ -95,6 +95,11 @@ def test_review_storage_roundtrip(api: Api) -> None:
             authorized_review_history(
                 wide_auth, site_id=other.sites["S1"], start=now, end=now + timedelta(seconds=1)
             )
+        assert authorized_sensor_reviews(
+            auth, sensor_id=sensor.sensor_id, start=now, end=now + timedelta(seconds=1)
+        ) == rows
+        with pytest.raises(AppError):
+            authorized_sensor_reviews(auth, sensor_id=uuid4(), start=now, end=now + timedelta(seconds=1))
         assert len(rows) == 1
         assert rows[0].measurement_id == mid
         assert rows[0].source_kind == "PHYSICAL"
