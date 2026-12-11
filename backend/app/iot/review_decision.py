@@ -16,7 +16,6 @@ from app.audit.contracts import record
 from app.authz.dependencies import Authorized
 from app.core.errors import AppError
 from app.core.http import StrictModel
-from app.core.tenancy import set_tenant_context
 from app.identity.models import UserAccount
 from app.iot.models import IoTSensor
 
@@ -89,42 +88,41 @@ def record_review_decision(auth: Authorized, body: ReviewDecisionCreate) -> Whee
     decision_id = uuid4()
     recorded_at = auth.clock.now()
     try:
-        auth.db.execute(
-            text(
-                "INSERT INTO iot_wheel_review_decision ("
-                "decision_id, tenant_id, site_id, measurement_id, review_code, action, "
-                "assignee_user_id, note, actor_user_id, recorded_at"
-                ") VALUES ("
-                ":decision_id, :tenant, :site, :measurement, :code, :action, "
-                ":assignee, :note, :actor, :recorded_at)"
-            ),
-            {
-                "decision_id": decision_id,
-                "tenant": auth.tenant_id,
-                "site": visible.site_id,
-                "measurement": body.measurement_id,
-                "code": body.review_code,
-                "action": body.action,
-                "assignee": body.assignee_user_id,
-                "note": body.note,
-                "actor": auth.user_id,
-                "recorded_at": recorded_at,
-            },
-        )
-        record(
-            auth.db,
-            tenant_id=auth.tenant_id,
-            actor_user_id=auth.user_id,
-            action="iot.review.decide",
-            entity_type="iot_wheel_review_decision",
-            entity_id=decision_id,
-            site_id=visible.site_id,
-            after={"action": body.action, "review_code": body.review_code},
-        )
+        with auth.db.begin_nested():
+            auth.db.execute(
+                text(
+                    "INSERT INTO iot_wheel_review_decision ("
+                    "decision_id, tenant_id, site_id, measurement_id, review_code, action, "
+                    "assignee_user_id, note, actor_user_id, recorded_at"
+                    ") VALUES ("
+                    ":decision_id, :tenant, :site, :measurement, :code, :action, "
+                    ":assignee, :note, :actor, :recorded_at)"
+                ),
+                {
+                    "decision_id": decision_id,
+                    "tenant": auth.tenant_id,
+                    "site": visible.site_id,
+                    "measurement": body.measurement_id,
+                    "code": body.review_code,
+                    "action": body.action,
+                    "assignee": body.assignee_user_id,
+                    "note": body.note,
+                    "actor": auth.user_id,
+                    "recorded_at": recorded_at,
+                },
+            )
+            record(
+                auth.db,
+                tenant_id=auth.tenant_id,
+                actor_user_id=auth.user_id,
+                action="iot.review.decide",
+                entity_type="iot_wheel_review_decision",
+                entity_id=decision_id,
+                site_id=visible.site_id,
+                after={"action": body.action, "review_code": body.review_code},
+            )
         auth.db.commit()
     except IntegrityError:
-        auth.db.rollback()
-        set_tenant_context(auth.db, auth.tenant_id)
         raced = _existing(auth, body.measurement_id, body.review_code).get(body.action)
         if raced is not None and raced.note == body.note and raced.assignee_user_id == body.assignee_user_id:
             return raced
