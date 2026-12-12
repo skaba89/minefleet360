@@ -1,0 +1,212 @@
+"""Append-only human decisions on a physical wheel review.
+
+The review event itself is never updated. Each action is recorded once.
+Repeating the same action with the same note and assignee returns the existing row.
+"""
+
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
+
+from app.audit.contracts import record
+from app.authz.dependencies import Authorized
+from app.core.errors import AppError
+from app.core.http import StrictModel
+from app.identity.models import UserAccount
+from app.iot.models import IoTSensor
+
+ReviewCode = Literal[
+    "SIGNAL_REVIEW",
+    "INVALID_PRESSURE",
+    "LOW_PRESSURE",
+    "HIGH_PRESSURE",
+    "INVALID_TEMPERATURE",
+    "HIGH_TEMPERATURE",
+    "LOOSENING_REVIEW",
+]
+ReviewAction = Literal["QUALIFIED", "ASSIGNED", "ACKNOWLEDGED", "RESOLVED"]
+_ORDER: tuple[ReviewAction, ...] = ("QUALIFIED", "ASSIGNED", "ACKNOWLEDGED", "RESOLVED")
+
+
+class ReviewDecisionCreate(StrictModel):
+    measurement_id: UUID
+    review_code: ReviewCode
+    action: ReviewAction
+    note: str = Field(min_length=1, max_length=500)
+    assignee_user_id: UUID | None = None
+
+
+class WheelReviewDecision(BaseModel):
+    decision_id: UUID
+    measurement_id: UUID
+    site_id: UUID
+    review_code: ReviewCode
+    action: ReviewAction
+    assignee_user_id: UUID | None
+    note: str
+    actor_user_id: UUID
+    recorded_at: datetime
+
+
+def record_review_decision(auth: Authorized, body: ReviewDecisionCreate) -> WheelReviewDecision:
+    if auth.scope.permission != "iot.review.decide":
+        raise AppError("PERMISSION_DENIED")
+    if (body.action == "ASSIGNED") != (body.assignee_user_id is not None):
+        raise AppError("VALIDATION_ERROR", details=[{"field": "assignee_user_id"}])
+    params = {"tenant": auth.tenant_id, "measurement": body.measurement_id, "code": body.review_code}
+    visible = auth.db.execute(
+        text(
+            "SELECT site_id FROM iot_wheel_review_event "
+            "WHERE tenant_id = :tenant AND measurement_id = :measurement AND review_code = :code"
+        ),
+        params,
+    ).one_or_none()
+    if visible is None or (not auth.scope.tenant_wide and visible.site_id not in auth.scope.site_ids):
+        raise AppError("NOT_FOUND")
+    auth.db.execute(
+        text(
+            "SELECT pg_advisory_xact_lock(hashtextextended("
+            "CAST(:tenant AS text) || '/' || CAST(:measurement AS text) || '/' || :code, 14))"
+        ),
+        params,
+    )
+    if body.assignee_user_id is not None and not _active_assignee(auth, body.assignee_user_id):
+        raise AppError("NOT_FOUND", details=[{"field": "assignee_user_id"}])
+    existing = _existing(auth, body.measurement_id, body.review_code)
+    current = existing.get(body.action)
+    if current is not None:
+        if current.note == body.note and current.assignee_user_id == body.assignee_user_id:
+            return current
+        raise AppError("CONFLICT")
+    previous = _ORDER[_ORDER.index(body.action) - 1] if body.action != "QUALIFIED" else None
+    if previous is not None and previous not in existing:
+        raise AppError("CONFLICT")
+    decision_id = uuid4()
+    recorded_at = auth.clock.now()
+    try:
+        with auth.db.begin_nested():
+            auth.db.execute(
+                text(
+                    "INSERT INTO iot_wheel_review_decision ("
+                    "decision_id, tenant_id, site_id, measurement_id, review_code, action, "
+                    "assignee_user_id, note, actor_user_id, recorded_at"
+                    ") VALUES ("
+                    ":decision_id, :tenant, :site, :measurement, :code, :action, "
+                    ":assignee, :note, :actor, :recorded_at)"
+                ),
+                {
+                    "decision_id": decision_id,
+                    "tenant": auth.tenant_id,
+                    "site": visible.site_id,
+                    "measurement": body.measurement_id,
+                    "code": body.review_code,
+                    "action": body.action,
+                    "assignee": body.assignee_user_id,
+                    "note": body.note,
+                    "actor": auth.user_id,
+                    "recorded_at": recorded_at,
+                },
+            )
+            record(
+                auth.db,
+                tenant_id=auth.tenant_id,
+                actor_user_id=auth.user_id,
+                action="iot.review.decide",
+                entity_type="iot_wheel_review_decision",
+                entity_id=decision_id,
+                site_id=visible.site_id,
+                after={"action": body.action, "review_code": body.review_code},
+            )
+        auth.db.commit()
+    except IntegrityError:
+        raced = _existing(auth, body.measurement_id, body.review_code).get(body.action)
+        if raced is not None and raced.note == body.note and raced.assignee_user_id == body.assignee_user_id:
+            return raced
+        raise AppError("CONFLICT") from None
+    return WheelReviewDecision(
+        decision_id=decision_id,
+        measurement_id=body.measurement_id,
+        site_id=visible.site_id,
+        review_code=body.review_code,
+        action=body.action,
+        assignee_user_id=body.assignee_user_id,
+        note=body.note,
+        actor_user_id=auth.user_id,
+        recorded_at=recorded_at,
+    )
+
+
+def list_sensor_review_decisions(
+    auth: Authorized, *, sensor_id: UUID, start: datetime, end: datetime, limit: int = 100
+) -> list[WheelReviewDecision]:
+    if auth.scope.permission != "iot.registry.read":
+        raise AppError("PERMISSION_DENIED")
+    if start.utcoffset() is None or end.utcoffset() is None or start >= end or not 1 <= limit <= 500:
+        raise AppError("VALIDATION_ERROR")
+    if end.astimezone(UTC) - start.astimezone(UTC) > timedelta(days=31):
+        raise AppError("VALIDATION_ERROR")
+    query = select(IoTSensor.site_id).where(
+        IoTSensor.tenant_id == auth.tenant_id, IoTSensor.sensor_id == sensor_id
+    )
+    if not auth.scope.tenant_wide:
+        query = query.where(IoTSensor.site_id.in_(auth.scope.site_ids))
+    site_id = auth.db.scalar(query)
+    if site_id is None:
+        raise AppError("NOT_FOUND")
+    rows = auth.db.execute(
+        text(
+            "SELECT d.decision_id, d.measurement_id, d.site_id, d.review_code, d.action, "
+            "d.assignee_user_id, d.note, d.actor_user_id, d.recorded_at "
+            "FROM iot_wheel_review_decision d "
+            "JOIN iot_wheel_review_event e ON e.tenant_id = d.tenant_id "
+            "AND e.measurement_id = d.measurement_id AND e.review_code = d.review_code "
+            "AND e.site_id = d.site_id "
+            "JOIN iot_wheel_measurement m ON m.tenant_id = e.tenant_id "
+            "AND m.measurement_id = e.measurement_id AND m.site_id = e.site_id "
+            "WHERE d.tenant_id = :tenant AND m.sensor_id = :sensor AND m.site_id = :site "
+            "AND m.source_kind = 'PHYSICAL' "
+            "AND e.evaluated_at >= :start AND e.evaluated_at < :end "
+            "ORDER BY d.recorded_at, d.decision_id LIMIT :limit"
+        ),
+        {
+            "tenant": auth.tenant_id,
+            "sensor": sensor_id,
+            "site": site_id,
+            "start": start,
+            "end": end,
+            "limit": limit,
+        },
+    ).mappings()
+    return [WheelReviewDecision.model_validate(dict(row)) for row in rows]
+
+
+def _active_assignee(auth: Authorized, user_id: UUID) -> bool:
+    return (
+        auth.db.scalar(
+            select(UserAccount.user_account_id).where(
+                UserAccount.user_account_id == user_id,
+                UserAccount.tenant_id == auth.tenant_id,
+                UserAccount.status == "ACTIVE",
+                UserAccount.anonymized_at.is_(None),
+            )
+        )
+        is not None
+    )
+
+
+def _existing(auth: Authorized, measurement_id: UUID, review_code: str) -> dict[str, WheelReviewDecision]:
+    rows = auth.db.execute(
+        text(
+            "SELECT decision_id, measurement_id, site_id, review_code, action, "
+            "assignee_user_id, note, actor_user_id, recorded_at "
+            "FROM iot_wheel_review_decision "
+            "WHERE tenant_id = :tenant AND measurement_id = :measurement AND review_code = :code"
+        ),
+        {"tenant": auth.tenant_id, "measurement": measurement_id, "code": review_code},
+    ).mappings()
+    found = [WheelReviewDecision.model_validate(dict(row)) for row in rows]
+    return {item.action: item for item in found}

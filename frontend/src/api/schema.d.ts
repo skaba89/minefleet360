@@ -1443,6 +1443,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iot/review-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Review Decision */
+        post: operations["create_review_decision_api_v1_iot_review_decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iot/sensors": {
         parameters: {
             query?: never;
@@ -1470,6 +1487,23 @@ export interface paths {
         };
         /** Wheel History */
         get: operations["wheel_history_api_v1_iot_sensors__sensor_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iot/sensors/{sensor_id}/review-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sensor Review Decisions */
+        get: operations["sensor_review_decisions_api_v1_iot_sensors__sensor_id__review_decisions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9431,6 +9465,28 @@ export interface components {
             /** Sites */
             sites: components["schemas"]["SiteMargin"][];
         };
+        /** ReviewDecisionCreate */
+        ReviewDecisionCreate: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "QUALIFIED" | "ASSIGNED" | "ACKNOWLEDGED" | "RESOLVED";
+            /** Assignee User Id */
+            assignee_user_id?: string | null;
+            /**
+             * Measurement Id
+             * Format: uuid
+             */
+            measurement_id: string;
+            /** Note */
+            note: string;
+            /**
+             * Review Code
+             * @enum {string}
+             */
+            review_code: "SIGNAL_REVIEW" | "INVALID_PRESSURE" | "LOW_PRESSURE" | "HIGH_PRESSURE" | "INVALID_TEMPERATURE" | "HIGH_TEMPERATURE" | "LOOSENING_REVIEW";
+        };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
             /** Role Code */
@@ -11750,6 +11806,48 @@ export interface components {
             temperature_c: number | null;
             /** Wheel Loose */
             wheel_loose: boolean | null;
+        };
+        /** WheelReviewDecision */
+        WheelReviewDecision: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "QUALIFIED" | "ASSIGNED" | "ACKNOWLEDGED" | "RESOLVED";
+            /**
+             * Actor User Id
+             * Format: uuid
+             */
+            actor_user_id: string;
+            /** Assignee User Id */
+            assignee_user_id: string | null;
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /**
+             * Measurement Id
+             * Format: uuid
+             */
+            measurement_id: string;
+            /** Note */
+            note: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /**
+             * Review Code
+             * @enum {string}
+             */
+            review_code: "SIGNAL_REVIEW" | "INVALID_PRESSURE" | "LOW_PRESSURE" | "HIGH_PRESSURE" | "INVALID_TEMPERATURE" | "HIGH_TEMPERATURE" | "LOOSENING_REVIEW";
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
         };
         /** WheelReviewEvent */
         WheelReviewEvent: {
@@ -15582,6 +15680,41 @@ export interface operations {
             };
         };
     };
+    create_review_decision_api_v1_iot_review_decisions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecisionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WheelReviewDecision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sensors_api_v1_iot_sensors_get: {
         parameters: {
             query?: {
@@ -15675,6 +15808,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WheelHistoryPoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sensor_review_decisions_api_v1_iot_sensors__sensor_id__review_decisions_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                sensor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WheelReviewDecision"][];
                 };
             };
             /** @description Validation Error */

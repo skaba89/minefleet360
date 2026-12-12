@@ -15,6 +15,12 @@ from app.iot.history_access import authorized_wheel_history
 from app.iot.history_projection import WheelHistoryPoint
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor
 from app.iot.review_access import authorized_sensor_reviews
+from app.iot.review_decision import (
+    ReviewDecisionCreate,
+    WheelReviewDecision,
+    list_sensor_review_decisions,
+    record_review_decision,
+)
 from app.iot.review_projection import WheelReviewEvent
 from app.iot.schemas import (
     GatewayCreate,
@@ -29,6 +35,7 @@ router = APIRouter(prefix="/iot", tags=["iot"], route_class=SecuredRoute)
 
 Read = Annotated[Authorized, Depends(Require("iot.registry.read"))]
 Manage = Annotated[Authorized, Depends(Require("iot.registry.manage"))]
+Decide = Annotated[Authorized, Depends(Require("iot.review.decide"))]
 ManufacturerManage = Annotated[Authorized, Depends(Require("iot.manufacturer.create"))]
 
 
@@ -118,3 +125,19 @@ def sensor_reviews(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[WheelReviewEvent]:
     return authorized_sensor_reviews(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)
+
+
+@router.get("/sensors/{sensor_id}/review-decisions", response_model=list[WheelReviewDecision])
+def sensor_review_decisions(
+    sensor_id: UUID,
+    auth: Read,
+    start: datetime,
+    end: datetime,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> list[WheelReviewDecision]:
+    return list_sensor_review_decisions(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)
+
+
+@router.post("/review-decisions", response_model=WheelReviewDecision)
+def create_review_decision(body: ReviewDecisionCreate, auth: Decide) -> WheelReviewDecision:
+    return record_review_decision(auth, body)

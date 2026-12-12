@@ -1,11 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { get, read, type Schemas } from "../api/client";
+import { ApiError, call, get, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState, Pager } from "../components/common";
 import { WheelHistoryPanel } from "../components/WheelHistoryPanel";
-import { WheelReviewPanel, type ReviewRow } from "../components/WheelReviewPanel";
+import { WheelReviewPanel, type ReviewAction, type ReviewRow } from "../components/WheelReviewPanel";
 import { can } from "../lib/permissions";
 import { useSites } from "../site/SiteContext";
 import { sensorLabel, type SensorLocale } from "../lib/iotSensorLabels";
@@ -51,16 +51,37 @@ export function IoTRegistryPage() {
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
+  const reviewQuery = {
+    start: historyEnd ? new Date(Date.parse(historyEnd) - historyHours * 60 * 60 * 1000).toISOString() : historyEnd,
+    end: historyEnd,
+    limit: 100,
+  };
   const reviews = useQuery({
     queryKey: ["iot-wheel-reviews", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd, historyHours],
     queryFn: () => read("/iot/sensors/{sensor_id}/reviews", {
       path: { sensor_id: selectedSensor!.sensor_id },
-      query: { start: new Date(Date.parse(historyEnd) - historyHours * 60 * 60 * 1000).toISOString(), end: historyEnd, limit: 100 },
+      query: reviewQuery,
     }),
     enabled: allowed && !!selectedSensor && !!historyEnd,
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
+  });
+  const decisions = useQuery({
+    queryKey: ["iot-review-decisions", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd, historyHours],
+    queryFn: () => read("/iot/sensors/{sensor_id}/review-decisions", {
+      path: { sensor_id: selectedSensor!.sensor_id },
+      query: reviewQuery,
+    }),
+    enabled: allowed && !!selectedSensor && !!historyEnd,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const canDecide = !!selectedSensor && can(me.grants, "iot.review.decide", selectedSensor.site_id);
+  const decide = useMutation({
+    mutationFn: (body: Schemas["ReviewDecisionCreate"]) => call("post", "/iot/review-decisions", { body }),
+    onSuccess: () => { void decisions.refetch(); },
   });
   if (!allowed) return <AccessDenied />;
   const dateLocale = en ? "en-GB" : "fr-FR";
@@ -122,7 +143,7 @@ export function IoTRegistryPage() {
         <button type="button" onClick={() => setSelection(null)}>{en ? "Close history" : "Fermer l’historique"}</button>
         <button type="button" onClick={() => setSelection({ sensorId: selectedSensor.sensor_id, end: new Date().toISOString(), context })}>{en ? "Refresh history" : "Actualiser l’historique"}</button>
         {history.isFetching ? <p role="status">{en ? "Loading history…" : "Chargement de l’historique…"}</p> : history.isError ? <p role="alert">{en ? "History unavailable." : "Historique indisponible."}</p> : history.isSuccess ? <>{history.data.length === 500 && <p role="status">{en ? "Record limit reached. Select a shorter period to inspect recent measurements." : "Limite de relevés atteinte. Sélectionnez une période plus courte pour consulter les mesures récentes."}</p>}<WheelHistoryPanel rows={history.data} locale={locale} /></> : null}
-        {reviews.isFetching ? <p role="status">{en ? "Loading review observations…" : "Chargement des observations à examiner…"}</p> : reviews.isError ? <p role="alert">{en ? "Review observations unavailable." : "Observations à examiner indisponibles."}</p> : reviews.isSuccess ? <>{reviews.data.length === 100 && <p role="status">{en ? "Review observation limit reached for this period." : "Limite d’observations à examiner atteinte pour cette période."}</p>}<WheelReviewPanel rows={reviews.data.map((row): ReviewRow => ({ measurement_id: row.measurement_id, sensor_id: row.sensor_id, site_id: row.site_id, source_kind: row.source_kind, review_code: row.review_code, evaluated_at: row.evaluated_at }))} locale={locale} /></> : null}
+        {reviews.isFetching ? <p role="status">{en ? "Loading review observations…" : "Chargement des observations à examiner…"}</p> : reviews.isError ? <p role="alert">{en ? "Review observations unavailable." : "Observations à examiner indisponibles."}</p> : reviews.isSuccess ? <>{reviews.data.length === 100 && <p role="status">{en ? "Review observation limit reached for this period." : "Limite d’observations à examiner atteinte pour cette période."}</p>}{decisions.isError && <p role="alert">{en ? "Decisions unavailable." : "Décisions indisponibles."}</p>}{decide.isError && <p role="alert">{decide.error instanceof ApiError ? decide.error.message : (en ? "Decision refused." : "Décision refusée.")}</p>}<WheelReviewPanel rows={reviews.data.map((row): ReviewRow => ({ measurement_id: row.measurement_id, sensor_id: row.sensor_id, site_id: row.site_id, source_kind: row.source_kind, review_code: row.review_code, evaluated_at: row.evaluated_at }))} decisions={(decisions.data ?? []).map((row) => ({ measurement_id: row.measurement_id, review_code: row.review_code, action: row.action, note: row.note }))} canDecide={canDecide} deciding={decide.isPending} onDecide={(row, action: ReviewAction, note) => { decide.mutate({ measurement_id: row.measurement_id, review_code: row.review_code, action, note, assignee_user_id: action === "ASSIGNED" ? me.user_account_id : null }); }} locale={locale} /></> : null}
       </section>}
     </section>
   );
