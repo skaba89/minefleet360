@@ -21,3 +21,8 @@ def test_repeated_statement_keeps_custom_plans() -> None:
         # Le réglage s'ajoute au délai de verrou existant, il ne le remplace pas.
         timeout = db.scalar(text("SELECT setting::int FROM pg_settings WHERE name = 'lock_timeout'"))
         assert timeout == get_settings().db_lock_timeout_ms
+
+
+def test_api_connections_do_not_compile_queries() -> None:
+    with new_session() as db:
+        assert db.scalar(text("SELECT current_setting('jit')")) == "off"

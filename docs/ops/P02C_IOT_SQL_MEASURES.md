@@ -32,3 +32,29 @@ Contrepartie mesurée : la planification à chaque appel ajoute environ 0,3 ms p
 ## Reproduire
 
 Sur une base **jetable** `minefleet_<lot>_test` migrée : `psql -f scripts/iot/bench_sql.sql` en super-utilisateur, puis, depuis `backend/`, `python ../scripts/iot/bench_reads.py --plans`.
+
+# Compilation JIT coupée (13 décembre 2026)
+
+## Constat
+
+La Tour de contrôle mettait 3,9 s pour 23 010 signaux ouverts. `EXPLAIN (ANALYZE)` attribue 3 526 ms sur 3 937 à la compilation JIT de 209 fonctions. PostgreSQL l'active dès que le coût **estimé** dépasse 100 000 et la refait à chaque exécution.
+
+## Correction
+
+`jit=off` sur les connexions de l'API. Volume synthétique : 10 sites, 100 000 alertes GPS, 50 000 OT, 100 000 mesures de roue, 20 000 revues jamais résolues. Deux passages alternés de 15 appels, machine partagée chargée ; médianes :
+
+| Lecture | JIT actif | JIT coupé |
+|---|---:|---:|
+| Liste, page 1 | 3 923 / 3 895 ms | 363 / 336 ms |
+| Liste, page 100 | 4 491 / 3 913 ms | 448 / 348 ms |
+| Liste, signaux du jour (661) | 99 / 125 ms | 126 / 129 ms |
+| Liste, un site (301) | 48 / 45 ms | 67 / 51 ms |
+| Synthèse des 10 sites (P03-B) | 542 / 497 ms | 321 / 270 ms |
+
+Les petites lectures ne gagnent rien : leurs écarts sont du même ordre que le bruit entre passages. Le coût restant suit le nombre de signaux ouverts ; aucun index n'est ajouté.
+
+Les traitements qui ouvrent leur propre connexion ne sont pas concernés. Non mesuré : requêtes simultanées et gros rapports d'autres modules, seuls susceptibles de tirer profit du JIT.
+
+## Reproduire
+
+Base jetable migrée et vide : `psql -f scripts/control_tower/bench.sql`, puis, depuis `backend/`, `python ../scripts/control_tower/bench_reads.py --plans`.
