@@ -5,7 +5,7 @@ import { ApiError, call, get, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState, Pager } from "../components/common";
 import { WheelHistoryPanel } from "../components/WheelHistoryPanel";
-import { WheelReviewPanel, type DecisionExtra, type ReviewAction, type ReviewRow } from "../components/WheelReviewPanel";
+import { serverReviewState, WheelReviewPanel, type DecisionExtra, type ReviewAction, type ReviewRow } from "../components/WheelReviewPanel";
 import { can } from "../lib/permissions";
 import { useSites } from "../site/SiteContext";
 import { sensorLabel, type SensorLocale } from "../lib/iotSensorLabels";
@@ -14,6 +14,8 @@ type Gateway = Schemas["GatewayOut"];
 type Sensor = Schemas["SensorOut"];
 type Page<T> = { items: T[]; total: number };
 const PAGE_SIZE = 50;
+const REVIEW_LIMIT = 100;
+const REVIEW_LIMIT_MAX = 500;
 
 export function IoTRegistryPage() {
   const me = useMe();
@@ -25,6 +27,7 @@ export function IoTRegistryPage() {
   const [gatewayPage, setGatewayPage] = useState(1);
   const [sensorPage, setSensorPage] = useState(1);
   const [historyHours, setHistoryHours] = useState(24);
+  const [reviewLimit, setReviewLimit] = useState(REVIEW_LIMIT);
   const [selection, setSelection] = useState<{ sensorId: string; end: string; context: string } | null>(null);
   const gateways = useQuery({
     queryKey: ["iot-gateways", me.workspace_code, me.user_account_id, gatewayPage],
@@ -51,27 +54,12 @@ export function IoTRegistryPage() {
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
-  const reviewQuery = {
-    start: historyEnd ? new Date(Date.parse(historyEnd) - historyHours * 60 * 60 * 1000).toISOString() : historyEnd,
-    end: historyEnd,
-    limit: 100,
-  };
+  // L'état de chaque observation est calculé par le serveur sur tout son historique de décisions.
   const reviews = useQuery({
-    queryKey: ["iot-wheel-reviews", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd, historyHours],
-    queryFn: () => read("/iot/sensors/{sensor_id}/reviews", {
+    queryKey: ["iot-review-states", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd, historyHours, reviewLimit],
+    queryFn: () => read("/iot/sensors/{sensor_id}/review-states", {
       path: { sensor_id: selectedSensor!.sensor_id },
-      query: reviewQuery,
-    }),
-    enabled: allowed && !!selectedSensor && !!historyEnd,
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-  });
-  const decisions = useQuery({
-    queryKey: ["iot-review-decisions", me.workspace_code, me.user_account_id, siteId, selectedSensor?.sensor_id, historyEnd, historyHours],
-    queryFn: () => read("/iot/sensors/{sensor_id}/review-decisions", {
-      path: { sensor_id: selectedSensor!.sensor_id },
-      query: reviewQuery,
+      query: { start: new Date(Date.parse(historyEnd) - historyHours * 60 * 60 * 1000).toISOString(), end: historyEnd, limit: reviewLimit },
     }),
     enabled: allowed && !!selectedSensor && !!historyEnd,
     retry: false,
@@ -79,9 +67,21 @@ export function IoTRegistryPage() {
     refetchOnWindowFocus: false,
   });
   const canDecide = !!selectedSensor && can(me.grants, "iot.review.decide", selectedSensor.site_id);
+  const assignees = useQuery({
+    queryKey: ["iot-review-assignees", me.workspace_code, me.user_account_id, selectedSensor?.sensor_id, historyEnd],
+    queryFn: () => read("/iot/sensors/{sensor_id}/review-assignees", { path: { sensor_id: selectedSensor!.sensor_id }, query: { limit: 500 } }),
+    enabled: canDecide && !!historyEnd,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
   const decide = useMutation({
     mutationFn: (body: Schemas["ReviewDecisionCreate"]) => call("post", "/iot/review-decisions", { body }),
-    onSuccess: () => { void decisions.refetch(); },
+    // Aussi après un refus ou une réponse perdue : l'état affiché ou l'annuaire peut être périmé.
+    onSettled: (_data, error) => {
+      void reviews.refetch();
+      if (error) void assignees.refetch();
+    },
   });
   if (!allowed) return <AccessDenied />;
   const dateLocale = en ? "en-GB" : "fr-FR";
@@ -143,7 +143,31 @@ export function IoTRegistryPage() {
         <button type="button" onClick={() => setSelection(null)}>{en ? "Close history" : "Fermer l’historique"}</button>
         <button type="button" onClick={() => setSelection({ sensorId: selectedSensor.sensor_id, end: new Date().toISOString(), context })}>{en ? "Refresh history" : "Actualiser l’historique"}</button>
         {history.isFetching ? <p role="status">{en ? "Loading history…" : "Chargement de l’historique…"}</p> : history.isError ? <p role="alert">{en ? "History unavailable." : "Historique indisponible."}</p> : history.isSuccess ? <>{history.data.length === 500 && <p role="status">{en ? "Record limit reached. Select a shorter period to inspect recent measurements." : "Limite de relevés atteinte. Sélectionnez une période plus courte pour consulter les mesures récentes."}</p>}<WheelHistoryPanel rows={history.data} locale={locale} /></> : null}
-        {reviews.isFetching ? <p role="status">{en ? "Loading review observations…" : "Chargement des observations à examiner…"}</p> : reviews.isError ? <p role="alert">{en ? "Review observations unavailable." : "Observations à examiner indisponibles."}</p> : reviews.isSuccess ? <>{reviews.data.length === 100 && <p role="status">{en ? "Review observation limit reached for this period." : "Limite d’observations à examiner atteinte pour cette période."}</p>}{decisions.isError && <p role="alert">{en ? "Decisions unavailable." : "Décisions indisponibles."}</p>}{decide.isError && <p role="alert">{decide.error instanceof ApiError ? decide.error.message : (en ? "Decision refused." : "Décision refusée.")}</p>}<WheelReviewPanel rows={reviews.data.map((row): ReviewRow => ({ measurement_id: row.measurement_id, sensor_id: row.sensor_id, site_id: row.site_id, source_kind: row.source_kind, review_code: row.review_code, evaluated_at: row.evaluated_at }))} decisions={(decisions.data ?? []).map((row) => ({ measurement_id: row.measurement_id, review_code: row.review_code, action: row.action, note: row.note, decision_id: row.decision_id, assignee_user_id: row.assignee_user_id, assignment_decision_id: row.assignment_decision_id, resolution_code: row.resolution_code }))} canDecide={canDecide} deciding={decide.isPending} currentUserId={me.user_account_id} onDecide={(row, action: ReviewAction, note, extra?: DecisionExtra) => { decide.mutate({ measurement_id: row.measurement_id, review_code: row.review_code, action, note, assignee_user_id: action === "ASSIGNED" || action === "REASSIGNED" ? me.user_account_id : null, assignment_decision_id: extra?.assignment_decision_id ?? null, resolution_code: extra?.resolution_code ?? null }); }} locale={locale} /></> : null}
+        {reviews.isPending ? <p role="status">{en ? "Loading review observations…" : "Chargement des observations à examiner…"}</p> : reviews.isError ? <p role="alert">{en ? "Review observations unavailable." : "Observations à examiner indisponibles."}</p> : <>
+          {reviews.data.truncated && <p role="status">{en ? `Only the ${reviewLimit} most recent observations are shown for this period.` : `Seules les ${reviewLimit} observations les plus récentes de la période sont affichées.`}{reviewLimit < REVIEW_LIMIT_MAX && <>{" "}<button type="button" onClick={() => setReviewLimit(REVIEW_LIMIT_MAX)}>{en ? "Show more observations" : "Afficher plus d’observations"}</button></>}</p>}
+          {canDecide && assignees.isError && <p role="status">{en ? "Assignee directory unavailable: you can only assign to yourself." : "Annuaire des affectataires indisponible : vous ne pouvez affecter qu’à vous-même."}</p>}
+          {assignees.data?.truncated && <p role="status">{en ? "Assignee directory truncated: some authorized people are not listed." : "Annuaire tronqué : certaines personnes habilitées ne sont pas proposées."}</p>}
+          {decide.isError && <p role="alert">{decide.error instanceof ApiError ? decide.error.message : (en ? "Decision refused." : "Décision refusée.")}</p>}
+          <WheelReviewPanel
+            rows={reviews.data.items.map((row): ReviewRow => ({ measurement_id: row.measurement_id, sensor_id: row.sensor_id, site_id: row.site_id, source_kind: row.source_kind, review_code: row.review_code, evaluated_at: row.evaluated_at, state: serverReviewState(row) }))}
+            canDecide={canDecide}
+            deciding={decide.isPending || reviews.isFetching || assignees.isLoading}
+            currentUserId={me.user_account_id}
+            assignees={assignees.data?.items}
+            onDecide={(row, action: ReviewAction, note, extra?: DecisionExtra) => {
+              decide.mutate({
+                measurement_id: row.measurement_id,
+                review_code: row.review_code,
+                action,
+                note,
+                assignee_user_id: action === "ASSIGNED" || action === "REASSIGNED" ? extra?.assignee_user_id ?? me.user_account_id : null,
+                assignment_decision_id: extra?.assignment_decision_id ?? null,
+                resolution_code: extra?.resolution_code ?? null,
+              });
+            }}
+            locale={locale}
+          />
+        </>}
       </section>}
     </section>
   );
