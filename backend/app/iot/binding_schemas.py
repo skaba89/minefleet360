@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from app.core.http import StrictModel
 
@@ -30,12 +30,11 @@ class BindingClose(StrictModel):
 
 
 class BindingOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     binding_id: UUID
     site_id: UUID = Field(description="Site au moment du montage.")
     sensor_id: UUID
     vehicle_id: UUID
+    vehicle_fleet_number: str
     tyre_id: UUID | None
     position_code: str
     valid_from: datetime

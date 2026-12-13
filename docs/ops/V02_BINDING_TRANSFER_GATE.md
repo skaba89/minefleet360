@@ -29,6 +29,10 @@ Les clés étrangères par société et la RLS sont inchangées.
 - Le démontage d'un pneu clôt l'association qui le désigne (`TYRE_DISMOUNTED`).
 - L'ouverture exige le provisionnement IoT de la société ; la clôture reste toujours possible.
 
+## Écran
+
+« Équipements IoT », bouton « Voir l’historique » d'un capteur : roue équipée, pose, dépose et poses précédentes. Les heures saisies sont celles du site.
+
 ## Dates
 
 - Ni pose ni dépose dans le futur.
@@ -41,7 +45,6 @@ Les clés étrangères par société et la RLS sont inchangées.
 - Monter un pneu sous un capteur déjà associé ne complète pas l'association : la clore et la rouvrir.
 - Réformer un engin ne clôt pas ses associations.
 - Le transfert d'un capteur d'un site à l'autre n'a pas encore d'écran ni de route.
-- Pas d'écran web dans ce lot.
 
 ## Retour arrière
 

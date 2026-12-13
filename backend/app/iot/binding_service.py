@@ -5,6 +5,7 @@ l'unicité de site tant que l'association est ouverte et la clôture unique (010
 donnent des refus lisibles. Aucune immobilisation ni décision de sécurité n'en découle.
 """
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -55,6 +56,22 @@ def _close(auth: Authorized, binding: IoTWheelBinding, valid_to: datetime, reaso
     _audit(auth, "close", binding, reason)
 
 
+def _out(auth: Authorized, bindings: Sequence[IoTWheelBinding]) -> list[BindingOut]:
+    """Le numéro de parc reste lisible même si l'engin a changé de site depuis."""
+    vehicles = vehicle_facts(auth.db, [binding.vehicle_id for binding in bindings])
+    return [
+        BindingOut(
+            **{
+                name: getattr(binding, name)
+                for name in BindingOut.model_fields
+                if name != "vehicle_fleet_number"
+            },
+            vehicle_fleet_number=vehicles[binding.vehicle_id].fleet_number,
+        )
+        for binding in bindings
+    ]
+
+
 def list_bindings(
     auth: Authorized,
     page: PageParams,
@@ -80,9 +97,9 @@ def list_bindings(
         query.order_by(IoTWheelBinding.valid_from.desc(), IoTWheelBinding.binding_id)
         .offset(page.offset)
         .limit(page.page_size)
-    )
+    ).all()
     return Page(
-        items=[BindingOut.model_validate(row) for row in rows],
+        items=_out(auth, rows),
         page=page.page,
         page_size=page.page_size,
         total=total,
@@ -169,7 +186,7 @@ def open_binding(auth: Authorized, body: BindingCreate) -> BindingOut:
         },
     ).one()
     _audit(auth, "open", binding)
-    result = BindingOut.model_validate(binding)
+    [result] = _out(auth, [binding])
     auth.db.commit()
     return result
 
@@ -191,7 +208,7 @@ def close_binding(auth: Authorized, binding_id: UUID, body: BindingClose) -> Bin
     if body.valid_to <= binding.valid_from:
         raise AppError("VALIDATION_ERROR", message_fr="La dépose doit être postérieure à la pose.")
     _close(auth, binding, body.valid_to, body.reason)
-    result = BindingOut.model_validate(binding)
+    [result] = _out(auth, [binding])
     auth.db.commit()
     return result
 

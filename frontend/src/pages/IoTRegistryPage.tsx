@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApiError, call, get, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState, Pager } from "../components/common";
+import { WheelBindingPanel } from "../components/WheelBindingPanel";
 import { WheelHistoryPanel } from "../components/WheelHistoryPanel";
 import { serverReviewState, WheelReviewPanel, type DecisionExtra, type ReviewAction, type ReviewRow } from "../components/WheelReviewPanel";
 import { can } from "../lib/permissions";
@@ -19,7 +20,7 @@ const REVIEW_LIMIT_MAX = 500;
 
 export function IoTRegistryPage() {
   const me = useMe();
-  const { sites, siteId } = useSites();
+  const { sites, siteId, timezoneOf } = useSites();
   const siteLabels = new Map(sites.map((site) => [site.site_id, site.code]));
   const allowed = can(me.grants, "iot.registry.read");
   const [locale, setLocale] = useState<SensorLocale>("fr");
@@ -133,6 +134,7 @@ export function IoTRegistryPage() {
         <h2 id="wheel-history-heading">{en ? "Selected sensor" : "Capteur sélectionné"} : {selectedSensor.external_id}</h2>
         <p className="muted small">{en ? "Selected period at request time, up to 500 latest records; not a live safety assessment." : "Période sélectionnée à la demande, au maximum 500 relevés récents ; pas de diagnostic de sécurité en temps réel."}</p>
         <p>{en ? "Origin" : "Origine"} : {selectedSensor.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</p>
+        <WheelBindingPanel key={selectedSensor.sensor_id} sensor={selectedSensor} canManage={can(me.grants, "iot.binding.manage", selectedSensor.site_id)} timeZone={timezoneOf(selectedSensor.site_id)} locale={locale} />
         <label>{en ? "History period" : "Période historique"}{" "}
           <select value={historyHours} onChange={(event) => setHistoryHours(Number(event.target.value))}>
             <option value={6}>{en ? "6 hours" : "6 heures"}</option>

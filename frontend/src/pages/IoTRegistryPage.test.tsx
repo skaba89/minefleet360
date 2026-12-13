@@ -9,7 +9,7 @@ let role = "OPS_MANAGER";
 vi.mock("../auth/AuthContext", () => ({
   useMe: () => ({ workspace_code: "test", user_account_id: "user-moi", timezone: "Africa/Conakry", grants: [{ role_code: role, scope_type: "SITE", site_id: "s1" }] }),
 }));
-vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: null, sites: [{ site_id: "s1", code: "MINE" }] }) }));
+vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: null, sites: [{ site_id: "s1", code: "MINE" }], timezoneOf: () => "Africa/Conakry" }) }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), get: vi.fn(), read: vi.fn(), call: vi.fn() }));
 
 const sensor = { sensor_id: "c1", site_id: "s1", external_id: "CAPTEUR-1", sensor_kind: "TPMS", source_kind: "PHYSICAL", status: "REGISTERED" };
@@ -35,6 +35,7 @@ beforeEach(() => {
   vi.mocked(read).mockImplementation((async (path: string) => {
     if (path.endsWith("/review-states")) return states;
     if (path.endsWith("/review-assignees")) return directory();
+    if (path === "/iot/wheel-bindings" || path === "/vehicles") return { items: [], total: 0 };
     return [];
   }) as never);
 });
