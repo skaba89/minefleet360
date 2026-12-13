@@ -278,15 +278,16 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `iot.manufacturer.create` | 2a | `POST /iot/manufacturers` | `TENANT_ADMIN` |
 | `iot.registry.manage` | 2a | `POST /iot/gateways`<br>`POST /iot/sensors` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.review.decide` | 2a | `POST /iot/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-assignees` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `supervision.quality.read` | 2a | `GET /data-quality/report` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
 
 ## 5. Couverture par rôle
 
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 75 | 154 |
-| `DIRECTION` | 46 | 119 |
-| `OPS_MANAGER` | 96 | 215 |
+| `TENANT_ADMIN` | 76 | 155 |
+| `DIRECTION` | 47 | 120 |
+| `OPS_MANAGER` | 97 | 216 |
 | `DISPATCHER` | 39 | 94 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
@@ -296,7 +297,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `FUEL_MANAGER` | 28 | 63 |
 | `HSE` | 39 | 100 |
 | `FINANCE` | 32 | 72 |
-| `AUDITOR` | 46 | 121 |
+| `AUDITOR` | 47 | 122 |
 
 ## 6. Anomalies détectées mécaniquement
 

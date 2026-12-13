@@ -1961,6 +1961,21 @@ export const GRANTS = {
       "TENANT"
     ]
   },
+  "supervision.quality.read": {
+    "AUDITOR": [
+      "TENANT"
+    ],
+    "DIRECTION": [
+      "TENANT"
+    ],
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
   "workforce.driver.create": {
     "HR": [
       "TENANT",
