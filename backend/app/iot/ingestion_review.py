@@ -1,7 +1,8 @@
 """Internal transaction composition, not a public ingestion endpoint.
 
-The caller supplies trusted tenant routing and approved site-specific limits,
-enforces rate limits, and commits or rolls back the entire transaction.
+The caller supplies trusted tenant routing and approved site-specific limits and
+commits or rolls back the entire transaction; the per-credential rate limit is
+applied by ingest_wheel_event.
 """
 
 from datetime import datetime, timedelta
