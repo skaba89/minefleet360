@@ -11,8 +11,10 @@ from pydantic import Field, field_validator, model_validator
 
 from app.core.http import StrictModel
 
-Pressure = Annotated[float, Field(ge=0, le=3000, allow_inf_nan=False)]
-Temperature = Annotated[float, Field(ge=-80, le=350, allow_inf_nan=False)]
+# strict=True : une chaîne ou un booléen n'est jamais converti en valeur mesurée (P04-C).
+Pressure = Annotated[float, Field(ge=0, le=3000, allow_inf_nan=False, strict=True)]
+Temperature = Annotated[float, Field(ge=-80, le=350, allow_inf_nan=False, strict=True)]
+Loosening = Annotated[bool, Field(strict=True)]
 
 
 class WheelMeasurement(StrictModel):
@@ -20,7 +22,7 @@ class WheelMeasurement(StrictModel):
     measured_at: datetime
     pressure_kpa: Pressure | None = None
     temperature_c: Temperature | None = None
-    wheel_loose: bool | None = None
+    wheel_loose: Loosening | None = None
     sensor_kind: Literal["TPMS", "HUB_TEMPERATURE", "WHEEL_LOOSENING", "COMBINED"]
 
     @field_validator("measured_at")

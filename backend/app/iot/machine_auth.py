@@ -1,20 +1,22 @@
 """Internal scoped verification of physical gateway credentials.
 
-The caller must establish the correct tenant RLS context using trusted routing,
-enforce request rate limits and keep credentials out of logs. No public endpoint
-or tenant-context elevation is provided here.
+The caller must establish the correct tenant RLS context using trusted routing
+and keep credentials out of logs. No public endpoint or tenant-context elevation
+is provided here. A suspended tenant or a deactivated site refuses authentication,
+as for GPS trackers (contrat B44).
 """
 
 import re
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import exists, select, text
 from sqlalchemy.orm import Session
 
 from app.iot.machine_credential_policy import credential_is_valid
 from app.iot.machine_credentials import verify_machine_credential
 from app.iot.models import IoTGateway, IoTGatewayCredential
+from app.organization.models import Site, Tenant
 
 
 def authenticate_gateway(
@@ -63,5 +65,17 @@ def authenticate_gateway(
     ):
         return None
     if not verify_machine_credential(secret, credential.verifier):
+        return None
+    active_scope = db.scalar(
+        select(
+            exists().where(Tenant.tenant_id == gateway.tenant_id, Tenant.status == "ACTIVE")
+            & exists().where(
+                Site.tenant_id == gateway.tenant_id,
+                Site.site_id == gateway.site_id,
+                Site.status == "ACTIVE",
+            )
+        )
+    )
+    if not active_scope:
         return None
     return gateway
