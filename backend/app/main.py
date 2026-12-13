@@ -189,6 +189,7 @@ def create_app(clock: Clock | None = None, email_sender: EmailSender | None = No
         tyre_router,
         iot_router,
         costs_router,
+        data_quality_router,
         legal_router,
         parts_router,
         purchase_order_router,
@@ -199,7 +200,6 @@ def create_app(clock: Clock | None = None, email_sender: EmailSender | None = No
         partners_router,
         finance_router,
         hse_inspections_router,
-        data_quality_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
     return app

@@ -1642,6 +1642,15 @@ permissions:
     grants:
       { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], FINANCE: [TENANT], AUDITOR: [TENANT] }
 
+  # Qualité des données (P05-B), lecture seule. Cette permission n'ouvre AUCUNE donnée : chaque contrôle
+  # exige en plus la permission de lecture de son module, sur ses sites.
+  supervision.quality.read:
+    tranche: 2a
+    kind: read
+    site_bound: true
+    routes: [{ method: GET, path: /data-quality/report, shape: collection, success: 200 }]
+    grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
+
   # Industrial IoT registry: manufacturer labels are tenant-wide reference data.
   iot.registry.read:
     tranche: 2a
@@ -1692,15 +1701,6 @@ permissions:
       OPS_MANAGER: [TENANT, SITE]
       WORKSHOP_CHIEF: [TENANT, SITE]
       HSE: [TENANT, SITE]
-
-  # Qualité des données (P05-B), lecture seule. Cette permission n'ouvre AUCUNE donnée : chaque contrôle
-  # exige en plus la permission de lecture de son module, sur ses sites.
-  supervision.quality.read:
-    tranche: 2a
-    kind: read
-    site_bound: true
-    routes: [{ method: GET, path: /data-quality/report, shape: collection, success: 200 }]
-    grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
 
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.
