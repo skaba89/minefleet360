@@ -75,7 +75,7 @@ def test_qualification_lifecycle_and_audit(api: Api) -> None:
         assert error.value.code == "PERMISSION_DENIED"
         with pytest.raises(AppError) as error:
             propose(requested_site=tenant.sites["S2"])
-        assert error.value.code == "PERMISSION_DENIED"
+        assert error.value.code == "NOT_FOUND"
         with pytest.raises(AppError) as error:
             propose(replace(auth, principal=replace(principal, mfa_enrollment_pending=True)))
         assert error.value.code == "MFA_ENROLLMENT_REQUIRED"
@@ -125,7 +125,7 @@ def test_qualification_lifecycle_and_audit(api: Api) -> None:
         assert error.value.code == "NOT_FOUND"
         with pytest.raises(AppError) as error:
             approve(requested_site=tenant.sites["S2"])
-        assert error.value.code == "PERMISSION_DENIED"
+        assert error.value.code == "NOT_FOUND"
         approved = approve()
         assert approved == proposed
         with pytest.raises(AppError) as error:

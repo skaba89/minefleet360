@@ -175,7 +175,7 @@ def test_restricted_preview_respects_closure_and_grade(auth):
 def test_restricted_preview_foreign_profile_rejected(auth):
     with pytest.raises(AppError) as error:
         restricted_preview(auth, replace(PROFILE, tenant_id=REV))
-    assert error.value.code == "PERMISSION_DENIED"
+    assert error.value.code == "NOT_FOUND"
     auth.db.execute.assert_not_called()
 
 

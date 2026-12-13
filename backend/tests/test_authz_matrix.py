@@ -1375,24 +1375,16 @@ def _site_item_cases() -> list[tuple[str, str, str, str]]:
     return cases
 
 
-# Écart documenté (non exploitable) : le module minier refuse un site hors portée par 403 avant toute
-# recherche, que le site existe ou non (`scope.covers_site(site_id)` dans mining_*). La réponse reste
-# indiscernable d'un site inexistant : aucun oracle d'existence, aucune donnée. MATRICE_RBAC §1.1.6
-# prévoit 404 ; l'alignement relève du module minier (voir PR P10-A, risques résiduels).
-SITE_PATH_403_PREFIX = "/sites/{site_id}/mining/"
-
-
 @pytest.mark.parametrize(("permission", "method", "path", "role"), _site_item_cases())
 def test_p10a_other_site_object_is_indistinguishable_from_missing(
     client: TestClient, world: World, permission: str, method: str, path: str, role: str
 ) -> None:
     """Étape 3 (MATRICE_RBAC §1.1.6 b) : rôle SITE sur S2, objet de S1 → 404 sans effet de bord."""
     persona = world.s2_personas[role]
-    expected = 403 if path.startswith(SITE_PATH_403_PREFIX) else 404
     before = client.get(f"{API}/audit-events", headers=world.a.admin.headers).json()["total"]
     foreign = _call(client, method, path, persona.headers, world.a_objects)
     missing = _call(client, method, path, persona.headers, {})
-    assert foreign.status_code == missing.status_code == expected, (permission, role, foreign.text)
+    assert foreign.status_code == missing.status_code == 404, (permission, role, foreign.text)
     assert _strip(foreign.json()) == _strip(missing.json())
     assert client.get(f"{API}/audit-events", headers=world.a.admin.headers).json()["total"] == before
 

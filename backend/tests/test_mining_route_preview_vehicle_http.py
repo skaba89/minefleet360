@@ -183,7 +183,8 @@ def test_vehicle_profile_unresolvable_cases(api: Api) -> None:
         api.client, ops.headers, site, revision, nodes["a"], nodes["b"], other_created.json()["vehicle_id"]
     )
     assert foreign.status_code == 404 and foreign.json()["code"] == "NOT_FOUND"
-    # Véhicule du tenant mais garé sur un autre site : problème de permission.
+    # Véhicule du tenant garé sur un autre site : indiscernable d'un véhicule inexistant
+    # (un 403 révélait son existence à un utilisateur qui ne couvre pas ce site).
     moved = api.client.post(
         "/api/v1/vehicles",
         headers=tenant.admin.headers,
@@ -201,7 +202,10 @@ def test_vehicle_profile_unresolvable_cases(api: Api) -> None:
     parked = _preview(
         api.client, ops.headers, site, revision, nodes["a"], nodes["b"], moved.json()["vehicle_id"]
     )
-    assert parked.status_code == 403 and parked.json()["code"] == "PERMISSION_DENIED"
+    assert parked.status_code == 404
+    assert {k: v for k, v in parked.json().items() if k != "request_id"} == {
+        k: v for k, v in foreign.json().items() if k != "request_id"
+    }
     # Véhicule sans preuve technique : référence insoluble.
     bare = api.client.post(
         "/api/v1/vehicles",
