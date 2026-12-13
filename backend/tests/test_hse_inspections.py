@@ -1,7 +1,9 @@
 """HSE-2 — checklists, inspections, non-conformités, preuves photo (docs/LIVRAISON_HSE2.md)."""
 
 import hashlib
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
@@ -511,3 +513,27 @@ def test_offline_inspection_rejects_malformed_key(client: TestClient, w: World) 
     template = _template(client, w, f"OFK-{uuid.uuid4().hex[:6]}").json()
     bad = _offline_inspect(client, w.mechanic.headers, "cle invalide!", _offline_body(w, template))
     assert bad.status_code == 422
+
+
+def test_parallel_uploads_do_not_exceed_the_photo_limit(
+    client: TestClient, w: World, storage: MemoryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P10-B : deux envois analysés en même temps ne dépassent pas le plafond, rien n'est stocké en trop."""
+    inspection_id = _inspect(client, w, _template(client, w, "PLAFOND").json()).json()["hse_inspection_id"]
+    monkeypatch.setattr(inspections, "MAX_EVIDENCE_PER_INSPECTION", 1)
+    barrier = threading.Barrier(2)
+
+    class SimultaneousScanner:
+        def scan(self, _content: bytes) -> ScanVerdict:
+            barrier.wait(timeout=10)
+            return ScanVerdict.CLEAN
+
+    monkeypatch.setattr(inspections, "build_evidence_scanner", lambda _settings: SimultaneousScanner())
+    with ThreadPoolExecutor(2) as pool:
+        uploads = [
+            pool.submit(_upload, client, w.mechanic.headers, inspection_id, JPEG, "image/jpeg")
+            for _ in range(2)
+        ]
+        statuses = sorted(u.result().status_code for u in uploads)
+    assert statuses == [201, 422]
+    assert len(storage.objects) == 1
