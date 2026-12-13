@@ -264,6 +264,10 @@ SAMPLE_QUERIES: dict[tuple[str, str], dict[str, str]] = {
         "start": "2026-12-01T00:00:00Z",
         "end": "2026-12-02T00:00:00Z",
     },
+    ("GET", "/iot/sensors/{sensor_id}/review-states"): {
+        "start": "2026-12-01T00:00:00Z",
+        "end": "2026-12-02T00:00:00Z",
+    },
     ("GET", "/vehicles/{vehicle_id}/gps/track"): {"purpose": "SECURITY"},
     ("GET", "/gps/geofence-events"): {"purpose": "SECURITY", "site_id": "{site_id}"},
     # Nœuds inconnus → aperçu explicite « indisponible » (200 found=false) ; fenêtre littérale valide.

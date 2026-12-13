@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import { availableActions, reviewState, WheelReviewPanel, type ReviewRow } from "./WheelReviewPanel";
+import { availableActions, reviewState, serverReviewState, WheelReviewPanel, type ReviewRow } from "./WheelReviewPanel";
 
 const row: ReviewRow = {
   measurement_id: "measurement-1",
@@ -107,4 +107,60 @@ it("exige un motif de clôture parmi la liste fermée et l'affiche une fois clô
   );
   expect(closed).toContain("Closed — Tyre replaced");
   expect(closed).not.toContain("<form");
+});
+
+const serverState = {
+  ...base,
+  site_id: row.site_id,
+  sensor_id: row.sensor_id,
+  source_kind: "PHYSICAL" as const,
+  measured_at: row.evaluated_at,
+  evaluated_at: row.evaluated_at,
+  status: "ASSIGNED" as const,
+  version: 2,
+  last_decision_at: row.evaluated_at,
+  assignment_decision_id: "d2",
+  assignee_user_id: "user-a",
+  acknowledged: false,
+  resolution_code: null,
+  assignee_display_name: "Awa Fictive",
+  assignee_eligible: true,
+};
+
+it("fait primer l'état calculé par le serveur sur une liste de décisions tronquée", () => {
+  const state = serverReviewState({ ...serverState, status: "RESOLVED", acknowledged: true, resolution_code: "TYRE_REPLACED", version: 514 });
+  const html = renderToStaticMarkup(
+    <WheelReviewPanel
+      rows={[{ ...row, state }]}
+      locale="fr"
+      canDecide
+      currentUserId="user-a"
+      decisions={[{ ...base, action: "QUALIFIED", note: "Seuil", decision_id: "d1" }]}
+      onDecide={() => undefined}
+    />,
+  );
+  expect(html).toContain("Clôturée — Pneu remplacé");
+  expect(html).not.toContain("<form");
+});
+
+it("traduit chaque état du serveur en actions possibles", () => {
+  const pending = serverReviewState({ ...serverState, status: null, version: 0, assignment_decision_id: null, assignee_user_id: null });
+  expect(availableActions(pending, "user-a")).toEqual(["QUALIFIED"]);
+  const qualified = serverReviewState({ ...serverState, status: "QUALIFIED", version: 1, assignment_decision_id: null, assignee_user_id: null });
+  expect(availableActions(qualified, "user-a")).toEqual(["ASSIGNED"]);
+  const assigned = serverReviewState(serverState);
+  expect(availableActions(assigned, "user-a")).toEqual(["ACKNOWLEDGED"]);
+  expect(availableActions(assigned, "user-a", true)).toEqual(["ACKNOWLEDGED", "REASSIGNED"]);
+  const acknowledged = serverReviewState({ ...serverState, status: "ACKNOWLEDGED", acknowledged: true });
+  expect(availableActions(acknowledged, "user-b", true)).toEqual(["REASSIGNED", "RESOLVED"]);
+});
+
+it("signale un affectataire qui n'est plus habilité, et seulement lui", () => {
+  const render = (eligible: boolean | null) => renderToStaticMarkup(
+    <WheelReviewPanel rows={[{ ...row, state: serverReviewState({ ...serverState, assignee_eligible: eligible }) }]} locale="fr" />,
+  );
+  expect(render(false)).toContain("Affectée — Awa Fictive");
+  expect(render(false)).toContain("plus habilité sur ce site");
+  expect(render(true)).not.toContain("plus habilité");
+  expect(render(null)).not.toContain("plus habilité");
 });
