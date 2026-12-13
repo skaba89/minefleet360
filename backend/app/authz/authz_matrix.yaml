@@ -1683,6 +1683,17 @@ permissions:
       - { method: POST, path: /iot/sensors, shape: collection, success: 201 }
     audit: { action: iot.gateway.create }
     grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE], WORKSHOP_CHIEF: [TENANT, SITE] }
+  # Secrets machine : jamais confiés à l'atelier ; l'émission et la révocation sont auditées séparément.
+  iot.credential.manage:
+    tranche: 2a
+    kind: action
+    site_bound: true
+    routes:
+      - { method: GET, path: '/iot/gateways/{gateway_id}/credentials', shape: item, success: 200 }
+      - { method: POST, path: '/iot/gateways/{gateway_id}/credentials', shape: item, success: 201 }
+      - { method: POST, path: '/iot/gateways/{gateway_id}/credentials/{credential_id}/revoke', shape: item, success: 204 }
+    audit: { action: iot.credential.issue }
+    grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE] }
   iot.review.decide:
     tranche: 2a
     kind: create
@@ -1721,6 +1732,7 @@ permissions:
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.
   - { method: POST, path: /gps/telemetry }
+  - { method: POST, path: /iot/telemetry/tpms }
   - { method: GET, path: /health }
   - { method: POST, path: /auth/login }
   - { method: POST, path: /auth/platform/login }

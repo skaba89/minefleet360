@@ -102,3 +102,16 @@ class IoTGatewayCredential(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class IoTCredentialRevocation(Base):
+    """Registre append-only (0097) : une révocation ne se modifie ni ne s'annule."""
+
+    __tablename__ = "iot_credential_revocation"
+    __mapper_args__ = {"eager_defaults": True}
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    credential_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    revoked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

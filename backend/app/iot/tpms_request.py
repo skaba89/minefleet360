@@ -1,4 +1,4 @@
-"""Transport-neutral TPMS request; no public endpoint or credential routing.
+"""Transport-neutral TPMS request; HTTP transport and credentials live in telemetry_router.
 
 `decode_tpms_payload` borne et décode un corps brut non fiable selon le contrat
 interne MineFleet ; ce n'est ni un format constructeur ni une preuve de compatibilité.
@@ -45,13 +45,28 @@ class TpmsRequest(StrictModel):
         )
 
 
-def decode_tpms_payload(payload: bytes) -> WheelMeasurement:
-    """Décoder un corps JSON non fiable ; message neutre, sans écho du contenu."""
+class TpmsMessage(TpmsRequest):
+    """Événement unitaire d'une passerelle ; le capteur est résolu dans la passerelle authentifiée."""
+
+    sensor_external_id: Annotated[str, Field(min_length=1, max_length=120)]
+
+
+def _decode[T: TpmsRequest](payload: bytes, model: type[T]) -> T:
     if not isinstance(payload, bytes) or not 0 < len(payload) <= MAX_TPMS_PAYLOAD_BYTES:
         raise AppError("VALIDATION_ERROR", message_fr="Message TPMS vide ou trop volumineux.")
     try:
         # Pydantic retiendrait la dernière occurrence d'une clé répétée : unicité vérifiée avant.
         json.loads(payload, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
-        return TpmsRequest.model_validate_json(payload).to_measurement()
+        return model.model_validate_json(payload)
     except (ValueError, UnicodeDecodeError, RecursionError, ValidationError):
         raise AppError("VALIDATION_ERROR", message_fr="Message TPMS invalide.") from None
+
+
+def decode_tpms_payload(payload: bytes) -> WheelMeasurement:
+    """Décoder un corps JSON non fiable ; message neutre, sans écho du contenu."""
+    return _decode(payload, TpmsRequest).to_measurement()
+
+
+def decode_tpms_message(payload: bytes) -> TpmsMessage:
+    """Même contrat borné, avec la référence externe du capteur exigée par la route HTTP."""
+    return _decode(payload, TpmsMessage)

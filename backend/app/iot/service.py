@@ -20,12 +20,12 @@ from app.iot.schemas import (
 from app.organization.contracts import active_site_in_scope
 
 
-def _require_customer(auth: Authorized) -> None:
+def require_customer(auth: Authorized) -> None:
     if auth.principal.tenant_kind != "CUSTOMER":
         raise AppError("PERMISSION_DENIED")
 
 
-def _require_provisioning(auth: Authorized) -> None:
+def require_provisioning(auth: Authorized) -> None:
     # Same transaction lock as the administration CLI; no create can race a revocation.
     auth.db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended('iot.entitlement:' || :key, 0))"),
@@ -66,10 +66,10 @@ def _audit(auth: Authorized, entity: str, entity_id: uuid.UUID, site_id: uuid.UU
 
 
 def create_manufacturer(auth: Authorized, body: ManufacturerCreate) -> ManufacturerOut:
-    _require_customer(auth)
+    require_customer(auth)
     if not auth.scope.tenant_wide:
         raise AppError("PERMISSION_DENIED")
-    _require_provisioning(auth)
+    require_provisioning(auth)
     item = IoTManufacturer(tenant_id=auth.tenant_id, name=body.name)
     auth.db.add(item)
     auth.db.flush()
@@ -80,8 +80,8 @@ def create_manufacturer(auth: Authorized, body: ManufacturerCreate) -> Manufactu
 
 
 def create_gateway(auth: Authorized, body: GatewayCreate) -> GatewayOut:
-    _require_customer(auth)
-    _require_provisioning(auth)
+    require_customer(auth)
+    require_provisioning(auth)
     _active_site(auth, body.site_id)
     _manufacturer(auth, body.manufacturer_id)
     item = IoTGateway(tenant_id=auth.tenant_id, **body.model_dump())
@@ -94,8 +94,8 @@ def create_gateway(auth: Authorized, body: GatewayCreate) -> GatewayOut:
 
 
 def create_sensor(auth: Authorized, body: SensorCreate) -> SensorOut:
-    _require_customer(auth)
-    _require_provisioning(auth)
+    require_customer(auth)
+    require_provisioning(auth)
     gateway = auth.db.scalar(
         select(IoTGateway).where(
             IoTGateway.tenant_id == auth.tenant_id,
