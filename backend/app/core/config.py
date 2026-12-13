@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     gps_clock_skew_tolerance_seconds: int = Field(default=300, ge=0, le=86400)
     # Canal GPS différé expérimental : aucune activation implicite.
     gps_deferred_enabled: bool = False
+    # Ingestion HTTP des passerelles IoT (P04-A) : aucune activation implicite, et aucune valeur par
+    # défaut pour les seuils de revue : l'exploitant doit fournir des limites approuvées (HSE/atelier).
+    iot_telemetry_enabled: bool = False
+    iot_future_tolerance_seconds: int = Field(default=30, ge=0, le=300)
+    iot_maximum_age_seconds: int = Field(default=3600, ge=60, le=604800)
+    iot_review_min_pressure_kpa: float | None = None
+    iot_review_max_pressure_kpa: float | None = None
+    iot_review_max_temperature_c: float | None = None
     idempotency_ttl: timedelta = Field(
         default=timedelta(days=7), ge=timedelta(hours=1), le=timedelta(days=30)
     )
@@ -150,6 +158,16 @@ class Settings(BaseSettings):
     reserved_tenant_codes: tuple[str, ...] = ("mf-platform", "admin", "api", "platform", "support", "www")
     public_web_url: str = "http://localhost:5173"
 
+    @field_validator(
+        "iot_review_min_pressure_kpa",
+        "iot_review_max_pressure_kpa",
+        "iot_review_max_temperature_c",
+        mode="before",
+    )
+    @classmethod
+    def _empty_iot_limit_is_none(cls, value: object) -> object:
+        return None if value == "" else value
+
     @field_validator("mfa_encryption_key_previous", mode="before")
     @classmethod
     def _empty_previous_key_is_none(cls, value: object) -> object:
@@ -180,6 +198,17 @@ class Settings(BaseSettings):
                 raise ValueError("MF_MFA_ENCRYPTION_KEY n'est pas du base64url valide") from exc
             if len(key) != 32:
                 raise ValueError("MF_MFA_ENCRYPTION_KEY doit contenir 32 octets (AES-256)")
+        if self.iot_telemetry_enabled:
+            low, high, hot = (
+                self.iot_review_min_pressure_kpa,
+                self.iot_review_max_pressure_kpa,
+                self.iot_review_max_temperature_c,
+            )
+            if low is None or high is None or hot is None:
+                raise ValueError("L'ingestion IoT exige des seuils de revue approuvés (MF_IOT_REVIEW_*)")
+            # Les comparaisons chaînées refusent aussi NaN et l'infini.
+            if not 0 <= low < high <= 3000 or not -80 <= hot <= 350:
+                raise ValueError("Seuils de revue IoT (MF_IOT_REVIEW_*) invalides")
         if self.legal_malware_scan_enabled and not self.legal_malware_scan_host.strip():
             raise ValueError("Un hôte ClamAV privé est requis")
         if self.legal_object_storage_enabled:

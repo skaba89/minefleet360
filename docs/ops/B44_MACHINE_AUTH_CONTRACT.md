@@ -49,3 +49,7 @@ Statut : propriétés qualifiées par des tests exécutés sur PostgreSQL isolé
 - Le facteur psi (6,894757293168) est tronqué à 4·10⁻¹⁴ près ; le modifier changerait les empreintes de rejeu déjà calculées.
 - Refuser l'ingestion d'un tenant suspendu suit B44 et le GPS ; l'ADR demande de ne pas masquer une alerte active pour une suspension commerciale : politique à arbitrer avec HSE (les alarmes embarquées restent autonomes).
 - Aucune compatibilité constructeur ni preuve matérielle : banc et pilote terrain restent requis.
+
+## Suite P04-A / P04-C (13 décembre 2026)
+
+La route HTTP d'ingestion, désactivée par défaut, et les routes d'émission, de liste et de révocation auditées sont décrites dans `docs/ops/IOT_HTTP_INGESTION.md`. Elles lèvent les quatre premiers écarts ci-dessus : cycle de vie, rotation bornée à deux identifiants, limites de taille et d'adresse, erreurs temporelles traduites en 422. Restent ouverts : l'arbitrage HSE sur la suspension et la qualification matérielle.
