@@ -26,10 +26,10 @@ Plusieurs devises dans un même total ⇒ « Données insuffisantes » (pas de c
 | Main-d'œuvre | minutes saisies sur les OT × taux horaire en vigueur à la date (taux du site, sinon de la société). **Aucun taux n'existait** : nouvelle table `maintenance_labour_rate`, saisie par la finance |
 | Pneus (estimé) | km parcourus par chaque pneu sur l'engin dans la période (relevés des événements du pneu, montage par montage) × coût au km du pneu à date (achat + réparations / km mesurés) |
 
-Dénominateurs : km et heures = somme des hausses entre relevés successifs de la période (une baisse — remplacement
-de compteur — n'est pas comptée) ; tonnes = pesées valides (hors annulées et saisies dégradées non approuvées) ;
-missions = missions terminées dans la période. Un coût unitaire n'est affiché que si le total n'est pas
-« Données insuffisantes » et le dénominateur est positif.
+Dénominateurs (définitions communes : `docs/INDICATORS.md`) : km et heures = progression des compteurs entre relevés
+de la période, coupée à chaque remise à zéro ; tonnes = pesées valides des rotations terminées, à la date de
+déchargement ; missions = missions terminées dans la période. Un coût unitaire n'est affiché que si une dépense est
+enregistrée, si le total n'est pas « Données insuffisantes » et si le dénominateur est positif.
 
 ## API et autorisations
 

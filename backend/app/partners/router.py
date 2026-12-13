@@ -76,7 +76,8 @@ def _aggregate(partner: Subcontractor, rows: list[VehicleReliability]) -> Subcon
     operating = (
         sum((r.operating_hours for r in metered if r.operating_hours), Decimal("0")) if metered else None
     )
-    weighed = [r for r in metered if r.measured_tonnes is not None]
+    # Comme le total de flotte : un engin pesé sans progression du compteur n'est pas compté.
+    weighed = [r for r in metered if r.measured_tonnes is not None and r.operating_hours]
     tonnes = sum((r.measured_tonnes for r in weighed if r.measured_tonnes), Decimal("0")) if weighed else None
     weighed_hours = sum((r.operating_hours for r in weighed if r.operating_hours), Decimal("0"))
     target = partner.availability_target_percent

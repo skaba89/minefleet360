@@ -15,8 +15,10 @@ Méthodes :
 - main-d'œuvre : minutes saisies dans la période × taux horaire en vigueur (site, sinon société) à la date ;
 - pneus (ESTIMATED) : km parcourus par chaque pneu sur l'engin dans la période (relevés de compteur des
   événements du pneu) × coût au km du pneu à date (achat + réparations / km mesurés).
-Dénominateurs : km et heures = somme des hausses entre relevés de compteur successifs de la période (une
-baisse, remplacement de compteur, n'est pas comptée) ; tonnes = pesées valides ; missions terminées.
+Dénominateurs (docs/INDICATORS.md, mêmes définitions que la fiabilité et les indicateurs dispatch) : km et
+heures = progression des compteurs entre relevés de la période, coupée à chaque remise à zéro ; tonnes =
+pesées valides des rotations terminées, à la date de déchargement ; missions terminées. Sans aucune dépense
+enregistrée, aucun coût unitaire n'est donné : il est inconnu, pas nul.
 """
 
 import uuid
@@ -28,11 +30,13 @@ from itertools import pairwise
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import and_, exists, func, select
 
 from app.authz.dependencies import Authorized
 from app.costs.models import LabourRate
-from app.dispatch.models import Mission, MissionEvent, WeighingTicket, WeighingTicketDecision
+from app.dispatch.contracts import measured_loads
+from app.dispatch.models import Mission, MissionEvent
+from app.fleet.contracts import metered_progress
 from app.fleet.models import Vehicle, VehicleMeterReading
 from app.fuel.models import FuelIssue, FuelIssueDecision, FuelPurchaseOrder, FuelPurchaseReceipt
 from app.maintenance.models import WorkOrder, WorkOrderLabour
@@ -332,47 +336,23 @@ def vehicle_costs(
                 acc.amounts[tyre.currency] += km * (tyre.purchase_cost + extra) / lifetime.km
 
     # Dénominateurs.
-    meters: dict[tuple[uuid.UUID, str], list[tuple[datetime, Decimal]]] = defaultdict(list)
-    for vid, kind, value, read_at in db.execute(
+    meters: dict[tuple[uuid.UUID, str], list[tuple[Decimal, str | None]]] = defaultdict(list)
+    for vid, kind, value, reset_reason in db.execute(
         select(
             VehicleMeterReading.vehicle_id,
             VehicleMeterReading.meter_kind,
             VehicleMeterReading.value,
-            VehicleMeterReading.read_at,
-        ).where(
+            VehicleMeterReading.reset_reason,
+        )
+        .where(
             VehicleMeterReading.vehicle_id.in_(ids),
             VehicleMeterReading.read_at >= start,
             VehicleMeterReading.read_at < end,
         )
+        .order_by(VehicleMeterReading.read_at, VehicleMeterReading.recorded_at)
     ).all():
-        meters[(vid, kind)].append((read_at, value))
-    voided_or_pending = or_(
-        exists().where(
-            WeighingTicketDecision.tenant_id == WeighingTicket.tenant_id,
-            WeighingTicketDecision.weighing_ticket_id == WeighingTicket.weighing_ticket_id,
-            WeighingTicketDecision.decision == "VOIDED",
-        ),
-        and_(
-            WeighingTicket.source == "MANUAL_DEGRADED",
-            ~exists().where(
-                WeighingTicketDecision.tenant_id == WeighingTicket.tenant_id,
-                WeighingTicketDecision.weighing_ticket_id == WeighingTicket.weighing_ticket_id,
-                WeighingTicketDecision.decision == "APPROVED",
-            ),
-        ),
-    )
-    tonnes = dict(
-        db.execute(
-            select(WeighingTicket.vehicle_id, func.sum(WeighingTicket.net_kg))
-            .where(
-                WeighingTicket.vehicle_id.in_(ids),
-                WeighingTicket.weighed_at >= start,
-                WeighingTicket.weighed_at < end,
-                ~voided_or_pending,
-            )
-            .group_by(WeighingTicket.vehicle_id)
-        ).all()
-    )
+        meters[(vid, kind)].append((value, reset_reason))
+    loads = measured_loads(db, ids, start, end)
     missions = dict(
         db.execute(
             select(Mission.vehicle_id, func.count(func.distinct(Mission.mission_id)))
@@ -409,9 +389,11 @@ def vehicle_costs(
         elif status == "INSUFFICIENT":
             # Une composante sans valeur : le total connu n'est qu'un minimum (ou rien s'il est nul).
             total, status = (total, "PARTIAL") if total else (None, "INSUFFICIENT")
-        km = _rising(meters.get((v.vehicle_id, "ODOMETER_KM"), []))
-        hours = _rising(meters.get((v.vehicle_id, "HOUR_METER"), []))
-        weight = (Decimal(tonnes.get(v.vehicle_id) or 0) / 1000).quantize(Decimal("0.001"))
+        km = metered_progress(meters.get((v.vehicle_id, "ODOMETER_KM"), []))
+        hours = metered_progress(meters.get((v.vehicle_id, "HOUR_METER"), []))
+        measured_kg = sum(load.net_kg for load in loads.get(v.vehicle_id, []) if load.valid)
+        weight = (Decimal(measured_kg) / 1000).quantize(Decimal("0.001"))
+        unit_total = total if has_activity else None
         count = int(missions.get(v.vehicle_id) or 0)
         out.append(
             VehicleCost(
@@ -427,10 +409,10 @@ def vehicle_costs(
                 hours=hours,
                 tonnes=weight,
                 missions=count,
-                cost_per_km=_ratio(total, status, km),
-                cost_per_hour=_ratio(total, status, hours),
-                cost_per_tonne=_ratio(total, status, weight),
-                cost_per_mission=_ratio(total, status, Decimal(count)),
+                cost_per_km=_ratio(unit_total, status, km),
+                cost_per_hour=_ratio(unit_total, status, hours),
+                cost_per_tonne=_ratio(unit_total, status, weight),
+                cost_per_mission=_ratio(unit_total, status, Decimal(count)),
             )
         )
     out.sort(key=lambda c: (c.total is None, -(c.total or 0), c.fleet_number))

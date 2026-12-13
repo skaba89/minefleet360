@@ -32,9 +32,14 @@ const STATUS_TONE: Record<Status, "ok" | "warn" | "bad" | "neutral"> = {
 };
 const PERIODS: Record<string, string> = { "30": "30 jours", "90": "90 jours", "180": "180 jours", "365": "365 jours" };
 
-function money(value: string | null | undefined, currency: string | null | undefined): string {
+function money(value: string | null | undefined, currency: string | null | undefined, decimals = 0): string {
   if (value == null) return "Données insuffisantes";
-  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(value))}${currency ? ` ${currency}` : ""}`;
+  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: decimals }).format(Number(value))}${currency ? ` ${currency}` : ""}`;
+}
+
+/** Aucune dépense saisie sur la période : le « 0 » du serveur n'est pas un coût constaté. */
+function noExpense(v: VehicleCost): boolean {
+  return v.total_status === "COMPLETE" && v.currency === null && Number(v.total) === 0;
 }
 
 function quantity(value: string, unit: string): string {
@@ -109,7 +114,7 @@ export function CostsPage() {
                     "Début période", "Fin période"],
                   r.vehicles.map((v) => [
                     v.fleet_number, siteCode.get(v.site_id) ?? v.site_id, ...c(v.fuel), ...c(v.parts), ...c(v.labour),
-                    ...c(v.tyres), v.total ?? "", STATUS_LABEL[v.total_status], v.currency ?? "", v.missing.join(" ; "),
+                    ...c(v.tyres), noExpense(v) ? "" : v.total ?? "", noExpense(v) ? "Aucune dépense enregistrée" : STATUS_LABEL[v.total_status], v.currency ?? "", v.missing.join(" ; "),
                     v.km, v.hours, v.tonnes, v.missions, v.cost_per_km ?? "", v.cost_per_hour ?? "", v.cost_per_tonne ?? "",
                     v.cost_per_mission ?? "", r.period_start, r.period_end,
                   ]),
@@ -155,17 +160,23 @@ export function CostsPage() {
                   <Cell c={v.tyres} />
                 </td>
                 <td>
-                  <strong>{money(v.total, v.currency)}</strong>
-                  <div>
-                    <Badge tone={STATUS_TONE[v.total_status]}>{STATUS_LABEL[v.total_status]}</Badge>
-                  </div>
+                  {noExpense(v) ? (
+                    <span className="muted">Aucune dépense enregistrée</span>
+                  ) : (
+                    <>
+                      <strong>{money(v.total, v.currency)}</strong>
+                      <div>
+                        <Badge tone={STATUS_TONE[v.total_status]}>{STATUS_LABEL[v.total_status]}</Badge>
+                      </div>
+                    </>
+                  )}
                   {v.missing.length > 0 && <div className="small muted">Manque : {v.missing.join(" ; ")}</div>}
                 </td>
                 <td className="small">
-                  <div>/ km : {v.cost_per_km ? money(v.cost_per_km, v.currency) : "—"}</div>
-                  <div>/ heure : {v.cost_per_hour ? money(v.cost_per_hour, v.currency) : "—"}</div>
-                  <div>/ tonne : {v.cost_per_tonne ? money(v.cost_per_tonne, v.currency) : "—"}</div>
-                  <div>/ mission : {v.cost_per_mission ? money(v.cost_per_mission, v.currency) : "—"}</div>
+                  <div>/ km : {v.cost_per_km ? money(v.cost_per_km, v.currency, 2) : "—"}</div>
+                  <div>/ heure : {v.cost_per_hour ? money(v.cost_per_hour, v.currency, 2) : "—"}</div>
+                  <div>/ tonne : {v.cost_per_tonne ? money(v.cost_per_tonne, v.currency, 2) : "—"}</div>
+                  <div>/ mission : {v.cost_per_mission ? money(v.cost_per_mission, v.currency, 2) : "—"}</div>
                   <div className="muted">
                     {quantity(v.km, "km")} · {quantity(v.hours, "h")} · {quantity(v.tonnes, "t")} · {v.missions} mission(s)
                   </div>
@@ -178,7 +189,7 @@ export function CostsPage() {
         <ul>
           {(report.data?.sites ?? []).map((s) => (
             <li key={s.site_id}>
-              {siteCode.get(s.site_id) ?? s.site_id} — {money(s.total, null)} ({s.vehicles} engin(s)){" "}
+              {siteCode.get(s.site_id) ?? s.site_id} — {money(s.total, s.currency)} ({s.vehicles} engin(s)){" "}
               <Badge tone={STATUS_TONE[s.total_status]}>{STATUS_LABEL[s.total_status]}</Badge>
             </li>
           ))}

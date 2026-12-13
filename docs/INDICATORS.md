@@ -1,0 +1,47 @@
+# Indicateurs industriels : définitions
+
+Une définition par indicateur, la même dans tous les écrans. `backend/tests/test_indicator_consistency.py` vérifie
+l'accord entre modules pour les heures, le tonnage et la productivité. Une donnée absente donne « inconnu », jamais zéro.
+
+## Grandeurs mesurées
+
+| Grandeur | Définition | Code |
+|---|---|---|
+| Km, heures moteur | progression entre relevés de la période ; une remise à zéro coupe le calcul, même vers une valeur supérieure ; rien hors des relevés | `fleet.contracts.metered_progress` |
+| Tonnage mesuré | pesées valides (pont-bascule, ou saisie dégradée approuvée) des rotations **terminées**, à la date de déchargement | `dispatch.contracts.measured_loads` |
+| Litres | sorties de carburant approuvées, à la date de demande | `costs.service`, `fuel.dashboard` |
+
+## Indicateurs
+
+| Indicateur | Calcul | Écran |
+|---|---|---|
+| Disponibilité technique | (durée de service − immobilisation atelier) / durée de service, sur une période | Fiabilité, Sous-traitants |
+| Part du parc disponible | engins au statut « disponible » / parc, **à l'instant** | Tableau de bord |
+| Immobilisation | union des arrêts d'atelier, sans double compte | Fiabilité |
+| MTBF | (durée de service − immobilisation) / pannes ; variante en heures moteur | Fiabilité, Sous-traitants |
+| MTTR | moyenne (clôture − signalement) des pannes clôturées dans la période | Fiabilité, Sous-traitants |
+| Utilisation | heures moteur / temps disponible sur la plage des relevés | Fiabilité |
+| Productivité | tonnage mesuré / heures moteur, engins ayant les deux | Fiabilité, Sous-traitants |
+| Temps de rotation | moyenne (déchargement − début du chargement) des rotations terminées | Indicateurs dispatch |
+| Consommation | litres entre deux pleins complets / progression du compteur (L/100 km ou L/h) | Carburant |
+| Coût par km, heure, tonne, mission | coût complet de la période / grandeur mesurée ; absent sans dépense enregistrée | Coût complet |
+| Coût d'un pneu par km, heure | (achat + réparations) / usage du pneu depuis sa pose | Pneus |
+
+La disponibilité technique et la part du parc disponible répondent à deux questions différentes : elles peuvent
+légitimement différer.
+
+## Différences voulues
+
+- **Revenus** : le tonnage facturable suit la date de **pesée**, celle du ticket. Il peut différer du tonnage produit
+  sur une période courte.
+- **Site** : le coût et la fiabilité suivent le site actuel de l'engin ; les indicateurs dispatch, celui de la mission.
+- **Litres par site** : le tableau carburant suit le site de la sortie ; le coût complet, celui de l'engin.
+
+## Limites connues
+
+- La progression entre le dernier relevé d'une période et le premier de la suivante n'est comptée dans aucune des
+  deux. Avec des relevés rares, les coûts par km et par heure sont surestimés, surtout dans l'historique mensuel.
+- Un engin qui roule sans sortie de carburant saisie garde un coût de carburant nul : l'oubli n'est pas détecté.
+- Un coût unitaire calculé sur un total « Partiel » est un minimum.
+- La fiabilité écarte les heures moteur supérieures au temps écoulé ; le coût complet ne les écarte pas.
+- Définitions contrôlées sur données fictives ; aucune validation par un exploitant.
