@@ -24,7 +24,7 @@ from app.billing.schemas import SubscriptionCreate
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings, get_settings
 from app.core.db import new_session
-from app.core.tenancy import set_login_tenant_code, set_tenant_context
+from app.core.tenancy import set_login_tenant_code
 from app.iot import service as iot
 from app.iot.measurement_ingestion import prepare_measurement
 from app.iot.measurement_storage import store_measurement
@@ -45,6 +45,11 @@ POINTS = 24  # un relevé toutes les 30 minutes sur les 12 dernières heures
 STEP = timedelta(minutes=30)
 
 
+def _admin(tenant_id: uuid.UUID, clock: Clock) -> _Actor:
+    """Administrateur fictif : seul accès aux données, contexte tenant et permission posés par `_Actor`."""
+    return _Actor(tenant_id, _user_id(tenant_id, f"admin@{TENANT_CODE}.example.com"), "CUSTOMER", clock)
+
+
 def gallery_tenant(settings: Settings | None = None) -> uuid.UUID:
     """Société fictive cible ; refuse tout autre environnement, une société réelle ou un jeu déjà chargé."""
     settings = settings or get_settings()
@@ -52,27 +57,33 @@ def gallery_tenant(settings: Settings | None = None) -> uuid.UUID:
         raise SeedRefused(f"compléments de galerie refusés hors test (MF_ENV={settings.env})")
     with new_session() as db:
         set_login_tenant_code(db, TENANT_CODE)
-        tenant_id = db.scalar(select(Tenant.tenant_id).where(Tenant.code == TENANT_CODE))
-        if tenant_id is None:
-            raise SeedRefused("société fictive absente : exécuter d'abord `minefleet seed-fictif`")
-        set_tenant_context(db, tenant_id)
-        if db.scalar(select(Tenant.is_demo).where(Tenant.tenant_id == tenant_id)) is not True:
-            raise SeedRefused("société non marquée comme fictive")
-        if db.scalar(select(IoTGateway.gateway_id).where(IoTGateway.tenant_id == tenant_id).limit(1)):
+        row = db.execute(select(Tenant.tenant_id, Tenant.is_demo).where(Tenant.code == TENANT_CODE)).first()
+    if row is None:
+        raise SeedRefused("société fictive absente : exécuter d'abord `minefleet seed-fictif`")
+    tenant_id, is_demo = row
+    if is_demo is not True:
+        raise SeedRefused("société non marquée comme fictive")
+    auth = _admin(tenant_id, SystemClock()).auth("iot.registry.manage")
+    try:
+        if auth.db.scalar(select(IoTGateway.gateway_id).where(IoTGateway.tenant_id == tenant_id).limit(1)):
             raise SeedRefused("des équipements IoT existent déjà dans la société fictive")
-        return tenant_id
+    finally:
+        auth.db.close()
+    return tenant_id
 
 
 def _trial_subscription(tenant_id: uuid.UUID, clock: Clock) -> int:
     """Essai de 30 jours sur « Business » ; un abonnement vivant n'est pas remplacé."""
-    with new_session() as db:
-        set_tenant_context(db, tenant_id)
+    auth = _admin(tenant_id, clock).auth("billing.subscription.read")
+    try:
         live = select(TenantSubscription.subscription_id).where(
             TenantSubscription.tenant_id == tenant_id, TenantSubscription.status != "CANCELLED"
         )
-        if db.scalar(live.limit(1)) is not None:
+        if auth.db.scalar(live.limit(1)) is not None:
             return 0
-        plan_id = db.execute(select(SaaSPlan.plan_id).where(SaaSPlan.code == "BUSINESS")).scalar_one()
+        plan_id = auth.db.execute(select(SaaSPlan.plan_id).where(SaaSPlan.code == "BUSINESS")).scalar_one()
+    finally:
+        auth.db.close()
     auth = _platform_admin(clock).auth("billing.subscription.manage")
     try:
         body = SubscriptionCreate(plan_id=plan_id, trial_days=30, notes="Essai fictif de la galerie")
@@ -100,7 +111,7 @@ def seed_gallery(clock: Clock | None = None, settings: Settings | None = None) -
     clock = clock or SystemClock()
     tenant_id = gallery_tenant(settings)
     subscriptions = _trial_subscription(tenant_id, clock)
-    admin = _Actor(tenant_id, _user_id(tenant_id, f"admin@{TENANT_CODE}.example.com"), "CUSTOMER", clock)
+    admin = _admin(tenant_id, clock)
 
     auth = admin.auth("iot.manufacturer.create")
     try:
@@ -137,8 +148,11 @@ def seed_gallery(clock: Clock | None = None, settings: Settings | None = None) -
                     sensor_kind=kind,
                 ),
             )
-            # Le service a validé sa transaction : contexte tenant à reposer pour l'écriture des mesures.
-            set_tenant_context(auth.db, tenant_id)
+        finally:
+            auth.db.close()
+        # Le service a validé sa transaction : nouvelle session autorisée pour l'écriture des mesures.
+        auth = admin.auth("iot.registry.manage")
+        try:
             sensor = auth.db.execute(
                 select(IoTSensor).where(IoTSensor.sensor_id == created.sensor_id)
             ).scalar_one()
