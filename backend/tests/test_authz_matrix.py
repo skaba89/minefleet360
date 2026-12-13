@@ -73,6 +73,7 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
         "responsible_user_id": "00000000-0000-0000-0000-000000000098",
     },
     ("POST", "/gps/alerts/{gps_alert_id}/acknowledge"): {},
+    ("POST", "/iot/gateways/{gateway_id}/credentials"): {"expires_in_days": 1},
     ("POST", "/iot/review-decisions"): {
         "measurement_id": "00000000-0000-4000-8000-0000000000aa",
         "review_code": "LOW_PRESSURE",
@@ -691,6 +692,24 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         },
     )
     assert sensor.status_code == 201, sensor.text
+    physical_gateway = client.post(
+        f"{API}/iot/gateways",
+        headers=a.admin.headers,
+        json={
+            "site_id": str(a.sites["S1"]),
+            "manufacturer_id": manufacturer_id,
+            "external_id": "RBAC-G2",
+            "model": "Fictif",
+            "source_kind": "PHYSICAL",
+        },
+    )
+    assert physical_gateway.status_code == 201, physical_gateway.text
+    machine_credential = client.post(
+        f"{API}/iot/gateways/{physical_gateway.json()['gateway_id']}/credentials",
+        headers=a.admin.headers,
+        json={"expires_in_days": 1},
+    )
+    assert machine_credential.status_code == 201, machine_credential.text
     extra = _p10a_objects(client, a, ops, fuel_tank.json()["fuel_tank_id"])
     objects = {
         **extra,
@@ -700,6 +719,8 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         "due_id": uuid.UUID(due["maintenance_due_id"]),
         "tolerance_qualification_id": tolerance_qualification,
         "gateway_id": uuid.UUID(gateway.json()["gateway_id"]),
+        "physical_gateway_id": uuid.UUID(physical_gateway.json()["gateway_id"]),
+        "credential_id": uuid.UUID(machine_credential.json()["credential_id"]),
         "manufacturer_id": uuid.UUID(manufacturer_id),
         "sensor_id": uuid.UUID(sensor.json()["sensor_id"]),
         "subscription_id": uuid.UUID(subscription.json()["subscription_id"]),
@@ -1027,6 +1048,8 @@ ROUTE_OBJECT_ALIASES: dict[str, dict[str, str]] = {
     "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve": {
         "qualification_id": "tolerance_qualification_id"
     },
+    "/iot/gateways/{gateway_id}/credentials": {"gateway_id": "physical_gateway_id"},
+    "/iot/gateways/{gateway_id}/credentials/{credential_id}/revoke": {"gateway_id": "physical_gateway_id"},
 }
 
 
@@ -1247,6 +1270,8 @@ def test_isolation_tenant_id_in_body_is_rejected(client: TestClient, world: Worl
 # Clés de `World.a_objects` (statiques : la paramétrisation est calculée à la collecte).
 WORLD_OBJECT_KEYS = frozenset(
     {
+        "physical_gateway_id",
+        "credential_id",
         "sensor_id",
         "subscription_id",
         "invoice_id",
