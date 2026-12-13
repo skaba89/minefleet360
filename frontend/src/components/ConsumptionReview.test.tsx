@@ -2,32 +2,38 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { read, type Schemas } from "../api/client";
+import { call, read, type Schemas } from "../api/client";
 import { ConsumptionReview } from "./ConsumptionReview";
 
-vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), read: vi.fn() }));
+vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), read: vi.fn(), call: vi.fn() }));
 
 const gap = (extra: Partial<Schemas["ConsumptionGapOut"]> = {}): Schemas["ConsumptionGapOut"] => ({
   fuel_issue_id: "f1", vehicle_id: "v1", vehicle_fleet_number: "CAM-1", site_id: "s1", fuel_type: "DIESEL", meter_kind: "HOUR_METER",
   interval_start_at: "2026-12-01T08:00:00Z", interval_end_at: "2026-12-03T08:00:00Z", start_meter_value: "400", end_meter_value: "420",
   meter_delta: "20", fuel_liters: "400", rate_liters_per_unit: "20.000", comparison_median_rate: "10.000", comparison_interval_count: 4,
   is_anomaly: true, excess_liters: "200.000", excess_percent: "100.0", usual_meter_delta: "100", fill_count: 2, unmetered_fill_count: 1,
-  consecutive_count: 2, checks: ["UNMETERED_FILL", "SHORT_INTERVAL", "REPEATED"], ...extra,
+  consecutive_count: 2, checks: ["UNMETERED_FILL", "SHORT_INTERVAL", "REPEATED"], review: null, ...extra,
 });
-const reply = (items: Schemas["ConsumptionGapOut"][], counts: number[], total = items.length) =>
-  vi.mocked(read).mockResolvedValue({
-    items, total, page: 1, page_size: 10, period_start_at: "2026-11-13T00:00:00Z", period_end_at: "2026-12-13T00:00:00Z",
+const entry: Schemas["ConsumptionReviewEntry"] = {
+  fuel_consumption_review_id: "r1", meter_kind: "HOUR_METER", outcome: "MONITOR", comment: "Vérifié au plein suivant", rate: "20", comparison_rate: "10",
+  excess_liters: "200", actor_user_id: "u2", actor_name: "Responsable Fictif", reviewed_at: "2026-12-12T09:00:00Z",
+};
+let history: Schemas["ConsumptionReviewEntry"][] = [];
+const reply = (items: Schemas["ConsumptionGapOut"][], counts: number[], total = items.length, done = 0) =>
+  vi.mocked(read).mockImplementation((async (path: string) => path.endsWith("/consumption-reviews") ? { items: history, total: history.length } : {
+    items, total, reviewed_count: done, page: 1, page_size: 10, period_start_at: "2026-11-13T00:00:00Z", period_end_at: "2026-12-13T00:00:00Z",
     vehicles_assessed: counts[0], vehicles_insufficient_history: counts[1], vehicles_without_interval: counts[2],
-  } as never);
+  }) as never);
 const query = () => (vi.mocked(read).mock.lastCall![1] as { query: Record<string, unknown> }).query;
 const onOpen = vi.fn();
 
-function show() {
+function show(manage = true, readable = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  render(<QueryClientProvider client={client}><ConsumptionReview siteId={null} timezoneOf={() => "Africa/Conakry"} onOpen={onOpen} /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><ConsumptionReview siteId={null} timezoneOf={() => "Africa/Conakry"} onOpen={onOpen} canRead={() => readable} canManage={() => manage} /></QueryClientProvider>);
 }
 afterEach(() => {
   cleanup();
+  history = [];
   vi.clearAllMocks();
 });
 
@@ -64,4 +70,44 @@ it("revient à la première page quand la période change", async () => {
   await waitFor(() => expect(query()).toMatchObject({ page: 2, days: 30 }));
   fireEvent.change(await screen.findByLabelText("Période"), { target: { value: "90" } });
   await waitFor(() => expect(query()).toMatchObject({ page: 1, days: 90 }));
+});
+
+it("classe un écart avec un commentaire obligatoire", async () => {
+  vi.mocked(call).mockResolvedValue({} as never);
+  reply([gap()], [1, 0, 0]);
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Classer l'écart de CAM-1" }));
+  expect(await screen.findByText("Aucune vérification enregistrée.")).toBeTruthy();
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Enregistrer" });
+  fireEvent.change(screen.getByLabelText("Classement"), { target: { value: "DATA_ERROR" } });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Commentaire"), { target: { value: " Compteur mal recopié " } });
+  expect(screen.queryByRole("option", { name: /fraude/i })).toBeNull();
+  fireEvent.click(save);
+  await waitFor(() => expect(call).toHaveBeenCalledWith("post", "/fuel/issues/{fuel_issue_id}/consumption-reviews", {
+    path: { fuel_issue_id: "f1" },
+    body: { meter_kind: "HOUR_METER", outcome: "DATA_ERROR", comment: "Compteur mal recopié", current_review_id: null },
+  }));
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Classer l'écart" })).toBeNull());
+});
+
+it("annonce les écarts masqués, et signale une vérification périmée", async () => {
+  history = [entry];
+  reply([gap({ review: { fuel_consumption_review_id: "r1", outcome: "MONITOR", reviewed_at: entry.reviewed_at, outdated: true } })], [1, 0, 0], 1, 2);
+  show(false);
+  expect(await screen.findByText(/2 écart\(s\) déjà vérifié\(s\), masqué\(s\)/)).toBeTruthy();
+  expect(screen.getByText("À revérifier")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Consulter l'écart de CAM-1" }));
+  expect(await screen.findByText("Vérifié au plein suivant")).toBeTruthy();
+  expect(screen.getByText(/Le calcul a changé/)).toBeTruthy();
+  expect(screen.queryByRole("form")).toBeNull(); // lecture seule
+  fireEvent.click(screen.getByLabelText("Afficher aussi les écarts vérifiés"));
+  await waitFor(() => expect(vi.mocked(read).mock.calls.some(([, o]) => (o as { query: Record<string, unknown> }).query.include_reviewed === true)).toBe(true));
+});
+
+it("n'ouvre pas le suivi à un lecteur des seuls stocks", async () => {
+  reply([gap()], [1, 0, 0]);
+  show(false, false);
+  expect(await screen.findByText("Pas encore vérifié")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /l'écart de CAM-1/ })).toBeNull();
 });

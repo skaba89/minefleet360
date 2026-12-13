@@ -745,6 +745,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fuel/issues/{fuel_issue_id}/consumption-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Consumption Reviews */
+        get: operations["list_consumption_reviews_api_v1_fuel_issues__fuel_issue_id__consumption_reviews_get"];
+        put?: never;
+        /**
+         * Record Consumption Review
+         * @description Classe l'écart de la période terminée par ce ravitaillement ; refusé si ce n'est pas un écart.
+         */
+        post: operations["record_consumption_review_api_v1_fuel_issues__fuel_issue_id__consumption_reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fuel/issues/{fuel_issue_id}/decision": {
         parameters: {
             query?: never;
@@ -5451,6 +5472,7 @@ export interface components {
             meter_kind: "ODOMETER" | "HOUR_METER";
             /** Rate Liters Per Unit */
             rate_liters_per_unit: string;
+            review: components["schemas"]["ConsumptionGapReview"] | null;
             /**
              * Site Id
              * Format: uuid
@@ -5469,6 +5491,84 @@ export interface components {
              * Format: uuid
              */
             vehicle_id: string;
+        };
+        /**
+         * ConsumptionGapReview
+         * @description Dernière vérification ; son commentaire et son auteur sont dans l'historique (`fuel.anomaly.read`).
+         */
+        ConsumptionGapReview: {
+            /**
+             * Fuel Consumption Review Id
+             * Format: uuid
+             */
+            fuel_consumption_review_id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "EXPLAINED" | "DATA_ERROR" | "MECHANICAL_CHECK" | "MONITOR";
+            /** Outdated */
+            outdated: boolean;
+            /**
+             * Reviewed At
+             * Format: date-time
+             */
+            reviewed_at: string;
+        };
+        /** ConsumptionReviewCreate */
+        ConsumptionReviewCreate: {
+            /** Comment */
+            comment: string;
+            /** Current Review Id */
+            current_review_id?: string | null;
+            /**
+             * Meter Kind
+             * @enum {string}
+             */
+            meter_kind: "ODOMETER" | "HOUR_METER";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "EXPLAINED" | "DATA_ERROR" | "MECHANICAL_CHECK" | "MONITOR";
+        };
+        /** ConsumptionReviewEntry */
+        ConsumptionReviewEntry: {
+            /** Actor Name */
+            actor_name: string | null;
+            /**
+             * Actor User Id
+             * Format: uuid
+             */
+            actor_user_id: string;
+            /** Comment */
+            comment: string;
+            /** Comparison Rate */
+            comparison_rate: string;
+            /** Excess Liters */
+            excess_liters: string;
+            /**
+             * Fuel Consumption Review Id
+             * Format: uuid
+             */
+            fuel_consumption_review_id: string;
+            /**
+             * Meter Kind
+             * @enum {string}
+             */
+            meter_kind: "ODOMETER" | "HOUR_METER";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "EXPLAINED" | "DATA_ERROR" | "MECHANICAL_CHECK" | "MONITOR";
+            /** Rate */
+            rate: string;
+            /**
+             * Reviewed At
+             * Format: date-time
+             */
+            reviewed_at: string;
         };
         /**
          * ConsumptionReviewOut
@@ -5491,6 +5591,8 @@ export interface components {
              * Format: date-time
              */
             period_start_at: string;
+            /** Reviewed Count */
+            reviewed_count: number;
             /** Total */
             total: number;
             /** Vehicles Assessed */
@@ -8362,6 +8464,17 @@ export interface components {
         Page_BindingOut_: {
             /** Items */
             items: components["schemas"]["BindingOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[ConsumptionReviewEntry] */
+        Page_ConsumptionReviewEntry_: {
+            /** Items */
+            items: components["schemas"]["ConsumptionReviewEntry"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -14667,6 +14780,7 @@ export interface operations {
             query?: {
                 site_id?: string | null;
                 days?: number;
+                include_reviewed?: boolean;
                 page?: number;
                 page_size?: number | null;
             };
@@ -14792,6 +14906,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FuelIssueOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_consumption_reviews_api_v1_fuel_issues__fuel_issue_id__consumption_reviews_get: {
+        parameters: {
+            query?: {
+                meter_kind?: ("ODOMETER" | "HOUR_METER") | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                fuel_issue_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ConsumptionReviewEntry_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_consumption_review_api_v1_fuel_issues__fuel_issue_id__consumption_reviews_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                fuel_issue_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsumptionReviewCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumptionReviewEntry"];
                 };
             };
             /** @description Validation Error */

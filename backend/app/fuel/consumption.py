@@ -19,7 +19,7 @@ from app.authz.dependencies import Authorized
 from app.core.errors import AppError
 from app.core.http import PageParams
 from app.fleet.models import Vehicle
-from app.fuel.models import FuelIssue, FuelIssueDecision, FuelTank
+from app.fuel.models import FuelConsumptionReview, FuelIssue, FuelIssueDecision, FuelTank
 from app.fuel.schemas import MeterKind
 from app.organization.contracts import site_in_scope
 
@@ -201,7 +201,12 @@ def vehicle_consumption(
 
 
 def consumption_review(
-    auth: Authorized, page: PageParams, *, site_id: uuid.UUID | None, days: int
+    auth: Authorized,
+    page: PageParams,
+    *,
+    site_id: uuid.UUID | None,
+    days: int,
+    include_reviewed: bool = False,
 ) -> dict[str, Any]:
     """Écarts de consommation de la flotte terminés dans la période, et ce qui n'a pas pu être évalué.
 
@@ -258,6 +263,13 @@ def consumption_review(
                     flagged.append(_flag(interval, vehicle_id, fleet[vehicle_id], streak))
         assessed += compared
         insufficient += found and not compared
+    reviews = latest_reviews(auth, [row["fuel_issue_id"] for row in flagged])
+    for row in flagged:
+        row["review"] = _review_output(row, reviews.get((row["fuel_issue_id"], row["meter_kind"])))
+    pending = [row for row in flagged if row["review"] is None or row["review"]["outdated"]]
+    reviewed_count = len(flagged) - len(pending)
+    if not include_reviewed:
+        flagged = pending
     flagged.sort(key=lambda row: (-row["excess_liters"], row["interval_end_at"], row["fuel_issue_id"]))
     return {
         "items": flagged[page.offset : page.offset + page.page_size],
@@ -266,9 +278,44 @@ def consumption_review(
         "page_size": page.page_size,
         "period_start_at": since,
         "period_end_at": now,
+        "reviewed_count": reviewed_count,
         "vehicles_assessed": assessed,
         "vehicles_insufficient_history": insufficient,
         "vehicles_without_interval": len(fleet) - assessed - insufficient,
+    }
+
+
+def latest_reviews(
+    auth: Authorized, fuel_issue_ids: list[uuid.UUID]
+) -> dict[tuple[uuid.UUID, str], FuelConsumptionReview]:
+    """Dernière vérification de chaque écart, par ravitaillement final et compteur."""
+    if not fuel_issue_ids:
+        return {}
+    item = FuelConsumptionReview
+    rows = auth.db.scalars(
+        select(item)
+        .where(item.tenant_id == auth.tenant_id, item.fuel_issue_id.in_(fuel_issue_ids))
+        .distinct(item.fuel_issue_id, item.meter_kind)
+        .order_by(
+            item.fuel_issue_id,
+            item.meter_kind,
+            item.reviewed_at.desc(),
+            item.fuel_consumption_review_id.desc(),
+        )
+    )
+    return {(row.fuel_issue_id, row.meter_kind): row for row in rows}
+
+
+def _review_output(gap: dict[str, Any], review: FuelConsumptionReview | None) -> dict[str, Any] | None:
+    if review is None:
+        return None
+    seen = (review.rate, review.comparison_rate, review.excess_liters)
+    return {
+        "fuel_consumption_review_id": review.fuel_consumption_review_id,
+        "outcome": review.outcome,
+        "reviewed_at": review.reviewed_at,
+        "outdated": seen
+        != (gap["rate_liters_per_unit"], gap["comparison_median_rate"], gap["excess_liters"]),
     }
 
 
