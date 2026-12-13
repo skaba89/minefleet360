@@ -25,7 +25,7 @@ Contrepartie mesurée : la planification à chaque appel ajoute environ 0,3 ms p
 
 ## Décisions
 
-- Aucun index ajouté : avec le bon plan, aucune de ces lectures ne dépasse 40 ms au p95.
+- Aucun index ajouté : avec le bon plan, aucune de ces lectures ne dépasse 50 ms au p95 sur deux passages.
 - À surveiller : les observations d'un capteur lisent toutes celles du site sur la période, puis filtrent. Au-delà d'environ 500 000 observations par site et par mois, porter `sensor_id` dans `iot_wheel_review_event` (migration) serait à mesurer.
 - Non mesuré : écritures concurrentes, pool sous charge, autres modules.
 
