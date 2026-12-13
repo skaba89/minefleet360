@@ -58,7 +58,8 @@ CHECKS: tuple[Check, ...] = (
         "fleet.meter.read",
         True,
         "SELECT v.vehicle_id AS entity_id, v.fleet_number AS reference, v.site_id, "
-        f"NOT {_HAS_READING} AND r.read_at >= :start) AS failing {_VEHICLES} AND {_HAS_METER} AND {_HAS_READING})",
+        f"NOT {_HAS_READING} AND r.read_at >= :start) AS failing {_VEHICLES} AND {_HAS_METER} "
+        f"AND {_HAS_READING})",
     ),
     Check(
         "VEHICLE_WITHOUT_RATED_PAYLOAD",
