@@ -56,10 +56,10 @@ def test_binding_exclusion(client: TestClient, w: World) -> None:  # noqa: F811
             )
             insert = text(
                 "INSERT INTO iot_wheel_binding (tenant_id, site_id, sensor_id, vehicle_id, "
-                "position_code, valid_from, valid_to) "
-                "VALUES (:t, :site, :sensor, :vehicle, :pos, :start, :end)"
+                "position_code, valid_from, valid_to, closed_at, closed_by, close_reason) "
+                "VALUES (:t, :site, :sensor, :vehicle, :pos, :start, :end, :end, :actor, 'OTHER')"
             )
-            row = {**params, "sensor": first, "pos": "FL", "start": start, "end": end}
+            row = {**params, "actor": w.ops.user_id, "sensor": first, "pos": "FL", "start": start, "end": end}
             conn.execute(insert, row)
             with rejected(conn, "23P01"):
                 conn.execute(insert, {**row, "pos": "FR"})

@@ -24,6 +24,7 @@ from app.core.errors import AppError
 from app.core.http import PageParams, StrictModel, check_version
 from app.core.logging import security_logger
 from app.fleet.contracts import vehicle_facts
+from app.iot.binding_service import close_for_dismounted_tyre
 from app.maintenance.models import WorkOrder
 from app.maintenance.parts_models import SparePart
 from app.maintenance.tyre_models import Tyre, TyreEvent
@@ -549,6 +550,8 @@ def dismount(auth: Authorized, tyre_id: uuid.UUID, body: TyreDismount, version: 
     if body.tread_mm is not None:
         tyre.last_tread_mm = body.tread_mm
     _audit(auth, "maintenance.tyre.dismount", tyre, reason=body.reason_code, before=before)
+    # Le capteur suivait ce pneu : son association prend fin avec le montage.
+    close_for_dismounted_tyre(auth, tyre.tyre_id, auth.clock.now())
     return _done(auth, tyre)
 
 

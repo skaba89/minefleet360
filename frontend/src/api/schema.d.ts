@@ -1681,6 +1681,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iot/wheel-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Bindings */
+        get: operations["list_bindings_api_v1_iot_wheel_bindings_get"];
+        put?: never;
+        /** Open Binding */
+        post: operations["open_binding_api_v1_iot_wheel_bindings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iot/wheel-bindings/{binding_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Binding */
+        post: operations["close_binding_api_v1_iot_wheel_bindings__binding_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/legal-contracts": {
         parameters: {
             query?: never;
@@ -5053,6 +5088,93 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** BindingClose */
+        BindingClose: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "SENSOR_REMOVED" | "SENSOR_FAILED" | "VEHICLE_OUT_OF_SERVICE" | "ENTRY_ERROR" | "OTHER";
+            /**
+             * Valid To
+             * Format: date-time
+             */
+            valid_to: string;
+        };
+        /** BindingCreate */
+        BindingCreate: {
+            /** Position Code */
+            position_code: string;
+            /**
+             * Replace
+             * @description Clore au même instant les associations ouvertes du capteur, de la position et du pneu.
+             * @default false
+             */
+            replace: boolean;
+            /**
+             * Sensor Id
+             * Format: uuid
+             */
+            sensor_id: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
+        /** BindingOut */
+        BindingOut: {
+            /**
+             * Binding Id
+             * Format: uuid
+             */
+            binding_id: string;
+            /** Close Reason */
+            close_reason: ("SENSOR_REMOVED" | "SENSOR_FAILED" | "VEHICLE_OUT_OF_SERVICE" | "ENTRY_ERROR" | "OTHER") | ("REPLACED" | "TYRE_DISMOUNTED") | null;
+            /** Closed At */
+            closed_at: string | null;
+            /** Closed By */
+            closed_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Position Code */
+            position_code: string;
+            /**
+             * Sensor Id
+             * Format: uuid
+             */
+            sensor_id: string;
+            /**
+             * Site Id
+             * Format: uuid
+             * @description Site au moment du montage.
+             */
+            site_id: string;
+            /** Tyre Id */
+            tyre_id: string | null;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to: string | null;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
         /** BudgetIn */
         BudgetIn: {
             /** Amount */
@@ -8011,6 +8133,17 @@ export interface components {
         Page_BalanceOut_: {
             /** Items */
             items: components["schemas"]["BalanceOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[BindingOut] */
+        Page_BindingOut_: {
+            /** Items */
+            items: components["schemas"]["BindingOut"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -16761,6 +16894,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TelemetryAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bindings_api_v1_iot_wheel_bindings_get: {
+        parameters: {
+            query?: {
+                sensor_id?: string | null;
+                vehicle_id?: string | null;
+                /** @description Associations valables à cet instant. */
+                at?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_BindingOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_binding_api_v1_iot_wheel_bindings_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_binding_api_v1_iot_wheel_bindings__binding_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingClose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingOut"];
                 };
             };
             /** @description Validation Error */

@@ -1664,6 +1664,7 @@ permissions:
       - { method: GET, path: /iot/manufacturers, shape: collection, success: 200 }
       - { method: GET, path: /iot/gateways, shape: collection, success: 200 }
       - { method: GET, path: /iot/sensors, shape: collection, success: 200 }
+      - { method: GET, path: /iot/wheel-bindings, shape: collection, success: 200 }
       - { method: GET, path: '/iot/sensors/{sensor_id}/history', shape: item, success: 200 }
       - { method: GET, path: '/iot/sensors/{sensor_id}/reviews', shape: item, success: 200 }
       - { method: GET, path: '/iot/sensors/{sensor_id}/review-decisions', shape: item, success: 200 }
@@ -1691,6 +1692,16 @@ permissions:
       - { method: POST, path: /iot/gateways, shape: collection, success: 201 }
       - { method: POST, path: /iot/sensors, shape: collection, success: 201 }
     audit: { action: iot.gateway.create }
+    grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE], WORKSHOP_CHIEF: [TENANT, SITE] }
+  # Association capteur-roue : rattache les mesures à un engin, sans modifier celles déjà closes.
+  iot.binding.manage:
+    tranche: 2a
+    kind: action
+    site_bound: true
+    routes:
+      - { method: POST, path: /iot/wheel-bindings, shape: collection, success: 201 }
+      - { method: POST, path: '/iot/wheel-bindings/{binding_id}/close', shape: item, success: 200 }
+    audit: { action: iot.binding.open }
     grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE], WORKSHOP_CHIEF: [TENANT, SITE] }
   # Secrets machine : jamais confiés à l'atelier ; l'émission et la révocation sont auditées séparément.
   iot.credential.manage:
