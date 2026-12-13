@@ -2,11 +2,14 @@
 // vocabulaire de leur module ; rien n'est converti ni requalifié ici.
 import type { Schemas } from "../api/client";
 import {
+  DOCUMENT_TYPES,
   HSE_CATEGORY,
   HSE_SEVERITY,
   HSE_STATUS,
   label,
   SYMPTOMS,
+  TYRE_ALERTS,
+  TYRE_STATUS,
   VEHICLE_REASONS,
   VEHICLE_STATUS,
   WORK_ORDER_PRIORITY,
@@ -25,6 +28,11 @@ export const SOURCE: Record<Signal["source"], string> = {
   WORK_ORDER: "Pannes (ordres de travail)",
   VEHICLE_IMMOBILIZED: "Engins immobilisés",
   HSE_INCIDENT: "Incidents HSE",
+  MAINTENANCE_DUE: "Échéances d'entretien",
+  TYRE_ALERT: "Alertes de pneus",
+  VEHICLE_DOCUMENT: "Documents d'engins échus",
+  HSE_ACTION: "Actions HSE en retard",
+  GPS_QUARANTINE: "Positions GPS en quarantaine",
 };
 
 export const CATEGORY: Record<Signal["category"], string> = {
@@ -33,6 +41,7 @@ export const CATEGORY: Record<Signal["category"], string> = {
   FUEL: "Carburant",
   MAINTENANCE: "Maintenance et immobilisation",
   HSE: "Sécurité (HSE)",
+  DOCUMENT: "Documents",
 };
 
 export const NATURE: Record<Signal["nature"], string> = {
@@ -40,6 +49,7 @@ export const NATURE: Record<Signal["nature"], string> = {
   TECHNICAL_ANOMALY: "Anomalie technique",
   DECLARED_INCIDENT: "Incident déclaré",
   DECLARED_STATUS: "État déclaré",
+  DEADLINE: "Échéance dépassée",
 };
 
 export const STATE: Record<Signal["state"], string> = {
@@ -66,6 +76,8 @@ const CODE: Record<string, string> = {
   METER_VOLUME_EXCEEDS_APPROVED_ISSUES: "Compteur de pompe supérieur aux sorties approuvées",
   APPROVED_ISSUES_EXCEED_METER_VOLUME: "Sorties approuvées supérieures au compteur de pompe",
   LOW_STOCK: "Stock sous le seuil",
+  ACTION_OVERDUE: "Action corrective en retard",
+  FUTURE_TIMESTAMP: "Positions refusées : horloge du traceur en avance",
 };
 
 const SOURCE_STATE: Record<string, string> = {
@@ -78,6 +90,10 @@ const SOURCE_STATE: Record<string, string> = {
   OPEN: "Ouvert",
   JUSTIFIED: "Justifié",
   ACTIVE: "Active",
+  DUE: "À planifier",
+  SCHEDULED: "Ordre de travail planifié",
+  EXPIRED: "Échu, non renouvelé",
+  PENDING: "En attente de décision",
 };
 
 const LINK: Record<Signal["source"], string> = {
@@ -88,6 +104,18 @@ const LINK: Record<Signal["source"], string> = {
   WORK_ORDER: "Ouvrir l'ordre de travail",
   VEHICLE_IMMOBILIZED: "Ouvrir la fiche de l'engin",
   HSE_INCIDENT: "Ouvrir l'incident",
+  MAINTENANCE_DUE: "Traiter dans Maintenance",
+  TYRE_ALERT: "Ouvrir la fiche du pneu",
+  VEHICLE_DOCUMENT: "Ouvrir la fiche de l'engin",
+  HSE_ACTION: "Ouvrir le dossier HSE",
+  GPS_QUARANTINE: "Ouvrir la fiche de l'engin",
+};
+
+const DUE_TRIGGER: Record<string, string> = {
+  KM: "kilomètres",
+  HOURS: "heures moteur",
+  DAYS: "calendrier",
+  INITIAL: "entretien initial",
 };
 
 export function signalTitle(s: Signal): string {
@@ -100,6 +128,12 @@ export function signalTitle(s: Signal): string {
       return label(HSE_CATEGORY, s.code);
     case "WHEEL_REVIEW":
       return wheelReviewLabel(s.code as WheelReviewCode, "fr");
+    case "MAINTENANCE_DUE":
+      return `Entretien à échéance : ${label(DUE_TRIGGER, s.code)}`;
+    case "TYRE_ALERT":
+      return `Pneu : ${label(TYRE_ALERTS, s.code)}`;
+    case "VEHICLE_DOCUMENT":
+      return `Document échu : ${label(DOCUMENT_TYPES, s.code)}`;
     default:
       return label(CODE, s.code);
   }
@@ -119,6 +153,7 @@ export function signalState(s: Signal): string {
   if (s.source === "WORK_ORDER") return label(WORK_ORDER_STATUS, s.source_state);
   if (s.source === "HSE_INCIDENT") return label(HSE_STATUS, s.source_state);
   if (s.source === "VEHICLE_IMMOBILIZED") return label(VEHICLE_STATUS, s.source_state);
+  if (s.source === "TYRE_ALERT") return label(TYRE_STATUS, s.source_state);
   return label(SOURCE_STATE, s.source_state);
 }
 

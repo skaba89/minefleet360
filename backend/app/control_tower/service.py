@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, func, select, true, union_all
+from sqlalchemy import DateTime, and_, cast, func, null, select, true, union_all
 
 from app.authz.dependencies import Authorized
 from app.authz.principal import PermissionScope
@@ -28,6 +28,9 @@ from app.fleet.models import Vehicle
 from app.identity.contracts import display_names
 from app.organization.contracts import site_in_scope
 from app.organization.models import Site
+
+# Modules qui affichent le nom du responsable à tous leurs lecteurs (atelier : déjà masqué en base si besoin).
+NAMED_SOURCES = frozenset({"WORK_ORDER", "HSE_ACTION"})
 
 
 @dataclass(frozen=True)
@@ -63,7 +66,7 @@ def list_signals(auth: Authorized, page: PageParams, filters: SignalFilters) -> 
     ]
     rows, total = _page(auth, page, filters, selected)
     names = display_names(
-        auth.db, {r.responsible_id for r in rows if r.source == "WORK_ORDER" and r.responsible_id}
+        auth.db, {r.responsible_id for r in rows if r.source in NAMED_SOURCES and r.responsible_id}
     )
     return SignalPage(
         items=[_out(row, names) for row in rows],
@@ -160,7 +163,7 @@ def _out(row: Any, names: dict[uuid.UUID, str]) -> SignalOut:
         ),
         occurred_at=row.occurred_at,
         provenance=row.provenance,
-        link=spec.link.format(id=row.signal_id),
+        link=spec.link.format(id=row.target),
     )
 
 
@@ -291,13 +294,18 @@ def _site_feeds(
     latest: dict[tuple[str, uuid.UUID], datetime] = {}
     for spec in SOURCES:
         scope = scopes[spec.source]
-        if scope is None or spec.fed is None or spec.latest is None:
+        if scope is None or spec.fed is None:
             continue
+        latest_at = (
+            spec.latest(auth, Site.site_id).correlate(Site).scalar_subquery()
+            if spec.latest is not None
+            else cast(null(), DateTime(timezone=True))
+        )
         rows = auth.db.execute(
             select(
                 Site.site_id,
                 spec.fed(auth, lambda col: col == Site.site_id).label("fed"),
-                spec.latest(auth, Site.site_id).correlate(Site).scalar_subquery().label("latest"),
+                latest_at.label("latest"),
             ).where(Site.tenant_id == auth.tenant_id, Site.site_id.in_(ids), within(scope, Site.site_id))
         ).all()
         fed |= {(spec.source, row.site_id) for row in rows if row.fed}

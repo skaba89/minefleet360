@@ -2028,6 +2028,7 @@ export const GRANTS = {
       "SITE"
     ],
     "STOREKEEPER": [
+      "TENANT",
       "SITE"
     ],
     "TENANT_ADMIN": [

@@ -6,12 +6,17 @@ physiques pour les roues, masquage du mécanicien) ; aucune donnée n'est recopi
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    ARRAY,
     Boolean,
     ColumnElement,
+    Date,
     DateTime,
+    Interval,
+    Numeric,
     Select,
     String,
     and_,
@@ -27,20 +32,25 @@ from sqlalchemy import (
     table,
     true,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, array
+from sqlalchemy.orm import aliased
 
 from app.authz.dependencies import Authorized
 from app.authz.principal import PermissionScope, evaluate
 from app.control_tower.schemas import SignalCategory, SignalNature, SignalSource
 from app.fleet.gps_alert_models import GpsAlert
-from app.fleet.gps_models import FleetGpsPosition
-from app.fleet.models import Vehicle
+from app.fleet.gps_models import FleetGpsPosition, FleetGpsQuarantinedPosition
+from app.fleet.models import Vehicle, VehicleDocument
 from app.fuel.models import FuelPump, FuelPumpAnomalyCase, FuelPumpAnomalyEvent, FuelStockAlert, FuelTank
-from app.hse.models import HseIncident
+from app.hse.models import HseCorrectiveAction, HseIncident, HseInspection
 from app.hse.service import OPEN_INCIDENT
 from app.iot.models import IoTSensor, IoTWheelMeasurement
 from app.maintenance.models import WorkOrder
+from app.maintenance.preventive_models import MaintenanceDue, MaintenancePlan
 from app.maintenance.service import TERMINAL, people_visible_sites
+from app.maintenance.tyre_models import Tyre
+from app.maintenance.tyre_service import INSPECTION_INTERVAL, PRESSURE_TOLERANCE, TREAD_WARNING_MM
+from app.organization.models import Site, Tenant
 
 _UUID = UUID(as_uuid=True)
 # Registres append-only sans modèle ORM (migrations 0098 à 0106) : colonnes lues ici uniquement.
@@ -97,6 +107,7 @@ def _signal(
     responsible_status: Any = "UNTRACKED",
     responsible_id: Any = None,
     provenance: Any = None,
+    target: Any = None,
 ) -> Select[Any]:
     """Colonnes communes et typées, dans un ordre fixe : condition de l'UNION ALL."""
 
@@ -120,6 +131,8 @@ def _signal(
         typed(responsible_id, _UUID).label("responsible_id"),
         occurred_at.label("occurred_at"),
         typed(provenance, String).label("provenance"),
+        # Enregistrement à ouvrir, quand ce n'est pas le signal lui-même.
+        typed(signal_id if target is None else target, String).label("target"),
     )
 
 
@@ -378,12 +391,237 @@ def _hse(auth: Authorized, scope: PermissionScope) -> Select[Any]:
     )
 
 
+def _maintenance_due(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Échéances enregistrées par l'atelier et non soldées ; rien n'est recalculé ici."""
+    due = MaintenanceDue
+    return (
+        _signal(
+            "MAINTENANCE_DUE",
+            signal_id=due.maintenance_due_id,
+            code=due.trigger_kind,
+            reference=MaintenancePlan.code,
+            state=case((due.status == "DUE", "NEW"), else_="IN_PROGRESS"),
+            source_state=due.status,
+            site_id=Vehicle.site_id,
+            vehicle_id=due.vehicle_id,
+            occurred_at=due.created_at,
+        )
+        .join(Vehicle, and_(Vehicle.tenant_id == due.tenant_id, Vehicle.vehicle_id == due.vehicle_id))
+        .join(
+            MaintenancePlan,
+            and_(
+                MaintenancePlan.tenant_id == due.tenant_id,
+                MaintenancePlan.maintenance_plan_id == due.maintenance_plan_id,
+            ),
+        )
+        .where(
+            due.tenant_id == auth.tenant_id,
+            within(scope, Vehicle.site_id),
+            due.status.in_(("DUE", "SCHEDULED")),
+        )
+    )
+
+
+def _tyre(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Même calcul que `tyre_service.alerts_for` (test d'équivalence) : un signal par pneu et par alerte."""
+    tread, pressure, nominal = Tyre.last_tread_mm, Tyre.last_pressure_kpa, Tyre.nominal_pressure_kpa
+    # GREATEST ignore les NULL : pneu monté mais jamais contrôlé.
+    checked_at = func.greatest(Tyre.mounted_at, Tyre.last_inspected_at)
+    overdue_at = checked_at + cast(literal(INSPECTION_INTERVAL), Interval)
+    alerts = func.array_remove(
+        cast(
+            array(
+                [
+                    case(
+                        (tread <= Tyre.scrap_tread_mm, "TREAD_AT_LIMIT"),
+                        (tread <= Tyre.scrap_tread_mm + TREAD_WARNING_MM, "TREAD_LOW"),
+                    ),
+                    case(
+                        (
+                            and_(
+                                nominal > 0,
+                                func.abs(cast(pressure - nominal, Numeric)) > nominal * PRESSURE_TOLERANCE,
+                            ),
+                            "PRESSURE_DEVIATION",
+                        )
+                    ),
+                    case(
+                        (
+                            and_(
+                                Tyre.status == "MOUNTED",
+                                Tyre.mounted_at.is_not(None),
+                                overdue_at < auth.clock.now(),
+                            ),
+                            "INSPECTION_OVERDUE",
+                        )
+                    ),
+                ]
+            ),
+            ARRAY(String),
+        ),
+        null(),
+    )
+    alert = func.unnest(alerts).table_valued("code").render_derived().lateral("alert")
+    return (
+        _signal(
+            "TYRE_ALERT",
+            signal_id=_text(Tyre.tyre_id) + ":" + alert.c.code,
+            code=alert.c.code,
+            reference=Tyre.serial_number,
+            state="UNTRACKED",
+            source_state=Tyre.status,
+            site_id=Tyre.site_id,
+            vehicle_id=Tyre.vehicle_id,
+            # Contrôle dépassé : instant du dépassement ; sinon dernier contrôle, montage ou création connu.
+            occurred_at=case(
+                (alert.c.code == "INSPECTION_OVERDUE", overdue_at),
+                else_=func.coalesce(Tyre.last_inspected_at, Tyre.mounted_at, Tyre.created_at),
+            ),
+            target=Tyre.tyre_id,
+        )
+        .select_from(Tyre)
+        .join(alert, true())
+        .where(Tyre.tenant_id == auth.tenant_id, within(scope, Tyre.site_id), Tyre.status != "SCRAPPED")
+    )
+
+
+def _site_zone() -> ColumnElement[str]:
+    return func.coalesce(Site.timezone, Tenant.default_timezone)
+
+
+def _site_today(now: datetime) -> ColumnElement[Any]:
+    """Date locale du site : même règle que `organization.contracts.local_date`."""
+    return cast(func.timezone(_site_zone(), cast(literal(now), DateTime(timezone=True))), Date)
+
+
+def _day_after(day: Any) -> ColumnElement[Any]:
+    """Début, à l'heure du site, du premier jour de dépassement."""
+    return func.timezone(_site_zone(), cast(day + 1, DateTime()))
+
+
+def _document(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Documents échus d'engins en service, sans document du même type en vigueur aujourd'hui."""
+    document, newer = VehicleDocument, aliased(VehicleDocument)
+    today = _site_today(auth.clock.now())
+    renewed = exists().where(
+        newer.tenant_id == document.tenant_id,
+        newer.vehicle_id == document.vehicle_id,
+        newer.doc_type == document.doc_type,
+        newer.status == "VALID",
+        or_(newer.valid_until.is_(None), newer.valid_until >= today),
+        or_(newer.valid_from.is_(None), newer.valid_from <= today),
+    )
+    return (
+        _signal(
+            "VEHICLE_DOCUMENT",
+            signal_id=document.vehicle_document_id,
+            code=document.doc_type,
+            reference=document.reference,
+            state="UNTRACKED",
+            source_state="EXPIRED",
+            site_id=Vehicle.site_id,
+            vehicle_id=document.vehicle_id,
+            occurred_at=_day_after(document.valid_until),
+            target=document.vehicle_id,
+        )
+        .join(
+            Vehicle,
+            and_(Vehicle.tenant_id == document.tenant_id, Vehicle.vehicle_id == document.vehicle_id),
+        )
+        .join(Site, and_(Site.tenant_id == Vehicle.tenant_id, Site.site_id == Vehicle.site_id))
+        .join(Tenant, Tenant.tenant_id == Site.tenant_id)
+        .where(
+            document.tenant_id == auth.tenant_id,
+            within(scope, Vehicle.site_id),
+            document.status == "VALID",
+            document.valid_until < today,
+            Vehicle.status != "RETIRED",
+            ~renewed,
+        )
+    )
+
+
+def _hse_action(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Actions correctives en retard au sens du module HSE : non réalisées, échéance locale dépassée."""
+    action, incident, inspection = HseCorrectiveAction, HseIncident, HseInspection
+    return (
+        _signal(
+            "HSE_ACTION",
+            signal_id=action.hse_corrective_action_id,
+            code="ACTION_OVERDUE",
+            reference=func.coalesce(
+                "HSE-" + _padded(incident.number),
+                "INS-" + _padded(inspection.number),
+            ),
+            state="UNTRACKED",
+            source_state=action.status,
+            site_id=action.site_id,
+            vehicle_id=func.coalesce(incident.vehicle_id, inspection.vehicle_id),
+            responsible_status="ASSIGNED",
+            responsible_id=action.owner_user_id,
+            occurred_at=_day_after(action.due_date),
+            target=func.coalesce(
+                _text(action.hse_incident_id), "inspections/" + _text(action.hse_inspection_id)
+            ),
+        )
+        .select_from(action)
+        .join(Site, and_(Site.tenant_id == action.tenant_id, Site.site_id == action.site_id))
+        .join(Tenant, Tenant.tenant_id == Site.tenant_id)
+        .outerjoin(
+            incident,
+            and_(incident.tenant_id == action.tenant_id, incident.hse_incident_id == action.hse_incident_id),
+        )
+        .outerjoin(
+            inspection,
+            and_(
+                inspection.tenant_id == action.tenant_id,
+                inspection.hse_inspection_id == action.hse_inspection_id,
+            ),
+        )
+        .where(
+            action.tenant_id == auth.tenant_id,
+            within(scope, action.site_id),
+            action.status == "OPEN",
+            action.due_date < _site_today(auth.clock.now()),
+        )
+    )
+
+
+def _gps_quarantine(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Un signal par traceur : une horloge fausse produit un point refusé à chaque émission.
+
+    Site ACTUEL de l'engin, comme l'écran de traitement (`gps_future_quarantine`)."""
+    point = FleetGpsQuarantinedPosition
+    return (
+        _signal(
+            "GPS_QUARANTINE",
+            signal_id=_text(point.vehicle_id) + ":" + point.device_id,
+            code=func.min(point.reason),
+            reference=point.device_id,
+            state="NEW",
+            source_state="PENDING",
+            site_id=Vehicle.site_id,
+            vehicle_id=point.vehicle_id,
+            occurred_at=func.max(point.received_at),
+            target=point.vehicle_id,
+        )
+        .join(Vehicle, and_(Vehicle.tenant_id == point.tenant_id, Vehicle.vehicle_id == point.vehicle_id))
+        .where(point.tenant_id == auth.tenant_id, within(scope, Vehicle.site_id), point.status == "PENDING")
+        .group_by(Vehicle.site_id, point.vehicle_id, point.device_id)
+    )
+
+
 def _gps_fed(auth: Authorized, sites: Callable[[Any], ColumnElement[bool]]) -> ColumnElement[bool]:
     # Les positions sont purgées par la rétention : une alerte conservée prouve aussi une réception.
     return or_(
         exists().where(FleetGpsPosition.tenant_id == auth.tenant_id, sites(FleetGpsPosition.site_id)),
         exists().where(GpsAlert.tenant_id == auth.tenant_id, sites(GpsAlert.site_id)),
     )
+
+
+def _gps_quarantine_fed(auth: Authorized, sites: Callable[[Any], ColumnElement[bool]]) -> ColumnElement[bool]:
+    point = FleetGpsQuarantinedPosition
+    return or_(_gps_fed(auth, sites), exists().where(point.tenant_id == auth.tenant_id, sites(point.site_id)))
 
 
 def _wheel_fed(auth: Authorized, sites: Callable[[Any], ColumnElement[bool]]) -> ColumnElement[bool]:
@@ -423,7 +661,7 @@ class SourceSpec:
     nature: SignalNature
     # Permission de lecture du module d'origine : seule clé d'accès à la source.
     permission: str
-    link: str  # {id} : identifiant du signal
+    link: str  # {id} : enregistrement à ouvrir (colonne « target »)
     query: Callable[[Authorized, PermissionScope], Select[Any]]
     # Sources automatiques : sans mesure reçue, l'absence de signal ne prouve rien.
     fed: Callable[[Authorized, Callable[[Any], ColumnElement[bool]]], ColumnElement[bool]] | None = None
@@ -484,6 +722,35 @@ SOURCES: tuple[SourceSpec, ...] = (
     ),
     SourceSpec(
         "HSE_INCIDENT", "HSE", "DECLARED_INCIDENT", "hse.incident.read", "/hse/{id}", _hse, rated=True
+    ),
+    SourceSpec(
+        "MAINTENANCE_DUE",
+        "MAINTENANCE",
+        "DEADLINE",
+        "maintenance.preventive.read",
+        "/maintenance",
+        _maintenance_due,
+    ),
+    SourceSpec(
+        "TYRE_ALERT",
+        "MAINTENANCE",
+        "STATISTICAL_OBSERVATION",
+        "maintenance.tyre.read",
+        "/pneus/{id}",
+        _tyre,
+    ),
+    SourceSpec(
+        "VEHICLE_DOCUMENT", "DOCUMENT", "DEADLINE", "fleet.document.read", "/vehicules/{id}", _document
+    ),
+    SourceSpec("HSE_ACTION", "HSE", "DEADLINE", "hse.incident.read", "/hse/{id}", _hse_action),
+    SourceSpec(
+        "GPS_QUARANTINE",
+        "GEOLOCATION",
+        "TECHNICAL_ANOMALY",
+        "fleet.gps.manage",
+        "/vehicules/{id}",
+        _gps_quarantine,
+        _gps_quarantine_fed,
     ),
 )
 BY_SOURCE: dict[str, SourceSpec] = {spec.source: spec for spec in SOURCES}

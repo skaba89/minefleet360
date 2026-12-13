@@ -93,7 +93,7 @@ def _vehicle(auth: Authorized, vehicle_id: uuid.UUID) -> None:
 
 
 def list_vehicle_quarantine(
-    auth: Authorized, *, vehicle_id: uuid.UUID, limit: int = 50
+    auth: Authorized, *, vehicle_id: uuid.UUID, limit: int = 50, pending_only: bool = False
 ) -> list[QuarantineOut]:
     """Quarantaine d'un véhicule, la plus récente d'abord (tous statuts) : la
     trace des refus reste visible après décision."""
@@ -104,10 +104,10 @@ def list_vehicle_quarantine(
             "SELECT gps_quarantine_id, device_id, latitude, longitude, speed_kmh,"
             " accuracy_m, heading_deg, recorded_at, received_at, status, discard_reason"
             " FROM fleet_gps_quarantined_position"
-            " WHERE tenant_id = :t AND vehicle_id = :v"
+            " WHERE tenant_id = :t AND vehicle_id = :v AND (NOT :pending_only OR status = 'PENDING')"
             " ORDER BY received_at DESC, gps_quarantine_id DESC LIMIT :limit"
         ),
-        {"t": auth.tenant_id, "v": vehicle_id, "limit": limit},
+        {"t": auth.tenant_id, "v": vehicle_id, "limit": limit, "pending_only": pending_only},
     ).all()
     return [
         QuarantineOut(
