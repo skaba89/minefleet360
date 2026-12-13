@@ -173,6 +173,25 @@ jobs:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.field.config.ts
 
+      # Galerie P09-D : écrans authentifiés réels (comptes fictifs) à 390, 768 et 1440 px. Les contrôles
+      # (h1, débordement, console, axe) échouent réellement ; les captures sont publiées dans tous les cas.
+      - name: UI gallery (authenticated screens, 390/768/1440 px)
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        env:
+          MF_API_URL: http://localhost:8000
+          MF_UI_GALLERY: "1"
+        run: npx playwright test --config=playwright.gallery.config.ts --trace off
+
+      - name: Publish UI gallery captures (internal, 14 days)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-gallery-captures
+          path: frontend/artifacts/ui-gallery/**
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Persist failed-run traces (step-level diagnosis)
         if: failure()
         uses: actions/upload-artifact@v7
@@ -188,7 +207,7 @@ jobs:
         if: always()
         run: |
           rm -f "$MF_E2E_ACCOUNTS" "$MF_PLATFORM_ACCOUNT"
-          rm -rf frontend/test-results frontend/playwright-report
+          rm -rf frontend/test-results frontend/playwright-report frontend/artifacts/ui-gallery
 
   # Parcours par rôle sur le jeu DEMO (profil qa) : chaque écran affiche des données réellement chargées.
   demo-journeys:
