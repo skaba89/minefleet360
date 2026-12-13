@@ -394,6 +394,28 @@ def _wheel_fed(auth: Authorized, sites: Callable[[Any], ColumnElement[bool]]) ->
     )
 
 
+def _gps_latest(auth: Authorized, site: Any) -> Select[Any]:
+    position = FleetGpsPosition
+    return (
+        select(position.recorded_at)
+        .where(position.tenant_id == auth.tenant_id, position.site_id == site)
+        .order_by(position.recorded_at.desc())
+        .limit(1)
+    )
+
+
+def _wheel_latest(auth: Authorized, site: Any) -> Select[Any]:
+    measure = IoTWheelMeasurement
+    return (
+        select(measure.measured_at)
+        .where(
+            measure.tenant_id == auth.tenant_id, measure.site_id == site, measure.source_kind == "PHYSICAL"
+        )
+        .order_by(measure.measured_at.desc())
+        .limit(1)
+    )
+
+
 @dataclass(frozen=True)
 class SourceSpec:
     source: SignalSource
@@ -405,6 +427,10 @@ class SourceSpec:
     query: Callable[[Authorized, PermissionScope], Select[Any]]
     # Sources automatiques : sans mesure reçue, l'absence de signal ne prouve rien.
     fed: Callable[[Authorized, Callable[[Any], ColumnElement[bool]]], ColumnElement[bool]] | None = None
+    # Sources automatiques : date de la dernière mesure d'un site.
+    latest: Callable[[Authorized, Any], Select[Any]] | None = None
+    # Le module d'origine attribue une criticité à ses enregistrements.
+    rated: bool = False
 
 
 SOURCES: tuple[SourceSpec, ...] = (
@@ -416,8 +442,18 @@ SOURCES: tuple[SourceSpec, ...] = (
         "/flotte-gps/alertes",
         _gps,
         _gps_fed,
+        _gps_latest,
     ),
-    SourceSpec("WHEEL_REVIEW", "WHEEL", "TECHNICAL_ANOMALY", "iot.registry.read", "/iot", _wheel, _wheel_fed),
+    SourceSpec(
+        "WHEEL_REVIEW",
+        "WHEEL",
+        "TECHNICAL_ANOMALY",
+        "iot.registry.read",
+        "/iot",
+        _wheel,
+        _wheel_fed,
+        _wheel_latest,
+    ),
     SourceSpec(
         "FUEL_PUMP_ANOMALY",
         "FUEL",
@@ -436,6 +472,7 @@ SOURCES: tuple[SourceSpec, ...] = (
         "maintenance.work_order.read",
         "/atelier/{id}",
         _work_order,
+        rated=True,
     ),
     SourceSpec(
         "VEHICLE_IMMOBILIZED",
@@ -445,7 +482,9 @@ SOURCES: tuple[SourceSpec, ...] = (
         "/vehicules/{id}",
         _immobilized,
     ),
-    SourceSpec("HSE_INCIDENT", "HSE", "DECLARED_INCIDENT", "hse.incident.read", "/hse/{id}", _hse),
+    SourceSpec(
+        "HSE_INCIDENT", "HSE", "DECLARED_INCIDENT", "hse.incident.read", "/hse/{id}", _hse, rated=True
+    ),
 )
 BY_SOURCE: dict[str, SourceSpec] = {spec.source: spec for spec in SOURCES}
 

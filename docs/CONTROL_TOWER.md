@@ -53,6 +53,24 @@ Site, engin (identifiant ou n° de parc), catégorie, nature, criticité (`NONE`
 et période `[occurred_from, occurred_to[` sur l'horodatage d'origine. Total et page viennent d'une même requête ;
 l'ordre (date décroissante, source, identifiant) est total.
 
+## Synthèse par site (P03-B)
+
+`GET /api/v1/control-tower/sites`, affichée au-dessus de la liste quand aucun site n'est sélectionné et que le
+lecteur en voit plusieurs. Même permission, mêmes sources et mêmes requêtes que la liste : un compteur ne peut pas
+contredire les signaux affichés.
+
+Pour chaque site et chaque source : signaux ouverts, à prendre en compte, critiques, date du plus ancien et, pour
+le GPS et les roues, date de la dernière mesure encore conservée.
+
+- Un compteur n'est `0` que si la source a été lue. Sinon il vaut `null` : `NOT_AUTHORIZED` (droit absent sur **ce**
+  site) ou `NO_DATA` (aucune mesure reçue sur **ce** site). L'écran affiche « Non consulté », « Aucune mesure » ou
+  « n (partiel) ».
+- `critical` n'existe que pour l'atelier et le HSE, seuls modules à attribuer une criticité.
+- L'écran affiche l'**âge** de la dernière mesure, sans la déclarer « en retard » : aucun seuil de fraîcheur n'est
+  approuvé. La date est celle de la mesure, pas celle de sa réception.
+- Un site désactivé reste listé et le dit : ses signaux ouverts ne doivent pas disparaître avec lui.
+- Les filtres de la liste ne s'appliquent pas à la synthèse (indiqué à l'écran).
+
 ## Limites
 
 - Non couverts : échéances préventives, pneus en alerte, documents échus, actions correctives et inspections HSE,

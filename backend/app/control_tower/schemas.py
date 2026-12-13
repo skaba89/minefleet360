@@ -76,3 +76,29 @@ class SourceCoverage(BaseModel):
 class SignalPage(Page[SignalOut]):
     generated_at: datetime
     sources: list[SourceCoverage]
+
+
+class SiteSourceOverview(BaseModel):
+    """Une source sur un site. Compteurs nuls (`null`) quand la source n'est pas lue : jamais un zéro."""
+
+    source: SignalSource
+    category: SignalCategory
+    # NO_DATA : aucune mesure reçue sur ce site, donc aucune détection possible.
+    status: Literal["AVAILABLE", "NO_DATA", "NOT_AUTHORIZED"]
+    open: int | None
+    new: int | None
+    # Criticité « CRITICAL » du module d'origine ; `null` si la source n'attribue aucune criticité.
+    critical: int | None
+    oldest_open_at: datetime | None
+    # Sources automatiques seulement : horodatage de la mesure la plus récente encore conservée.
+    last_measured_at: datetime | None
+
+
+class SiteOverview(BaseModel):
+    site_id: uuid.UUID
+    site_status: str
+    sources: list[SiteSourceOverview]
+
+
+class SiteOverviewPage(Page[SiteOverview]):
+    generated_at: datetime

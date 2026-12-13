@@ -120,6 +120,10 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
 .fleet-positions-overview { margin-top:0; }.fleet-positions-plot { position:relative; min-height:290px; height:min(40vh,390px); border:1px solid var(--border); border-radius:5px; overflow:hidden; background:repeating-linear-gradient(0deg,transparent,transparent 39px,#e6edf5 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,#e6edf5 40px),#f8fbfe; }.fleet-positions-svg { width:100%; height:100%; }.fleet-position-dot { fill:#1489ea; stroke:#fff; stroke-width:.6px; cursor:pointer; }.fleet-position-dot.is-selected { fill:#fb9e18; stroke:#b86500; }.fleet-position-dot:focus { stroke:#142e4a; stroke-width:1px; }.tracking-card { max-width:900px; }.tracking-card label { margin-bottom:1.1rem; }
 
 /* Tableau plus large que l'écran (grille de cases à cocher, nombreuses colonnes) : défilement dans son cadre. */
+/* Synthèse par site (P03-B) : dix colonnes. Les titres passent à la ligne sur grand écran ; ailleurs, la zone
+   défile sans élargir la page. */
+.sites-overview { max-width:100%; overflow-x:auto; }
+@media (min-width:1181px) { .sites-overview thead th { white-space:normal; } }
 .table-scroll { max-width:100%; overflow-x:auto; }
 .table-scroll table { width:max-content; min-width:100%; }
 @media (min-width:1400px) { .content { padding:2.2rem 2.4rem; } }

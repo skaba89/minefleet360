@@ -140,3 +140,32 @@ export function provenanceText(s: Signal): string {
   if (s.provenance === "SIMULATED") return "Mesure simulée";
   return "Non précisée par la source";
 }
+
+export type SiteOverview = Schemas["SiteOverview"];
+export type SiteSource = Schemas["SiteSourceOverview"];
+
+/** Somme des compteurs lus ; une source non lue n'est jamais comptée zéro en silence. */
+function tally(sources: SiteSource[], field: "open" | "critical"): string {
+  const known = sources.filter((s) => s.status === "AVAILABLE");
+  if (known.length === 0) return sources.some((s) => s.status === "NO_DATA") ? "Aucune mesure" : "Non consulté";
+  const total = known.reduce((sum, s) => sum + (s[field] ?? 0), 0);
+  return known.length < sources.length ? `${total} (partiel)` : String(total);
+}
+
+export function categoryCount(site: SiteOverview, category: SiteSource["category"]): string {
+  return tally(site.sources.filter((s) => s.category === category), "open");
+}
+
+/** Seuls l'atelier et le HSE attribuent une criticité : les autres sources n'entrent pas dans ce total. */
+export function criticalCount(site: SiteOverview): string {
+  return tally(site.sources.filter((s) => s.source === "WORK_ORDER" || s.source === "HSE_INCIDENT"), "critical");
+}
+
+export function measureAge(measuredAt: string, now: string): string {
+  const minutes = Math.floor((Date.parse(now) - Date.parse(measuredAt)) / 60_000);
+  if (minutes < 0) return "Horodatée dans le futur";
+  if (minutes < 1) return "Il y a moins d'une minute";
+  if (minutes < 60) return `Il y a ${minutes} min`;
+  if (minutes < 48 * 60) return `Il y a ${Math.floor(minutes / 60)} h`;
+  return `Il y a ${Math.floor(minutes / 1440)} jours`;
+}

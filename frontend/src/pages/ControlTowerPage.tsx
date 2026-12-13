@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { read } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, Badge, DataState, Pager } from "../components/common";
+import { SitesOverview } from "../components/SitesOverview";
 import {
   CATEGORY,
   NATURE,
@@ -153,6 +154,7 @@ export function ControlTowerPage() {
           </p>
         </div>
       </div>
+      {siteId === null && sites.length > 1 && <SitesOverview />}
       <form
         className="filters"
         aria-label="Filtres"
