@@ -49,13 +49,14 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P02-D Préservation des données | EN TEST (partiel) | Claude | `-p02-b`, `-p01-b`, `-p11-b-restore-integrity` | #937, #941, #951 | allers-retours 0105 et 0106 ; contenu comparé après restauration dans #951. Pas encore exercé sur staging |
 | P03-A Centre d'alertes unifié | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p03-a-control-tower`, `-p03-a-more-sources` | #948, #967 | 12 sources en lecture seule, droits du module d'origine ; rejet des positions GPS refusées sur la fiche de l'engin. Reste : permis et habilitations, assurances, documents proches de l'échéance, inspections HSE non conformes |
 | P03-B Supervision multi-sites | FUSIONNÉ | Claude | `feature/final99-p03-b-multisite`, `docs/final99-p03-b-concurrency` | #954, #966 | synthèse par site et fraîcheur des mesures ; accès simultanés mesurés (environ 8 lectures par seconde avec 3 processeurs, données fictives) |
-| P03-C, P03-D | NON COMMENCÉ | — | — | — | à bâtir sur P03-A et P03-B |
+| P03-C | NON COMMENCÉ | — | — | — | à bâtir sur P03-A et P03-B |
+| P03-D Tableau de bord d'exploitation | EN REVUE | Claude | `feature/final99-p03-d-cockpit` | #969 | 9 indicateurs sur 7, 30 ou 90 jours, par les routes des écrans détaillés ; fiabilité 4 à 5 fois plus rapide. Reste : comparaison de périodes, objectifs, validation par un exploitant |
 | P04-A Ingestion complète | FUSIONNÉ | Claude | `feature/final99-p04-a-http-ingestion` | #946 | `POST /iot/telemetry/tpms`, désactivée par défaut, seuils obligatoires à l'activation. Reste : TPMS seulement ; aucun matériel physique |
 | P04-B Associations temporelles | FUSIONNÉ | Claude | `feature/final99-p04-b-wheel-bindings`, `-p04-b-bindings-ui` | #959, #962 | ouverture, clôture et remplacement ; historique conservé lors d'un transfert ; migration 0107 ; écran dans le registre IoT. Reste : pose antidatée de 7 jours à confirmer, aucun matériel physique |
 | P04-C Sécurité machine | FUSIONNÉ | Claude | `feature/final99-p04-c`, `-p04-a-http-ingestion` | #943, #946 | émission, rotation et révocation des identifiants. Reste : écran d'administration, arbitrage HSE sur les sociétés suspendues |
 | P04-D Adaptateurs industriels | BLOQUÉ (partiel) | — | — | — | qualification physique sans équipement ni spécification constructeur |
 | P05-B Qualité des données | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p05-b-data-quality`, `-p05-b-ui` | #952, #958 | 6 contrôles en lecture seule, sans score, et écran `/qualite-donnees`. Reste : historique, export, seuils par client |
-| P05-C Indicateurs industriels | EN REVUE | Claude | `feature/final99-p05-c-indicators` | #968 | définitions dans `docs/INDICATORS.md` ; heures, tonnage et tonnes par heure identiques dans tous les modules. Reste : visibilité du tonnage dans les coûts (décision), validation par un exploitant |
+| P05-C Indicateurs industriels | FUSIONNÉ | Claude | `feature/final99-p05-c-indicators` | #968 | définitions dans `docs/INDICATORS.md` ; heures, tonnage et tonnes par heure identiques dans tous les modules. Reste : visibilité du tonnage dans les coûts (décision), validation par un exploitant |
 | P05-A, P05-D | NON COMMENCÉ | — | — | — | — |
 | P06-A Analyse statistique | NON COMMENCÉ | — | — | — | réutiliser `persisted_sensor_deviation` |
 | P06-B Maintenance prédictive | BLOQUÉ | — | — | — | critères de sortie (jeu physique représentatif, labels approuvés) tous `NOT_RUN` dans `docs/ops/C1_PREDICTIVE_DATA_READINESS.md` |
@@ -100,7 +101,7 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 
 ## Phase 3 — transmission (13 décembre 2026)
 
-Base : `main` = `6d755b08`, #936 à #967 fusionnées. #968 ouverte. Tête Alembic 0107.
+Base : `main` = `af2ece49`, #936 à #968 fusionnées. #969 ouverte. Tête Alembic 0107.
 
 La CI complète a tourné sur chaque PR avant sa fusion : 9 contrôles verts sur 9.
 
@@ -124,6 +125,6 @@ python ../scripts/export_openapi.py --output /tmp/openapi.json
 4. Délais d'échéance et d'escalade des anomalies.
 5. Réglages GitHub du chapitre P10-C.
 
-**Prochaine action** : décider de #968 (indicateurs), puis P03-D, tableau de bord d'exploitation bâti sur ces définitions.
+**Prochaine action** : décider de #969 (tableau de bord) et de la visibilité du tonnage dans les coûts, puis P03-C (gestion des incidents) ou P05-B (historique et export).
 
 Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**, les 8 conditions terrain n'étant pas exécutées.
