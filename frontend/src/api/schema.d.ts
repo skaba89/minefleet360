@@ -332,6 +332,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-quality/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Report */
+        get: operations["read_report_api_v1_data_quality_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dispatch-indicators": {
         parameters: {
             query?: never;
@@ -9306,6 +9323,66 @@ export interface components {
              */
             status: "SUSPENDED" | "REVOKED";
         };
+        /** QualityCheck */
+        QualityCheck: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT";
+            /** Examined */
+            examined: number;
+            /** Examples */
+            examples: components["schemas"]["QualityExample"][];
+            /** Period Bound */
+            period_bound: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "NO_DATA" | "CLEAR" | "TO_REVIEW";
+            /** To Review */
+            to_review: number;
+        };
+        /** QualityExample */
+        QualityExample: {
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+        };
+        /** QualityReport */
+        QualityReport: {
+            /** Checks */
+            checks: components["schemas"]["QualityCheck"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Not Authorized */
+            not_authorized: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL")[];
+            /** Period Days */
+            period_days: number;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+        };
         /** QuarantineDiscardIn */
         QuarantineDiscardIn: {
             /** Reason */
@@ -13171,6 +13248,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VehicleHistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_report_api_v1_data_quality_report_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                period_days?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityReport"];
                 };
             };
             /** @description Validation Error */
