@@ -10,7 +10,7 @@ L'oracle vient du YAML et de la table de décision D-05, jamais des décorateurs
 import re
 import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
@@ -221,6 +221,13 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
     ("POST", "/tyres/{tyre_id}/inspections"): {"tread_mm": "50.0"},
     ("POST", "/tyres/{tyre_id}/scrap"): {"reason_code": "AGE"},
     ("POST", "/tyres/{tyre_id}/repair"): {"action": "SEND"},
+    # P10-A : corps valides pour que l'isolation (404) s'exprime avant la validation du corps.
+    ("POST", "/tyres/{tyre_id}/mount"): {
+        "vehicle_id": "00000000-0000-0000-0000-0000000000ab",
+        "position_code": "AV-G",
+        "odometer_km": "1000.0",
+    },
+    ("POST", "/tyres/{tyre_id}/dismount"): {"reason_code": "ROTATION", "odometer_km": "1000.0"},
     ("POST", "/preventive-plans/{plan_id}/suspend"): {"reason": "Suspension fictive du plan"},
     ("POST", "/preventive-plans/{plan_id}/revise"): {
         "vehicle_id": "00000000-0000-0000-0000-0000000000aa",
@@ -269,6 +276,19 @@ SAMPLE_QUERIES: dict[tuple[str, str], dict[str, str]] = {
 }
 
 
+# P10-A : sans ces rôles, 15 routes « item » (HSE, atelier, pneumatiques, publication readiness)
+# n'avaient aucun test d'isolation inter-tenant (aucun des quatre rôles historiques ne les porte).
+EXTRA_FOREIGN_ROLES = (
+    "WORKSHOP_CHIEF",
+    "HSE",
+    "DIRECTION",
+    "MECHANIC",
+    "STOREKEEPER",
+    "FINANCE",
+    "FUEL_MANAGER",
+)
+
+
 @dataclass(frozen=True)
 class Persona:
     role: str
@@ -287,6 +307,8 @@ class World:
     personas: list[Persona]
     b_personas: dict[str, Persona]
     a_objects: dict[str, uuid.UUID]
+    # P10-A : un persona par rôle habilité seulement sur le site S2 de la société A (étape 3, 404).
+    s2_personas: dict[str, Persona] = field(default_factory=dict)
 
 
 @pytest.fixture(scope="module")
@@ -304,6 +326,17 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         "AUDITOR": Persona("AUDITOR", "TENANT", api.user(b, "AUDITOR").headers),
         "HR": Persona("HR", "TENANT", api.user(b, "HR").headers),
         "OPS_MANAGER": Persona("OPS_MANAGER", "TENANT", api.user(b, "OPS_MANAGER").headers),
+    }
+    # P10-A : rôles métier de la société B, pour les routes que les quatre rôles ci-dessus ne
+    # portent pas (HSE, atelier, pneumatiques, direction, finance, carburant).
+    for code in EXTRA_FOREIGN_ROLES:
+        b_personas[code] = Persona(code, "TENANT", api.user(b, code).headers)
+    # P10-A (MATRICE_RBAC §7.2, profil « SITE sur un autre site ») : créés avant l'abonnement du
+    # monde, dont le plan plafonne ensuite le nombre de comptes.
+    s2_personas = {
+        code: Persona(code, "SITE", api.user(a, code, "SITE", "S2").headers)
+        for code, role in MATRIX.roles.items()
+        if role.tenant_kind == "CUSTOMER" and "SITE" in role.allowed_scopes
     }
     hr = api.user(a, "HR")
     assignment = client.get(
@@ -629,7 +662,7 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
     assert invoice.status_code == 201, invoice.text
     # Boucle readiness (Phase 6) : cibles des routes readiness du tour RBAC
     # (révision propre, qualification approuvée quatre-yeux, rapport enregistré).
-    mining_revision, mining_report = _mining_world(client, a, ops, hse)
+    mining_revision, mining_report, tolerance_qualification = _mining_world(client, a, ops, hse)
     assert change_iot_entitlement(a.tenant_id, True, "RBAC IoT fixture", True) == 0
     manufacturer = client.post(f"{API}/iot/manufacturers", headers=a.admin.headers, json={"name": "RBAC OEM"})
     assert manufacturer.status_code == 201, manufacturer.text
@@ -658,7 +691,16 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         },
     )
     assert sensor.status_code == 201, sensor.text
+    extra = _p10a_objects(client, a, ops, fuel_tank.json()["fuel_tank_id"])
     objects = {
+        **extra,
+        # P10-A : identifiants homonymes d'entités distinctes (voir ROUTE_OBJECT_ALIASES).
+        "preventive_plan_id": uuid.UUID(preventive_plan.json()["maintenance_plan_id"]),
+        "declaration_id": uuid.UUID(declared.json()["service_declaration_id"]),
+        "due_id": uuid.UUID(due["maintenance_due_id"]),
+        "tolerance_qualification_id": tolerance_qualification,
+        "gateway_id": uuid.UUID(gateway.json()["gateway_id"]),
+        "manufacturer_id": uuid.UUID(manufacturer_id),
         "sensor_id": uuid.UUID(sensor.json()["sensor_id"]),
         "subscription_id": uuid.UUID(subscription.json()["subscription_id"]),
         "invoice_id": uuid.UUID(invoice.json()["invoice_id"]),
@@ -695,8 +737,93 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         "revision_id": mining_revision,
         "report_id": mining_report,
     }
-    yield World(a, b, personas, b_personas, objects)
+    yield World(a, b, personas, b_personas, objects, s2_personas)
     patcher.undo()
+
+
+def _p10a_objects(  # type: ignore[no-untyped-def]
+    client: TestClient, a: TenantFixture, ops, fuel_tank: str
+) -> dict[str, uuid.UUID]:
+    """P10-A : objets réels des routes « item » jusque-là appelées avec un UUID aléatoire.
+
+    Sans eux, les tests d'isolation de ces routes étaient vacants (un UUID inexistant donne 404
+    quel que soit le contrôle d'accès). Tous sont rattachés à la société A et au site S1.
+    """
+    subcontractor = client.post(
+        f"{API}/subcontractors",
+        headers=a.admin.headers,
+        json={"code": "ST-P10A", "legal_name": "Sous-traitant fictif P10-A"},
+    )
+    assert subcontractor.status_code == 201, subcontractor.text
+    geofence = client.post(
+        f"{API}/geofences",
+        headers=ops.headers,
+        json={
+            "site_id": str(a.sites["S1"]),
+            "code": "ZONE-P10A",
+            "name": "Zone fictive P10-A",
+            "kind": "LOADING_AREA",
+            "coordinates": [(-13.710, 9.500), (-13.700, 9.500), (-13.700, 9.510), (-13.710, 9.510)],
+        },
+    )
+    assert geofence.status_code == 201, geofence.text
+    supplier = client.post(
+        f"{API}/fuel/suppliers",
+        headers=a.admin.headers,
+        json={"site_id": str(a.sites["S1"]), "code": "FOURN-P10A", "name": "Fournisseur fictif"},
+    )
+    assert supplier.status_code == 201, supplier.text
+    purchase = client.post(
+        f"{API}/fuel/purchases",
+        headers=a.admin.headers,
+        json={
+            "fuel_supplier_id": supplier.json()["fuel_supplier_id"],
+            "fuel_tank_id": fuel_tank,
+            "reference": "BC-P10A-1",
+            "quantity_liters": "1000.000",
+            "unit_price": "12000.00",
+            "currency": "GNF",
+            "ordered_at": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+        },
+    )
+    assert purchase.status_code == 201, purchase.text
+    receipt = client.post(
+        f"{API}/fuel/tanks/{fuel_tank}/receipts",
+        headers=a.admin.headers,
+        json={"liters": 500, "reference": "BL-P10A-1", "occurred_at": _past(2)},
+    )
+    assert receipt.status_code == 201, receipt.text
+    # Sortie de carburant : exige l'affectation ACTIVE du couple véhicule/conducteur (rotation pesée).
+    active = next(
+        item
+        for item in client.get(f"{API}/vehicle-assignments", headers=ops.headers).json()["items"]
+        if item["status"] == "ACTIVE"
+    )
+    # Le relevé exigé dépend de la catégorie du véhicule (compteur kilométrique ou horaire).
+    for meter_kind in ("ODOMETER", "HOUR_METER"):
+        issue = client.post(
+            f"{API}/fuel/issues",
+            headers=ops.headers,
+            json={
+                "fuel_tank_id": fuel_tank,
+                "vehicle_id": active["vehicle_id"],
+                "driver_id": active["driver_id"],
+                "meter_kind": meter_kind,
+                "meter_value": "1000.0",
+                "liters": "20.000",
+                "requested_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+            },
+        )
+        if issue.status_code != 422:
+            break
+    assert issue.status_code == 201, issue.text
+    return {
+        "subcontractor_id": uuid.UUID(subcontractor.json()["subcontractor_id"]),
+        "site_geofence_id": uuid.UUID(geofence.json()["site_geofence_id"]),
+        "fuel_supplier_id": uuid.UUID(supplier.json()["fuel_supplier_id"]),
+        "fuel_purchase_order_id": uuid.UUID(purchase.json()["fuel_purchase_order_id"]),
+        "fuel_issue_id": uuid.UUID(issue.json()["fuel_issue_id"]),
+    }
 
 
 def _weighed_rotation(  # type: ignore[no-untyped-def]
@@ -794,7 +921,7 @@ def _routes() -> list[tuple[str, str, str]]:
 
 def _mining_world(
     client: TestClient, a: TenantFixture, ops: Persona, hse: Persona
-) -> tuple[uuid.UUID, uuid.UUID]:
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
     """Boucle readiness pour le tour RBAC : révision propre (zéro anomalie), qualification
     approuvée quatre-yeux, rapport enregistré — cibles des routes readiness (Phase 6).
 
@@ -886,10 +1013,35 @@ def _mining_world(
             tolerance_qualification_id=qualification,
         )
         db.commit()
-    return revision, report.report_id
+    return revision, report.report_id, qualification
+
+
+# P10-A : un même nom de paramètre désigne des entités distinctes selon la route ; sans alias, la
+# route recevait l'identifiant d'une autre entité (inexistant pour elle) et son test était vacant.
+ROUTE_OBJECT_ALIASES: dict[str, dict[str, str]] = {
+    "/preventive-plans/{plan_id}/suspend": {"plan_id": "preventive_plan_id"},
+    "/preventive-plans/{plan_id}/revise": {"plan_id": "preventive_plan_id"},
+    "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire": {
+        "qualification_id": "tolerance_qualification_id"
+    },
+    "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve": {
+        "qualification_id": "tolerance_qualification_id"
+    },
+}
+
+
+def _route_ids(path: str, ids: dict[str, uuid.UUID]) -> dict[str, uuid.UUID]:
+    aliases = ROUTE_OBJECT_ALIASES.get(path, {})
+    resolved = dict(ids)
+    for param, key in aliases.items():
+        resolved.pop(param, None)
+        if key in ids:
+            resolved[param] = ids[key]
+    return resolved
 
 
 def _call(client: TestClient, method: str, path: str, headers: dict[str, str], ids: dict[str, uuid.UUID]):  # type: ignore[no-untyped-def]
+    ids = _route_ids(path, ids)
     url = API + PARAM.sub(lambda m: str(ids.get(m.group(1), uuid.uuid4())), path)
     body = SAMPLE_BODIES.get((method, path))
     query = {
@@ -1027,7 +1179,7 @@ def _item_routes() -> list[tuple[str, str, str, str]]:
     for permission, method, path in _routes():
         if "{" not in path or path.startswith("/platform"):
             continue
-        for role in ("TENANT_ADMIN", "AUDITOR", "HR", "OPS_MANAGER"):
+        for role in ("TENANT_ADMIN", "AUDITOR", "HR", "OPS_MANAGER", *EXTRA_FOREIGN_ROLES):
             if "TENANT" in MATRIX.permissions[permission].grants.get(role, ()):
                 cases.append((permission, method, path, role))
                 break
@@ -1083,3 +1235,417 @@ def test_isolation_tenant_id_in_body_is_rejected(client: TestClient, world: Worl
         json={"code": "ZZ", "name": "Site intrus", "site_type": "MINE", "tenant_id": str(world.a.tenant_id)},
     )
     assert resp.status_code == 422 and resp.json()["code"] == "VALIDATION_ERROR"
+
+
+# --- P10-A : balayage IDOR (site, corps de requête, listes) ------------------------------------------
+#
+# Oracle (MATRICE_RBAC §1.1.6 et §7.2) : une attribution SITE sur S2 qui porte la permission,
+# appliquée à un objet de S1 → 404 indiscernable d'un UUID inexistant, sans effet de bord ; une
+# référence étrangère (autre tenant, ou autre site pour un rôle SITE) dans le corps → refus
+# (404 / 422 REFERENCE_NOT_FOUND), rien n'est créé.
+
+# Clés de `World.a_objects` (statiques : la paramétrisation est calculée à la collecte).
+WORLD_OBJECT_KEYS = frozenset(
+    {
+        "sensor_id",
+        "subscription_id",
+        "invoice_id",
+        "template_id",
+        "hse_inspection_id",
+        "hse_evidence_id",
+        "tyre_id",
+        "hse_incident_id",
+        "hse_corrective_action_id",
+        "work_order_id",
+        "vehicle_document_id",
+        "weighing_ticket_id",
+        "site_location_id",
+        "material_id",
+        "mission_id",
+        "vehicle_assignment_id",
+        "vehicle_id",
+        "category_id",
+        "driver_id",
+        "license_id",
+        "qualification_id",
+        "site_id",
+        "user_id",
+        "assignment_id",
+        "event_id",
+        "tenant_id",
+        "fuel_tank_id",
+        "fuel_pump_id",
+        "fuel_pump_anomaly_case_id",
+        "plan_id",
+        "contract_id",
+        "revision_id",
+        "report_id",
+        "preventive_plan_id",
+        "declaration_id",
+        "due_id",
+        "tolerance_qualification_id",
+        "gateway_id",
+        "manufacturer_id",
+        "subcontractor_id",
+        "site_geofence_id",
+        "fuel_supplier_id",
+        "fuel_purchase_order_id",
+        "fuel_issue_id",
+    }
+)
+
+# Objets de la société A rattachés au site S1 (les autres sont de portée tenant ou plateforme).
+S1_OBJECT_KEYS = WORLD_OBJECT_KEYS - {
+    "subscription_id",
+    "invoice_id",
+    "template_id",
+    "material_id",
+    "category_id",
+    "user_id",
+    "assignment_id",
+    "event_id",
+    "tenant_id",
+    "plan_id",
+    "manufacturer_id",
+    "subcontractor_id",
+}
+
+# Routes « item » sans objet réel dans le monde de test, avec la justification et la preuve
+# d'isolation existante ailleurs. Une nouvelle route « item » non couverte fait échouer
+# `test_p10a_item_route_inventory_has_no_silent_gap` : il faut lui créer un objet ou la justifier ici.
+UNCOVERED_ITEM_ROUTES: dict[tuple[str, str], str] = {
+    ("POST", "/legal-contracts/{contract_id}/documents/{document_id}/verify"): (
+        "justificatif stocké en objet privé + antivirus : tests/test_legal_contract_review.py"
+    ),
+    ("POST", "/fuel/alerts/{fuel_stock_alert_id}/acknowledge"): (
+        "alerte produite par le moteur de seuils : tests/test_fuel_pumps.py, test_fuel_dashboard.py"
+    ),
+    ("POST", "/gps/alerts/{gps_alert_id}/acknowledge"): (
+        "alerte produite par l'ingestion GPS : tests/test_gps_alerts.py (autre tenant, autre site)"
+    ),
+    ("POST", "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve"): (
+        "profil minier : tests/test_mining_profile_approval.py"
+    ),
+    ("POST", "/vehicles/{vehicle_id}/gps/quarantine/{quarantine_id}/discard"): (
+        "quarantaine produite par l'ingestion GPS : tests/test_gps_future_quarantine.py"
+    ),
+    ("POST", "/part-replenishments/{replenishment_id}/submit"): "tests/test_replenishment_drafts.py",
+    ("POST", "/part-replenishments/{replenishment_id}/decision"): "tests/test_replenishment_drafts.py",
+    ("POST", "/part-reservations/{reservation_id}/consume"): "tests/test_parts_reservations.py",
+    ("POST", "/part-reservations/{reservation_id}/release"): "tests/test_parts_reservations.py",
+    ("POST", "/me/sessions/{session_id}/revoke"): "objet du compte courant : tests/test_sessions.py",
+    ("POST", "/me/gps/shares/{share_id}/positions"): "partage du compte courant : test_live_location_api.py",
+    (
+        "POST",
+        "/me/gps/shares/{share_id}/deferred-positions",
+    ): "partage du compte courant : test_gps_deferred_api.py",
+    ("POST", "/me/gps/shares/{share_id}/stop"): "partage du compte courant : test_live_location_api.py",
+}
+
+
+def _resolvable(path: str) -> bool:
+    keys = {**{k: k for k in WORLD_OBJECT_KEYS}}
+    for param, key in ROUTE_OBJECT_ALIASES.get(path, {}).items():
+        keys[param] = key if key in WORLD_OBJECT_KEYS else ""
+    return all(keys.get(name) for name in PARAM.findall(path))
+
+
+def test_p10a_item_route_inventory_has_no_silent_gap(world: World) -> None:
+    """Toute route « item » reçoit un objet réel, ou figure dans la liste justifiée ci-dessus."""
+    assert set(world.a_objects) == WORLD_OBJECT_KEYS
+    unresolved = {
+        (method, path)
+        for _, method, path in _routes()
+        if "{" in path and not path.startswith("/platform") and not _resolvable(path)
+    }
+    assert unresolved == set(UNCOVERED_ITEM_ROUTES)
+
+
+def _site_item_cases() -> list[tuple[str, str, str, str]]:
+    cases = []
+    for permission, method, path in _routes():
+        spec = MATRIX.permissions[permission]
+        if not spec.site_bound or "{" not in path or path.startswith(("/platform", "/me/")):
+            continue
+        if not _resolvable(path):
+            continue
+        for role, scopes in sorted(spec.grants.items()):
+            if "SITE" in scopes:
+                cases.append((permission, method, path, role))
+    return cases
+
+
+# Écart documenté (non exploitable) : le module minier refuse un site hors portée par 403 avant toute
+# recherche, que le site existe ou non (`scope.covers_site(site_id)` dans mining_*). La réponse reste
+# indiscernable d'un site inexistant : aucun oracle d'existence, aucune donnée. MATRICE_RBAC §1.1.6
+# prévoit 404 ; l'alignement relève du module minier (voir PR P10-A, risques résiduels).
+SITE_PATH_403_PREFIX = "/sites/{site_id}/mining/"
+
+
+@pytest.mark.parametrize(("permission", "method", "path", "role"), _site_item_cases())
+def test_p10a_other_site_object_is_indistinguishable_from_missing(
+    client: TestClient, world: World, permission: str, method: str, path: str, role: str
+) -> None:
+    """Étape 3 (MATRICE_RBAC §1.1.6 b) : rôle SITE sur S2, objet de S1 → 404 sans effet de bord."""
+    persona = world.s2_personas[role]
+    expected = 403 if path.startswith(SITE_PATH_403_PREFIX) else 404
+    before = client.get(f"{API}/audit-events", headers=world.a.admin.headers).json()["total"]
+    foreign = _call(client, method, path, persona.headers, world.a_objects)
+    missing = _call(client, method, path, persona.headers, {})
+    assert foreign.status_code == missing.status_code == expected, (permission, role, foreign.text)
+    assert _strip(foreign.json()) == _strip(missing.json())
+    assert client.get(f"{API}/audit-events", headers=world.a.admin.headers).json()["total"] == before
+
+
+def _collection_reads() -> list[tuple[str, str]]:
+    return [
+        (permission, path)
+        for permission, method, path in _routes()
+        if method == "GET" and "{" not in path and not path.startswith(("/platform", "/me"))
+    ]
+
+
+def _leaks(body: str, objects: dict[str, uuid.UUID], keys: frozenset[str]) -> list[str]:
+    return sorted(key for key in keys if str(objects[key]) in body)
+
+
+@pytest.mark.parametrize(("permission", "path"), _collection_reads())
+def test_p10a_collections_never_expose_other_tenant_objects(
+    client: TestClient, world: World, permission: str, path: str
+) -> None:
+    """Listes et tableaux de bord : aucun identifiant d'un objet de la société A chez B."""
+    grants = MATRIX.permissions[permission].grants
+    persona = next((p for code, p in world.b_personas.items() if "TENANT" in grants.get(code, ())), None)
+    if persona is None:
+        pytest.skip("aucun rôle tenant de la société B ne porte cette permission")
+    query = {
+        k: PARAM.sub(lambda m: str(world.b.sites["S1"]) if m.group(1) == "site_id" else str(uuid.uuid4()), v)
+        for k, v in SAMPLE_QUERIES.get(("GET", path), {}).items()
+    }
+    resp = client.get(f"{API}{path}", headers=persona.headers, params=query or None)
+    # 503 : rapprochement du stockage objet, désactivé dans l'environnement de test (aucune donnée).
+    assert resp.status_code in (200, 404, 422, 503), (permission, resp.text)
+    assert _leaks(resp.text, world.a_objects, WORLD_OBJECT_KEYS - {"plan_id"}) == [], permission
+
+
+def _site_collection_cases() -> list[tuple[str, str, str]]:
+    return [
+        (permission, path, role)
+        for permission, path in _collection_reads()
+        if MATRIX.permissions[permission].site_bound
+        for role, scopes in sorted(MATRIX.permissions[permission].grants.items())
+        if "SITE" in scopes
+    ]
+
+
+@pytest.mark.parametrize(("permission", "path", "role"), _site_collection_cases())
+def test_p10a_site_scoped_collections_never_expose_other_site_objects(
+    client: TestClient, world: World, permission: str, path: str, role: str
+) -> None:
+    """MATRICE_RBAC §1.1.6 c : collection filtrée par portée — aucun objet de S1 pour un rôle S2."""
+    persona = world.s2_personas[role]
+    query = {
+        k: PARAM.sub(lambda m: str(world.a.sites["S2"]) if m.group(1) == "site_id" else str(uuid.uuid4()), v)
+        for k, v in SAMPLE_QUERIES.get(("GET", path), {}).items()
+    }
+    resp = client.get(f"{API}{path}", headers=persona.headers, params=query or None)
+    assert resp.status_code in (200, 404, 422), (permission, role, resp.text)
+    assert _leaks(resp.text, world.a_objects, S1_OBJECT_KEYS) == [], (permission, role)
+
+
+def _future(days: int) -> str:
+    return (datetime.now(UTC) + timedelta(days=days)).isoformat()
+
+
+def _past(hours: int) -> str:
+    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+
+
+# Corps valides référençant des objets de la société A / du site S1 (identifiants dans le corps).
+FOREIGN_BODY_CASES: dict[str, object] = {
+    "/vehicles": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "vehicle_category_id": str(o["category_id"]),
+        "fleet_number": f"P10A-{u}",
+    },
+    "/drivers": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "employee_number": f"MAT-{u}",
+        "last_name": "Nom-Test",
+        "first_name": "P",
+    },
+    "/vehicle-assignments": lambda o, u: {
+        "vehicle_id": str(o["vehicle_id"]),
+        "driver_id": str(o["driver_id"]),
+        "valid_from": _future(400),
+    },
+    "/site-locations": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "code": f"L-{u}",
+        "name": "Lieu fictif",
+        "kind": "LOADING_POINT",
+    },
+    "/missions": lambda o, u: {
+        "vehicle_assignment_id": str(o["vehicle_assignment_id"]),
+        "origin_location_id": str(o["site_location_id"]),
+        "destination_location_id": str(o["site_location_id"]),
+        "material_id": str(o["material_id"]),
+        "planned_start": _future(8),
+    },
+    "/work-orders": lambda o, u: {"vehicle_id": str(o["vehicle_id"]), "symptom_code": "ENGINE"},
+    "/preventive-plans": lambda o, u: {
+        "vehicle_id": str(o["vehicle_id"]),
+        "code": f"P-{u}",
+        "days_interval": 30,
+    },
+    "/preventive-declarations": lambda o, u: {
+        "vehicle_id": str(o["vehicle_id"]),
+        "plan_code": "RBAC-PREV",
+        "knowledge": "KNOWN",
+        "serviced_at": _past(2),
+    },
+    "/preventive-dues/evaluate": lambda o, u: {"site_id": str(o["site_id"])},
+    "/tyres": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "serial_number": f"SN-{u}",
+        "brand": "MarqueFictive",
+        "model": "Minier",
+        "size": "27.00R49",
+        "category": "DRIVE",
+        "initial_tread_mm": "80.0",
+        "scrap_tread_mm": "10.0",
+    },
+    "/iot/gateways": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "manufacturer_id": str(o["manufacturer_id"]),
+        "external_id": f"G-{u}",
+        "model": "Demo",
+        "source_kind": "SIMULATED",
+    },
+    "/iot/sensors": lambda o, u: {
+        "gateway_id": str(o["gateway_id"]),
+        "manufacturer_id": str(o["manufacturer_id"]),
+        "external_id": f"S-{u}",
+        "model": "Demo",
+        "sensor_kind": "TPMS",
+    },
+    "/costs/budgets": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "month": "2031-01",
+        "component": "FUEL",
+        "amount": "1000.00",
+        "currency": "GNF",
+    },
+    "/legal-contracts": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "reference": f"CTR-{u}",
+        "title": "Contrat fictif",
+        "contract_type": "SUPPLIER",
+        "counterparty_name": "Contrepartie fictive",
+    },
+    "/insurance-policies": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "policy_number": f"POL-{u}",
+        "insurer_name": "Assureur fictif",
+        "coverage_type": "FLEET",
+        "coverage_start": "2031-01-01",
+        "coverage_end": "2031-12-31",
+        "contract_id": str(o["contract_id"]),
+    },
+    "/fuel/tanks": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "code": f"CUVE-{u}",
+        "fuel_type": "DIESEL",
+        "capacity_liters": 10000,
+    },
+    "/fuel/pumps": lambda o, u: {
+        "fuel_tank_id": str(o["fuel_tank_id"]),
+        "code": f"POMPE-{u}",
+        "name": "Pompe",
+    },
+    "/fuel/suppliers": lambda o, u: {"site_id": str(o["site_id"]), "code": f"F-{u}", "name": "Fournisseur"},
+    "/fuel/purchases": lambda o, u: {
+        "fuel_supplier_id": str(o["fuel_supplier_id"]),
+        "fuel_tank_id": str(o["fuel_tank_id"]),
+        "reference": f"BC-{u}",
+        "quantity_liters": "100.000",
+        "unit_price": "12000.00",
+        "currency": "GNF",
+        "ordered_at": _past(3),
+    },
+    "/fuel/issues": lambda o, u: {
+        "fuel_tank_id": str(o["fuel_tank_id"]),
+        "vehicle_id": str(o["vehicle_id"]),
+        "driver_id": str(o["driver_id"]),
+        "liters": "10.000",
+        "requested_at": _past(1),
+    },
+    "/hse/incidents": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "category": "NEAR_MISS",
+        "severity": "LOW",
+        "title": "Fictif",
+        "description": "Description fictive de l'événement.",
+        "occurred_at": _past(1),
+        "vehicle_id": str(o["vehicle_id"]),
+    },
+    "/hse/inspections": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "hse_checklist_template_id": str(o["template_id"]),
+        "performed_at": _past(1),
+        "answers": [{"item_key": "epi", "result": "COMPLIANT"}],
+    },
+    "/geofences": lambda o, u: {
+        "site_id": str(o["site_id"]),
+        "code": f"Z-{u}",
+        "name": "Zone",
+        "kind": "LOADING_AREA",
+        "coordinates": [(-13.710, 9.500), (-13.700, 9.500), (-13.700, 9.510), (-13.710, 9.510)],
+    },
+    "/role-assignments": lambda o, u: {
+        "user_account_id": str(o["user_id"]),
+        "role_code": "AUDITOR",
+        "scope_type": "TENANT",
+    },
+}
+
+_REFUSALS = {(404, "NOT_FOUND"), (422, "REFERENCE_NOT_FOUND")}
+
+
+def _foreign_body_cases() -> list[tuple[str, str, str]]:
+    cases = []
+    for path in sorted(FOREIGN_BODY_CASES):
+        spec = MATRIX.permissions[MATRIX.route_permissions()[("POST", path)]]
+        foreign_roles = ("TENANT_ADMIN", "AUDITOR", "HR", "OPS_MANAGER", *EXTRA_FOREIGN_ROLES)
+        tenant_role = next((r for r in foreign_roles if "TENANT" in spec.grants.get(r, ())), None)
+        if tenant_role:
+            cases.append((path, "other_tenant", tenant_role))
+        site_roles = [r for r, scopes in sorted(spec.grants.items()) if "SITE" in scopes]
+        if spec.site_bound and site_roles:
+            cases.append(
+                (path, "other_site", "OPS_MANAGER" if "OPS_MANAGER" in site_roles else site_roles[0])
+            )
+    return cases
+
+
+def _audit_total(client: TestClient, headers: dict[str, str]) -> int:
+    total: int = client.get(f"{API}/audit-events", headers=headers).json()["total"]
+    return total
+
+
+@pytest.mark.parametrize(("path", "who", "role"), _foreign_body_cases())
+def test_p10a_foreign_reference_in_body_is_refused_without_side_effect(
+    client: TestClient, world: World, path: str, who: str, role: str
+) -> None:
+    """IDOR par le corps : identifiants d'un autre tenant, ou d'un site non habilité → refus, rien créé."""
+    persona = world.b_personas[role] if who == "other_tenant" else world.s2_personas[role]
+    if path.startswith("/iot/") and who == "other_tenant":
+        # Sans droit IoT, B serait refusé (403) avant l'examen des références : cas vacant.
+        assert change_iot_entitlement(world.b.tenant_id, True, "P10-A isolation IoT", True) == 0
+    body = FOREIGN_BODY_CASES[path](world.a_objects, uuid.uuid4().hex[:6])  # type: ignore[operator]
+    a_before = _audit_total(client, world.a.admin.headers)
+    b_before = _audit_total(client, world.b.admin.headers)
+    resp = client.post(f"{API}{path}", headers=persona.headers, json=body)
+    assert (resp.status_code, resp.json().get("code")) in _REFUSALS, (who, role, resp.text)
+    assert _audit_total(client, world.a.admin.headers) == a_before
+    assert _audit_total(client, world.b.admin.headers) == b_before

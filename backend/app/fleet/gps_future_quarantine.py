@@ -77,14 +77,18 @@ def _require_manage(auth: Authorized) -> None:
 
 
 def _vehicle(auth: Authorized, vehicle_id: uuid.UUID) -> None:
-    """Le véhicule doit appartenir au tenant ; un véhicule étranger est un 404."""
-    if (
-        auth.db.execute(
-            text("SELECT 1 FROM vehicle WHERE tenant_id = :t AND vehicle_id = :v"),
-            {"t": auth.tenant_id, "v": vehicle_id},
-        ).scalar_one_or_none()
-        is None
-    ):
+    """Le véhicule doit appartenir au tenant ET à un site de la portée ; sinon 404.
+
+    P10-A : la portée de site n'était pas vérifiée — un OPS_MANAGER habilité sur un autre site
+    lisait les positions mises en quarantaine (coordonnées, traceur) d'un véhicule hors de son
+    site et pouvait les rejeter (étape 3, MATRICE_RBAC §1.1.6).
+    """
+    site_id = auth.db.execute(
+        text("SELECT site_id FROM vehicle WHERE tenant_id = :t AND vehicle_id = :v"),
+        {"t": auth.tenant_id, "v": vehicle_id},
+    ).scalar_one_or_none()
+    scope = evaluate(auth.principal, "fleet.gps.manage")
+    if site_id is None or scope is None or not scope.covers_site(site_id):
         raise AppError("NOT_FOUND")
 
 
