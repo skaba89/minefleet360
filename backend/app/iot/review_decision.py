@@ -2,6 +2,12 @@
 
 The review event itself is never updated. Each action is recorded once.
 Repeating the same action with the same note and assignee returns the existing row.
+
+Responsibilities (P01-A):
+- QUALIFIED, ASSIGNED, RESOLVED: any holder of `iot.review.decide` on the review site.
+- ASSIGNED: the assignee must be an active account of the tenant that itself holds
+  `iot.review.decide` on the review site (tenant-wide or site grant).
+- ACKNOWLEDGED: only the assignee recorded by ASSIGNED.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -13,7 +19,8 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.audit.contracts import record
-from app.authz.dependencies import Authorized
+from app.authz.dependencies import Authorized, load_grants
+from app.authz.principal import Principal, evaluate
 from app.core.errors import AppError
 from app.core.http import StrictModel
 from app.identity.models import UserAccount
@@ -74,7 +81,9 @@ def record_review_decision(auth: Authorized, body: ReviewDecisionCreate) -> Whee
         ),
         params,
     )
-    if body.assignee_user_id is not None and not _active_assignee(auth, body.assignee_user_id):
+    if body.assignee_user_id is not None and not _eligible_assignee(
+        auth, body.assignee_user_id, visible.site_id
+    ):
         raise AppError("NOT_FOUND", details=[{"field": "assignee_user_id"}])
     existing = _existing(auth, body.measurement_id, body.review_code)
     current = existing.get(body.action)
@@ -85,6 +94,9 @@ def record_review_decision(auth: Authorized, body: ReviewDecisionCreate) -> Whee
     previous = _ORDER[_ORDER.index(body.action) - 1] if body.action != "QUALIFIED" else None
     if previous is not None and previous not in existing:
         raise AppError("CONFLICT")
+    if body.action == "ACKNOWLEDGED" and existing["ASSIGNED"].assignee_user_id != auth.user_id:
+        # La prise en compte engage l'affectataire : aucun autre décideur ne la déclare à sa place.
+        raise AppError("IOT_REVIEW_NOT_ASSIGNEE")
     decision_id = uuid4()
     recorded_at = auth.clock.now()
     try:
@@ -184,18 +196,30 @@ def list_sensor_review_decisions(
     return [WheelReviewDecision.model_validate(dict(row)) for row in rows]
 
 
-def _active_assignee(auth: Authorized, user_id: UUID) -> bool:
-    return (
-        auth.db.scalar(
-            select(UserAccount.user_account_id).where(
-                UserAccount.user_account_id == user_id,
-                UserAccount.tenant_id == auth.tenant_id,
-                UserAccount.status == "ACTIVE",
-                UserAccount.anonymized_at.is_(None),
-            )
+def _eligible_assignee(auth: Authorized, user_id: UUID, site_id: UUID) -> bool:
+    """Compte actif du tenant détenant lui-même `iot.review.decide` sur le site de l'anomalie.
+
+    Même réponse pour un compte étranger, inactif ou non habilité : aucun oracle sur les droits d'autrui.
+    """
+    active = auth.db.scalar(
+        select(UserAccount.user_account_id).where(
+            UserAccount.user_account_id == user_id,
+            UserAccount.tenant_id == auth.tenant_id,
+            UserAccount.status == "ACTIVE",
+            UserAccount.anonymized_at.is_(None),
         )
-        is not None
     )
+    if active is None:
+        return False
+    assignee = Principal(
+        user_id=user_id,
+        tenant_id=auth.tenant_id,
+        tenant_kind=auth.principal.tenant_kind,
+        session_id=auth.principal.session_id,
+        grants=load_grants(auth.db, user_id, auth.clock),
+    )
+    scope = evaluate(assignee, "iot.review.decide")
+    return scope is not None and scope.covers_site(site_id)
 
 
 def _existing(auth: Authorized, measurement_id: UUID, review_code: str) -> dict[str, WheelReviewDecision]:

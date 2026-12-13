@@ -153,7 +153,9 @@ def test_review_decision_workflow_is_ordered_and_idempotent(client: TestClient, 
     assigned = _post(client, local, measurement_id, "ASSIGNED", "Atelier du matin", world.admin.user_id)
     assert assigned.status_code == 200, assigned.text
     assert assigned.json()["assignee_user_id"] == str(world.admin.user_id)
-    acknowledged = _post(client, local, measurement_id, "ACKNOWLEDGED", "Prise en compte atelier")
+    acknowledged = _post(
+        client, world.admin.headers, measurement_id, "ACKNOWLEDGED", "Prise en compte atelier"
+    )
     assert acknowledged.status_code == 200, acknowledged.text
     resolved = _post(client, local, measurement_id, "RESOLVED", "Pression rétablie")
     assert resolved.status_code == 200, resolved.text
@@ -223,3 +225,48 @@ def test_review_decision_row_cannot_be_updated(client: TestClient, api: Api) -> 
             raise AssertionError("la décision aurait dû rester immuable")
         except DBAPIError:
             db.rollback()
+
+
+def test_review_assignee_must_hold_decision_right_on_review_site(client: TestClient, api: Api) -> None:
+    """P01-A : un affectataire actif du tenant ne suffit pas, il doit pouvoir décider sur ce site."""
+    world = _observation(client, api)
+    local = world.local.headers
+    measurement_id = world.measurement_id
+    assert _post(client, local, measurement_id, "QUALIFIED", "Pression basse").status_code == 200
+    for ineligible in (world.driver, world.mechanic, world.remote):
+        refused = _post(client, local, measurement_id, "ASSIGNED", "Non habilité", ineligible.user_id)
+        assert refused.status_code == 404, refused.text
+        assert refused.json()["code"] == "NOT_FOUND"
+    workshop = api.user(world.tenant, "WORKSHOP_CHIEF", "SITE", "S1")
+    assigned = _post(client, local, measurement_id, "ASSIGNED", "Chef d'atelier S1", workshop.user_id)
+    assert assigned.status_code == 200, assigned.text
+    with new_session() as db:
+        set_tenant_context(db, world.tenant.tenant_id)
+        rows = db.scalar(
+            text(
+                "SELECT count(*) FROM iot_wheel_review_decision "
+                "WHERE tenant_id = :tenant AND action = 'ASSIGNED'"
+            ),
+            {"tenant": world.tenant.tenant_id},
+        )
+    assert rows == 1
+
+
+def test_review_acknowledgement_belongs_to_assignee(client: TestClient, api: Api) -> None:
+    """P01-A : la prise en compte est le fait de l'affectataire, pas d'un autre décideur."""
+    world = _observation(client, api)
+    local = world.local.headers
+    measurement_id = world.measurement_id
+    assert _post(client, local, measurement_id, "QUALIFIED", "Pression basse").status_code == 200
+    workshop = api.user(world.tenant, "WORKSHOP_CHIEF", "SITE", "S1")
+    assert _post(client, local, measurement_id, "ASSIGNED", "Atelier", workshop.user_id).status_code == 200
+    usurped = _post(client, local, measurement_id, "ACKNOWLEDGED", "À sa place")
+    assert usurped.status_code == 403, usurped.text
+    assert usurped.json()["code"] == "IOT_REVIEW_NOT_ASSIGNEE"
+    admin = _post(client, world.admin.headers, measurement_id, "ACKNOWLEDGED", "Administrateur")
+    assert admin.status_code == 403
+    acknowledged = _post(client, workshop.headers, measurement_id, "ACKNOWLEDGED", "Pris en compte")
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["actor_user_id"] == str(workshop.user_id)
+    resolved = _post(client, local, measurement_id, "RESOLVED", "Clôture par le responsable du site")
+    assert resolved.status_code == 200, resolved.text
