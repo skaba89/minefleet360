@@ -1654,6 +1654,7 @@ permissions:
       - { method: GET, path: '/iot/sensors/{sensor_id}/history', shape: item, success: 200 }
       - { method: GET, path: '/iot/sensors/{sensor_id}/reviews', shape: item, success: 200 }
       - { method: GET, path: '/iot/sensors/{sensor_id}/review-decisions', shape: item, success: 200 }
+      - { method: GET, path: '/iot/sensors/{sensor_id}/review-states', shape: item, success: 200 }
     grants:
       TENANT_ADMIN: [TENANT]
       DIRECTION: [TENANT]
@@ -1684,6 +1685,7 @@ permissions:
     site_bound: true
     routes:
       - { method: POST, path: /iot/review-decisions, shape: item, success: 200 }
+      - { method: GET, path: '/iot/sensors/{sensor_id}/review-assignees', shape: item, success: 200 }
     audit: { action: iot.review.decide }
     grants:
       TENANT_ADMIN: [TENANT]

@@ -35,7 +35,8 @@ sur les sites de **cette** permission ; un rôle atelier sur un site et carburan
 deux. Les rôles porteurs sont l'union exacte des lecteurs d'au moins une source (test automatique).
 
 Le nom du mécanicien suit la règle de l'atelier : masqué au dispatcher et au HSE, y compris dans le filtre par
-responsable. Pour les revues de roue, l'API ne renvoie que l'identifiant, comme le module IoT.
+responsable. Pour les revues de roue, la tour ne renvoie que l'identifiant de l'affectataire ; le module IoT
+réserve son nom aux décideurs du site.
 
 Le champ `sources` de la réponse décrit la couverture réelle :
 
