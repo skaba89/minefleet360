@@ -40,6 +40,8 @@ def test_set_tenant_context_callers_are_known() -> None:
         # 0094 : quarantaine de l'horodatage futur — session dédiée, le
         # rollback du refus ne l'annule pas.
         "gps_atomic_ingestion.py",
+        # P04-A : même schéma que gps_tracker_ingest (jeton machine, secret vérifié avant tout effet).
+        "telemetry_service.py",
     }
     callers = {p.name for p, src in _sources() if "set_tenant_context(" in src and p.name != "tenancy.py"}
     assert callers <= allowed, callers - allowed

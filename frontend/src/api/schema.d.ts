@@ -1459,6 +1459,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iot/gateways/{gateway_id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Credentials */
+        get: operations["list_credentials_api_v1_iot_gateways__gateway_id__credentials_get"];
+        put?: never;
+        /** Issue Credential */
+        post: operations["issue_credential_api_v1_iot_gateways__gateway_id__credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iot/gateways/{gateway_id}/credentials/{credential_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Credential */
+        post: operations["revoke_credential_api_v1_iot_gateways__gateway_id__credentials__credential_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iot/manufacturers": {
         parameters: {
             query?: never;
@@ -1600,6 +1635,29 @@ export interface paths {
         get: operations["sensor_reviews_api_v1_iot_sensors__sensor_id__reviews_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iot/telemetry/tpms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tpms Telemetry
+         * @description Authentification machine dédiée : jamais un compte utilisateur ni un périmètre fourni en JSON.
+         *
+         *     200 ACCEPTED (nouvelle mesure) ou REPLAYED (rejeu identique, sûr après perte de réponse) ;
+         *     409 si l'identifiant d'événement porte déjà une autre mesure.
+         */
+        post: operations["tpms_telemetry_api_v1_iot_telemetry_tpms_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5216,6 +5274,54 @@ export interface components {
             status: "COMPLETE" | "PARTIAL" | "INSUFFICIENT";
             /** Tonnes */
             tonnes: string;
+        };
+        /** CredentialCreate */
+        CredentialCreate: {
+            /** Expires In Days */
+            expires_in_days: number;
+        };
+        /** CredentialIssued */
+        CredentialIssued: {
+            /**
+             * Credential Id
+             * Format: uuid
+             */
+            credential_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Token
+             * @description Affiché une seule fois ; seule son empreinte est conservée.
+             */
+            token: string;
+        };
+        /** CredentialOut */
+        CredentialOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Credential Id
+             * Format: uuid
+             */
+            credential_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "USABLE" | "EXPIRED" | "REVOKED";
         };
         /** DecisionCreate */
         DecisionCreate: {
@@ -10692,6 +10798,22 @@ export interface components {
              */
             valid_from: string;
         };
+        /**
+         * TelemetryAck
+         * @description Accusé neutre : aucune observation ni seuil n'est renvoyé à l'équipement.
+         */
+        TelemetryAck: {
+            /**
+             * Measurement Id
+             * Format: uuid
+             */
+            measurement_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACCEPTED" | "REPLAYED";
+        };
         /** TemplateCreate */
         TemplateCreate: {
             /** Code */
@@ -16029,6 +16151,108 @@ export interface operations {
             };
         };
     };
+    list_credentials_api_v1_iot_gateways__gateway_id__credentials_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_credential_api_v1_iot_gateways__gateway_id__credentials_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialIssued"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_credential_api_v1_iot_gateways__gateway_id__credentials__credential_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                gateway_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_manufacturers_api_v1_iot_manufacturers_get: {
         parameters: {
             query?: {
@@ -16373,6 +16597,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WheelReviewEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tpms_telemetry_api_v1_iot_telemetry_tpms_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** External Event Id */
+                    external_event_id: string;
+                    /**
+                     * Measured At
+                     * Format: date-time
+                     */
+                    measured_at: string;
+                    /** Pressure */
+                    pressure: number;
+                    /** Sensor External Id */
+                    sensor_external_id: string;
+                    /** Temperature C */
+                    temperature_c?: number | null;
+                    /**
+                     * Unit
+                     * @enum {string}
+                     */
+                    unit: "kPa" | "bar" | "psi";
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelemetryAck"];
                 };
             };
             /** @description Validation Error */
