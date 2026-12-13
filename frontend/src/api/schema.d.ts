@@ -9471,9 +9471,11 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "QUALIFIED" | "ASSIGNED" | "ACKNOWLEDGED" | "RESOLVED";
+            action: "QUALIFIED" | "ASSIGNED" | "REASSIGNED" | "ACKNOWLEDGED" | "RESOLVED";
             /** Assignee User Id */
             assignee_user_id?: string | null;
+            /** Assignment Decision Id */
+            assignment_decision_id?: string | null;
             /**
              * Measurement Id
              * Format: uuid
@@ -9481,6 +9483,8 @@ export interface components {
             measurement_id: string;
             /** Note */
             note: string;
+            /** Resolution Code */
+            resolution_code?: ("PRESSURE_CORRECTED" | "TYRE_REPLACED" | "WHEEL_RETIGHTENED" | "SENSOR_FAULT_CONFIRMED" | "FALSE_ALARM_VERIFIED" | "REFERRED_TO_MAINTENANCE") | null;
             /**
              * Review Code
              * @enum {string}
@@ -11813,7 +11817,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "QUALIFIED" | "ASSIGNED" | "ACKNOWLEDGED" | "RESOLVED";
+            action: "QUALIFIED" | "ASSIGNED" | "REASSIGNED" | "ACKNOWLEDGED" | "RESOLVED";
             /**
              * Actor User Id
              * Format: uuid
@@ -11821,6 +11825,8 @@ export interface components {
             actor_user_id: string;
             /** Assignee User Id */
             assignee_user_id: string | null;
+            /** Assignment Decision Id */
+            assignment_decision_id: string | null;
             /**
              * Decision Id
              * Format: uuid
@@ -11838,6 +11844,8 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+            /** Resolution Code */
+            resolution_code: ("PRESSURE_CORRECTED" | "TYRE_REPLACED" | "WHEEL_RETIGHTENED" | "SENSOR_FAULT_CONFIRMED" | "FALSE_ALARM_VERIFIED" | "REFERRED_TO_MAINTENANCE") | null;
             /**
              * Review Code
              * @enum {string}
