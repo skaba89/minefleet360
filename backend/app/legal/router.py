@@ -32,6 +32,7 @@ from app.legal.insurance_rules import CoverageStatus, coverage_status
 from app.legal.reconciliation_service import summarize_tenant_contract_storage
 from app.legal.s3_factory import build_private_contract_store
 from app.legal.schemas import ContractDraftInput, InsurancePolicyInput
+from app.organization.models import Site
 from app.partners.contracts import subcontractor_status
 
 router = APIRouter(tags=["juridique"], route_class=SecuredRoute)
@@ -308,11 +309,24 @@ def expiring_insurance(
     return expirantes
 
 
+def _require_site_in_scope(auth: Authorized, site_id: uuid.UUID) -> None:
+    """Site du corps : existant dans le tenant ET couvert par la portée, sinon 404 indiscernable.
+
+    Sans la recherche explicite, un rôle de portée TENANT qui envoyait le site d'un autre tenant
+    (ou un UUID inexistant) n'était arrêté que par la clé étrangère composite : 409 CONFLICT au
+    lieu du 404 documenté (P10-A, MATRICE_RBAC §1.1.6).
+    """
+    exists = auth.db.scalar(
+        select(Site.site_id).where(Site.tenant_id == auth.tenant_id, Site.site_id == site_id)
+    )
+    if exists is None or not auth.scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
+
+
 @router.post("/legal-contracts", response_model=ContractOut, status_code=status.HTTP_201_CREATED)
 def create_contract_draft(body: ContractDraftInput, auth: ContractCreate) -> ContractOut:
     """Create a draft only; signing and activation require separate workflows."""
-    if not auth.scope.covers_site(body.site_id):
-        raise AppError("NOT_FOUND")
+    _require_site_in_scope(auth, body.site_id)
     if body.subcontractor_id is not None:
         # Nouveau rattachement : sous-traitant actif du tenant (inconnu et étranger sont indiscernables).
         status_of = subcontractor_status(auth.db, body.subcontractor_id)
@@ -345,8 +359,7 @@ def create_contract_draft(body: ContractDraftInput, auth: ContractCreate) -> Con
 
 @router.post("/insurance-policies", response_model=InsuranceOut, status_code=status.HTTP_201_CREATED)
 def create_insurance_policy(body: InsurancePolicyInput, auth: InsuranceCreate) -> InsuranceOut:
-    if not auth.scope.covers_site(body.site_id):
-        raise AppError("NOT_FOUND")
+    _require_site_in_scope(auth, body.site_id)
     if body.contract_id is not None:
         linked = auth.db.scalar(
             select(LegalContract.contract_id).where(
