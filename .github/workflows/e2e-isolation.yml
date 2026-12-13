@@ -196,6 +196,30 @@ jobs:
           MF_UI_GALLERY: "1"
         run: npx playwright test --config=playwright.gallery.config.ts --trace off
 
+      # P01-D : route machine activée sur une API dédiée (:8002), seuils fictifs. L'équipement déclaré « physique »
+      # n'existe que dans cette base éphémère ; exécuté après la galerie pour ne pas modifier ses écrans.
+      - name: Test wheel anomaly journey (HTTP ingestion to closure)
+        if: ${{ !cancelled() }}
+        env:
+          MF_API_URL: http://localhost:8002
+          PGPASSWORD: ci-postgres-only
+        run: |
+          set -euo pipefail
+          tenant="$(psql -h localhost -U postgres -d "$MF_DB_NAME" -tAc "SELECT tenant_id FROM tenant WHERE code = 'fictif-transport'")"
+          test -n "$tenant"
+          (cd backend && minefleet iot-entitlement --tenant-id "$tenant" --enable --reason "Parcours E2E fictif P01-D" --apply)
+          cd backend
+          MF_IOT_TELEMETRY_ENABLED=true MF_IOT_REVIEW_MIN_PRESSURE_KPA=600 \
+          MF_IOT_REVIEW_MAX_PRESSURE_KPA=1000 MF_IOT_REVIEW_MAX_TEMPERATURE_C=90 \
+            python -m uvicorn app.main:app --host 127.0.0.1 --port 8002 > "${{ runner.temp }}/minefleet-iot-api.log" 2>&1 &
+          for i in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8002/api/v1/health > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8002/api/v1/health > /dev/null
+          cd ../frontend
+          npx playwright test --config=playwright.config.ts e2e/iot-anomaly-journey.spec.ts
+
       - name: Publish UI gallery captures (internal, 14 days)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
