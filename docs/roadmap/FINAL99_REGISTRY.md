@@ -44,7 +44,7 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P01-C Concurrence et historique | EN TEST (partiel) | Claude | `feature/final99-p01-a` | #936 | courses QUALIFIED conflictuelle `[200, 409]` et idempotente. Reste : pagination, rejeux sur ASSIGNED/RESOLVED |
 | P01-D Qualification E2E | NON COMMENCÉ | — | — | — | parcours navigateur authentifié, refus inter-site/inter-tenant |
 | P02-A Audit migration 0104 | FAIT (analyse) | Claude | — | — | 2 écarts : site de décision non lié à l'événement ; affectataire/acteur sans FK tenant vers `user_account`. RLS SELECT/INSERT et trigger append-only présents |
-| P02-B Migrations additives | PR OUVERTE | Claude | `feature/final99-p02-b` | #937 | 0105 additive, `NOT VALID` puis `VALIDATE`. Suite locale 7 324 passed. **Réserve la tête Alembic** |
+| P02-B Migrations additives | CI VALIDÉE | Claude | `feature/final99-p02-b` | #937 | 0105 additive, `NOT VALID` puis `VALIDATE`. Suite locale 7 324 passed. CI 9/9 verte sur `69db464`. **Réserve la tête Alembic** |
 | P02-C Optimisation SQL | NON COMMENCÉ | — | — | — | uniquement sur mesures `EXPLAIN (ANALYZE, BUFFERS)` |
 | P02-D Préservation des données | EN TEST (partiel) | Claude | `feature/final99-p02-b` | #937 | downgrade 0105→0104→0105 local : nombre et empreinte md5 des décisions identiques |
 | P03-A à P03-D | NON COMMENCÉ | — | — | — | centre d'alertes unifié à bâtir sur A14/A03 |

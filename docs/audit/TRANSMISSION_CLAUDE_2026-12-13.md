@@ -13,7 +13,7 @@ Document de reprise pour Codex, Claude Code ou Cursor. Registre de référence :
 | Lot | PR | Branche | SHA | État |
 |---|---|---|---|---|
 | P01-A + P01-C partiel | #936 | `feature/final99-p01-a` | `0e5568d` | CI 9/9 verte, brouillon |
-| P02-B + P02-D partiel | #937 | `feature/final99-p02-b` | `69db464` | CI en cours au moment de l'écriture, brouillon |
+| P02-B + P02-D partiel | #937 | `feature/final99-p02-b` | `69db464` | CI 9/9 verte, brouillon |
 | Registre + transmission | cette PR | `feature/final99-registry` | — | documentation |
 
 Défauts réels trouvés et reproduits avant correction :
