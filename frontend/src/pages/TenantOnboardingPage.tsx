@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { get, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
-import { AccessDenied, DataState } from "../components/common";
+import { AccessDenied, Badge, DataState } from "../components/common";
+import { Icon } from "../components/Icon";
 import { can } from "../lib/permissions";
 
 type Checklist = Schemas["OnboardingChecklistOut"];
@@ -57,17 +58,10 @@ function Progress({ checklist }: { checklist: Checklist }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label="Progression du démarrage"
-        style={{ background: "#e2e8f0", borderRadius: 4, height: 10, maxWidth: 480 }}>
-        <div
-          style={{
-            background: "#2563eb",
-            width: `${checklist.progress_percent}%`,
-            height: "100%",
-            borderRadius: 4,
-          }}
-        />
+        className="progress">
+        <div style={{ width: `${checklist.progress_percent}%` }} />
       </div>
-      <ul style={{ listStyle: "none", padding: 0, maxWidth: 640 }}>
+      <ul className="step-list">
         {checklist.steps.map((step) => (
           <StepRow key={step.key} step={step} />
         ))}
@@ -78,8 +72,14 @@ function Progress({ checklist }: { checklist: Checklist }) {
 
 function StepRow({ step }: { step: Step }) {
   return (
-    <li className="card" style={{ marginTop: 12, padding: "12px 16px" }}>
-      <strong>{step.done ? "✓" : "…"} {step.label}</strong>
+    <li className="card">
+      <div className="row">
+        <strong>{step.label}</strong>
+        <Badge tone={step.done ? "ok" : "neutral"}>
+          {step.done && <Icon name="check" />}
+          {step.done ? "Réalisée" : "À faire"}
+        </Badge>
+      </div>
       <div className="muted">
         {step.hint} ({step.count}/{step.target})
       </div>

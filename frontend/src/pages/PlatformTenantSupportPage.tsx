@@ -145,7 +145,7 @@ function OverviewView({ overview }: { overview: Overview }) {
       </table>
       <h2>Factures récentes</h2>
       {overview.invoices.length === 0 ? (
-        <p className="muted">Aucune facture émise pour cette société.</p>
+        <p className="empty-state">Aucune facture émise pour cette société.</p>
       ) : (
         <table>
           <thead>

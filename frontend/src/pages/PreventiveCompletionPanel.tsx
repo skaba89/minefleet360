@@ -106,10 +106,10 @@ export function PreventiveCompletionPanel({ order, allowed, timeZone }: Props) {
     <section className="card" aria-label="Finalisation de l'entretien préventif">
       <h2>Finaliser l'échéance préventive</h2>
       <p className="muted">La clôture qualité de l'OT est acquise. Cette étape termine l'échéance du plan et fige ses preuves compteur.</p>
-      {message && <p role="status">{message}</p>}
+      {message && <p className="success" role="status">{message}</p>}
       {error !== null && <ErrorMessage error={error} />}
       {error instanceof ApiError && error.status === 409 && (
-        <p role="alert">Le dossier ou les preuves ont changé. Vérifiez les choix actualisés avant de confirmer à nouveau.</p>
+        <p className="error" role="alert">Le dossier ou les preuves ont changé. Vérifiez les choix actualisés avant de confirmer à nouveau.</p>
       )}
       <button type="button" disabled={saving || context.isFetching} onClick={() => void context.refetch()}>
         Actualiser les preuves
@@ -160,7 +160,7 @@ export function PreventiveCompletionPanel({ order, allowed, timeZone }: Props) {
                             </label>
                           )}
                           {meter.approvals.length === 0 && (meter.computed_total ?? null) === null && (
-                            <p role="alert">Aucun relevé de ce compteur avant la clôture : enregistrez un relevé pour finaliser.</p>
+                            <p className="error" role="alert">Aucun relevé de ce compteur avant la clôture : enregistrez un relevé pour finaliser.</p>
                           )}
                         </>
                       )}

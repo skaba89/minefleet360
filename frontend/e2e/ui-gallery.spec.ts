@@ -20,12 +20,23 @@ import { account, type Account } from "./fixtures";
 const destination = resolve("artifacts", "ui-gallery");
 const WORKSPACE = "fictif-transport";
 
+interface GalleryItem {
+  role: string;
+  slug: string;
+  route: string;
+  label: string;
+  /** Interaction réelle avant la mesure et la capture (filtre, formulaire ouvert, capteur sélectionné). */
+  prepare?: (page: Page) => Promise<void>;
+  /** État d'erreur voulu : seules les réponses portant ce statut sont attendues, toute autre erreur échoue. */
+  expectedStatus?: number;
+}
+
 /**
  * Écrans demandés → route réelle du routeur (src/App.tsx). Aucune route inventée.
  * Rôle : celui qui détient réellement la permission de lecture de l'écran (TENANT_ADMIN n'a pas les lectures
  * d'exploitation et verrait « Vous n'avez pas accès à cette page. »), comme dans responsive.spec.ts.
  */
-const PAGES = [
+const PAGES: readonly GalleryItem[] = [
   { role: "OPS_MANAGER", slug: "accueil", route: "/", label: "Tableau de bord" },
   { role: "OPS_MANAGER", slug: "tour-de-controle", route: "/tour-de-controle", label: "Tour de contrôle" },
   { role: "OPS_MANAGER", slug: "vehicules", route: "/vehicules", label: "Flottes / Véhicules" },
@@ -43,9 +54,50 @@ const PAGES = [
   { role: "OPS_MANAGER", slug: "pieces", route: "/pieces", label: "Stocks / Pièces" },
   { role: "OPS_MANAGER", slug: "indicateurs", route: "/indicateurs", label: "Reporting / Indicateurs" },
   { role: "OPS_MANAGER", slug: "pesees", route: "/pesees", label: "Pesées" },
+  // États de l'interface, obtenus du serveur réel (aucune réponse simulée).
+  {
+    role: "OPS_MANAGER", slug: "etat-vide-vehicules", route: "/vehicules", label: "État vide — véhicules réformés",
+    prepare: async (page) => {
+      await page.locator(".filters").getByLabel("Statut").selectOption("RETIRED");
+      await expect(page.locator(".empty-state")).toHaveText("Aucun élément à afficher.");
+    },
+  },
+  {
+    role: "OPS_MANAGER", slug: "etat-erreur-fiche", route: "/vehicules/00000000-0000-4000-8000-000000000000",
+    label: "État d'erreur — fiche véhicule introuvable", expectedStatus: 404,
+    prepare: async (page) => {
+      await expect(page.getByRole("alert")).toContainText("Élément introuvable ou hors de votre périmètre.");
+    },
+  },
+  {
+    role: "OPS_MANAGER", slug: "formulaire-mission", route: "/missions", label: "Formulaire — nouvelle mission",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Nouvelle mission" }).click();
+      await expect(page.locator("main form")).toBeVisible();
+    },
+  },
+  {
+    // Capteurs de `minefleet seed-fictif-galerie` : provenance SIMULATED, affichée à l'écran.
+    role: "OPS_MANAGER", slug: "smart-wheel-capteur-simule", route: "/iot",
+    label: "Smart Wheel Safety — capteur simulé",
+    prepare: async (page) => {
+      const row = page.getByRole("row", { name: /SIMULE-TPMS-01/ });
+      await expect(row, "exécuter `minefleet seed-fictif-galerie` avant la galerie").toContainText("Simulée");
+      await row.getByRole("button", { name: "Voir l’historique" }).click();
+      const history = page.getByRole("region", { name: "Historique des mesures" });
+      await expect(history.getByRole("img", { name: "Pression (kPa)" })).toBeVisible();
+      await expect(page.getByRole("region", { name: /SIMULE-TPMS-01/ })).toContainText("Origine : Simulée");
+      // La revue ne retient que les mesures physiques : elle doit rester vide pour un capteur simulé.
+      await expect(page.getByText("Aucun événement physique dans cet échantillon.")).toBeVisible();
+    },
+  },
+  { role: "FINANCE", slug: "couts-rentabilite", route: "/couts", label: "Rentabilité / Coûts" },
+  { role: "TENANT_ADMIN", slug: "abonnement", route: "/abonnement", label: "Abonnement" },
+  { role: "TENANT_ADMIN", slug: "factures", route: "/factures", label: "Factures de l'abonnement" },
+  { role: "TENANT_ADMIN", slug: "demarrage", route: "/demarrage", label: "Démarrage" },
   { role: "TENANT_ADMIN", slug: "administration", route: "/administration", label: "Administration" },
   { role: "TENANT_ADMIN", slug: "juridique", route: "/juridique", label: "Contrats & assurances" },
-] as const;
+];
 
 const VIEWPORTS = [
   { name: "390", width: 390, height: 844, mobile: true },
@@ -93,6 +145,12 @@ async function inspect(page: Page): Promise<{ h1: string | null; scrollWidth: nu
       innerWidth: window.innerWidth,
     };
   });
+}
+
+/** Message du navigateur pour la seule réponse en erreur voulue par l'écran « état d'erreur ». */
+function isExpected(item: GalleryItem, message: string): boolean {
+  return item.expectedStatus !== undefined
+    && message.startsWith(`Failed to load resource: the server responded with a status of ${item.expectedStatus}`);
 }
 
 async function accessibility(page: Page): Promise<Finding["axe"]> {
@@ -184,6 +242,10 @@ for (const viewport of VIEWPORTS) {
             await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
             await expect(page.getByText("Page introuvable.")).toHaveCount(0);
             await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
+            if (item.prepare) {
+              await item.prepare(page);
+              await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+            }
             const measures = await inspect(page);
             const axe = await accessibility(page);
             const capture = `${item.slug}-${viewport.name}.png`;
@@ -203,7 +265,7 @@ for (const viewport of VIEWPORTS) {
               scrollWidth: measures.scrollWidth,
               innerWidth: measures.innerWidth,
               overflow: measures.scrollWidth > measures.innerWidth,
-              consoleErrors: [...consoleErrors],
+              consoleErrors: consoleErrors.filter((message) => !isExpected(item, message)),
               httpErrors: [...new Set(httpErrors)],
               axe,
               capture,
@@ -215,6 +277,11 @@ for (const viewport of VIEWPORTS) {
               finding.scrollWidth,
               `${item.route} à ${viewport.name} px : débordement horizontal ${finding.scrollWidth} > ${finding.innerWidth}`,
             ).toBeLessThanOrEqual(finding.innerWidth);
+            if (item.expectedStatus) {
+              const others = finding.httpErrors.filter((e) => !e.startsWith(`HTTP ${item.expectedStatus} `));
+              expect.soft(others, `${item.route} à ${viewport.name} px : erreurs HTTP inattendues`).toEqual([]);
+              expect.soft(finding.httpErrors, `${item.route} : erreur serveur réelle attendue`).not.toEqual([]);
+            }
             expect.soft(finding.consoleErrors, `${item.route} à ${viewport.name} px : erreurs de console`).toEqual([]);
             expect.soft(finding.axe, `${item.route} à ${viewport.name} px : écarts axe WCAG 2.2 A/AA`).toEqual([]);
           });
