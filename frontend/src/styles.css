@@ -256,3 +256,13 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
   .data-loading-placeholder span { animation:enterprise-loading 1.8s ease-in-out infinite alternate; }
   @keyframes enterprise-loading { from { opacity:.55; } to { opacity:1; } }
 }
+
+/* Tour de contrôle : une fiche par signal, en colonnes sur grand écran, empilée sur téléphone. */
+.signal-list { list-style:none; margin:0; padding:0; display:grid; gap:.8rem; }
+.signal-item { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) 190px; gap:1rem; align-items:center; padding:1rem 1.2rem; background:var(--surface); border:1px solid var(--border); border-radius:12px; }
+.signal-item h2 { margin:0 0 .4rem; }.signal-item p { margin:.3rem 0; overflow-wrap:anywhere; }
+.signal-item dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem 1rem; margin:0; }
+.signal-item dt { color:var(--muted); font-size:.76rem; }.signal-item dd { margin:0; font-size:.86rem; overflow-wrap:anywhere; }
+.signal-item > a { display:inline-flex; align-items:center; min-height:44px; }
+@media (max-width:1180px) { .signal-item { grid-template-columns:minmax(0,1fr); gap:.7rem; } }
+@media (max-width:700px) { .signal-item { padding:.9rem; }.signal-item dl { grid-template-columns:repeat(2,minmax(0,1fr)); }.signal-item .badge { white-space:normal; } }

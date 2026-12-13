@@ -27,6 +27,7 @@ const WORKSPACE = "fictif-transport";
  */
 const PAGES = [
   { role: "OPS_MANAGER", slug: "accueil", route: "/", label: "Tableau de bord" },
+  { role: "OPS_MANAGER", slug: "tour-de-controle", route: "/tour-de-controle", label: "Tour de contrôle" },
   { role: "OPS_MANAGER", slug: "vehicules", route: "/vehicules", label: "Flottes / Véhicules" },
   { role: "OPS_MANAGER", slug: "conducteurs", route: "/conducteurs", label: "Conducteurs" },
   { role: "OPS_MANAGER", slug: "gps", route: "/flotte-gps", label: "GPS — flotte en direct" },

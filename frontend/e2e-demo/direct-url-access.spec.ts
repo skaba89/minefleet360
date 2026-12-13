@@ -12,6 +12,7 @@ const routes = [
   "/plateforme/societes",
   "/plateforme/nouvelle-societe",
   "/plateforme/etat",
+  "/tour-de-controle",
   "/vehicules",
   "/vehicules/echeances",
   "/flotte-gps",

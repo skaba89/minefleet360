@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { OfflineNotice } from "./components/Connectivity";
 import { AdminIndex, AdminLayout, AuditAdminPage, SitesAdminPage, UsersAdminPage } from "./pages/AdminPages";
 import { AssignmentsPage } from "./pages/AssignmentsPage";
+import { ControlTowerPage } from "./pages/ControlTowerPage";
 import { MissionDetailPage } from "./pages/MissionDetailPage";
 import { MissionsPage } from "./pages/MissionsPage";
 import { ReliabilityPage } from "./pages/ReliabilityPage";
@@ -81,6 +82,7 @@ export function App() {
           <Route path="demarrage" element={<TenantOnboardingPage />} />
           <Route path="plateforme/nouvelle-societe" element={<PlatformCreateTenantPage />} />
           <Route path="plateforme/etat" element={<PlatformHealthPage />} />
+          <Route path="tour-de-controle" element={<ControlTowerPage />} />
           <Route path="vehicules" element={<VehiclesPage />} />
           <Route path="flotte-gps" element={<LiveFleetPage />} />
           <Route path="flotte-gps/zones" element={<GeofencesPage />} />
