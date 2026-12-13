@@ -36,7 +36,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, tzinfo
 from decimal import Decimal
-from itertools import pairwise
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -48,7 +47,7 @@ from app.authz.principal import evaluate
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.dispatch.contracts import MeasuredLoad, measured_loads
-from app.fleet.contracts import VehicleRef, vehicles_in_scope
+from app.fleet.contracts import VehicleRef, metered_progress, vehicles_in_scope
 from app.fleet.models import VehicleMeterReading
 from app.maintenance.models import WorkOrder, WorkOrderLabour
 from app.maintenance.parts_costs import aggregate_parts_cost
@@ -173,10 +172,7 @@ def _operating(
     inside = [r for r in readings if window[0] <= r.read_at <= window[1]]
     if len(inside) < 2 or inside[-1].read_at <= inside[0].read_at:
         return None
-    operating = Decimal("0")
-    for previous, current in pairwise(inside):
-        if current.reset_reason is None:
-            operating += max(Decimal(current.value) - Decimal(previous.value), Decimal("0"))
+    operating = metered_progress((Decimal(r.value), r.reset_reason) for r in inside)
     first, last = inside[0].read_at, inside[-1].read_at
     span = last - first
     on_span = [(max(a, first), min(b, last)) for a, b in downtime if max(a, first) < min(b, last)]

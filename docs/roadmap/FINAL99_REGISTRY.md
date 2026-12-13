@@ -55,7 +55,8 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P04-C Sécurité machine | FUSIONNÉ | Claude | `feature/final99-p04-c`, `-p04-a-http-ingestion` | #943, #946 | émission, rotation et révocation des identifiants. Reste : écran d'administration, arbitrage HSE sur les sociétés suspendues |
 | P04-D Adaptateurs industriels | BLOQUÉ (partiel) | — | — | — | qualification physique sans équipement ni spécification constructeur |
 | P05-B Qualité des données | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p05-b-data-quality`, `-p05-b-ui` | #952, #958 | 6 contrôles en lecture seule, sans score, et écran `/qualite-donnees`. Reste : historique, export, seuils par client |
-| P05-A, P05-C, P05-D | NON COMMENCÉ | — | — | — | — |
+| P05-C Indicateurs industriels | EN REVUE | Claude | `feature/final99-p05-c-indicators` | #968 | définitions dans `docs/INDICATORS.md` ; heures, tonnage et tonnes par heure identiques dans tous les modules. Reste : visibilité du tonnage dans les coûts (décision), validation par un exploitant |
+| P05-A, P05-D | NON COMMENCÉ | — | — | — | — |
 | P06-A Analyse statistique | NON COMMENCÉ | — | — | — | réutiliser `persisted_sensor_deviation` |
 | P06-B Maintenance prédictive | BLOQUÉ | — | — | — | critères de sortie (jeu physique représentatif, labels approuvés) tous `NOT_RUN` dans `docs/ops/C1_PREDICTIVE_DATA_READINESS.md` |
 | P06-C, P06-D | NON COMMENCÉ | — | — | — | aucune décision automatique de sécurité physique |
@@ -99,7 +100,7 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 
 ## Phase 3 — transmission (13 décembre 2026)
 
-Base : `main` = `63946804`, #936 à #966 fusionnées, puis #967. Tête Alembic 0107.
+Base : `main` = `6d755b08`, #936 à #967 fusionnées. #968 ouverte. Tête Alembic 0107.
 
 La CI complète a tourné sur chaque PR avant sa fusion : 9 contrôles verts sur 9.
 
@@ -123,6 +124,6 @@ python ../scripts/export_openapi.py --output /tmp/openapi.json
 4. Délais d'échéance et d'escalade des anomalies.
 5. Réglages GitHub du chapitre P10-C.
 
-**Prochaine action** : P03-C et P03-D, ou historique et export de la qualité des données (P05-B), au choix du propriétaire.
+**Prochaine action** : décider de #968 (indicateurs), puis P03-D, tableau de bord d'exploitation bâti sur ces définitions.
 
 Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**, les 8 conditions terrain n'étant pas exécutées.

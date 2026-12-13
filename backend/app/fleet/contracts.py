@@ -4,6 +4,8 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
+from itertools import pairwise
 
 from sqlalchemy import and_, func, select, text
 from sqlalchemy.orm import Session
@@ -61,6 +63,19 @@ class VehicleRef:
     # Dates de service (date locale du site) : bornent la durée de référence des indicateurs de fiabilité.
     commissioned_on: date | None = None
     decommissioned_on: date | None = None
+
+
+def metered_progress(readings: Iterable[tuple[Decimal, str | None]]) -> Decimal:
+    """Progression d'un compteur (km ou heures) entre relevés chronologiques (valeur, motif de remise à zéro).
+
+    Seule définition du projet : une remise à zéro coupe le segment, même vers une valeur supérieure ; une
+    baisse n'est jamais comptée ; rien n'est extrapolé. À instant égal, l'ordre de saisie prime.
+    """
+    total = Decimal("0")
+    for (previous, _), (current, reset_reason) in pairwise(readings):
+        if reset_reason is None:
+            total += max(current - previous, Decimal("0"))
+    return total
 
 
 def vehicles_in_scope(

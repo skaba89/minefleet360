@@ -53,6 +53,27 @@ function show() {
   return client;
 }
 
+it("ne présente pas l'absence de dépense comme un coût nul, et garde les centimes des coûts unitaires", async () => {
+  const [first] = report.vehicles;
+  const changed = {
+    ...report,
+    vehicles: [
+      { ...first!, currency: "EUR", cost_per_km: "1.37" },
+      { ...first!, vehicle_id: "v3", fleet_number: "SANS-DEPENSE", fuel: zero, parts: zero, labour: zero, total: "0.00",
+        total_status: "COMPLETE", currency: null, hours: "30.0", cost_per_km: null },
+    ],
+    sites: [{ site_id: "s1", total: "1600000.00", total_status: "ESTIMATED", vehicles: 2, currency: "EUR" }],
+  };
+  vi.mocked(read).mockImplementation((async (path: string) => (path.startsWith("/contract-tariffs") ? [] : path === "/finance/revenue" ? { contracts: [], sites: [] } : changed)) as never);
+  const client = show();
+  const row = (await screen.findByText("SANS-DEPENSE")).closest("tr")!;
+  expect(row.textContent).toContain("Aucune dépense enregistrée");
+  expect(row.textContent).not.toContain("Complet");
+  expect(screen.getByText(/^\/ km : 1,37\sEUR$/)).toBeTruthy();
+  expect(screen.getByText(/1\s600\s000 EUR \(2 engin/)).toBeTruthy();
+  client.clear();
+});
+
 it("distingue coûts estimés, complets et données insuffisantes, sans chiffre inventé", async () => {
   const client = show();
   expect(await screen.findByText("CAM-COUTEUX")).toBeTruthy();
