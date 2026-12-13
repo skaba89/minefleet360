@@ -17,6 +17,7 @@ import { VehiclePreventivePlans } from "./VehiclePreventivePlans";
 import { VehiclePreventiveStatus } from "./VehiclePreventiveStatus";
 import { useCategories, VEHICLE_TONE } from "./VehiclesPage";
 import { VehicleTyres } from "./TyresPages";
+import { GpsQuarantinePanel } from "../components/GpsQuarantinePanel";
 import { VehicleTrackPanel } from "./GpsHistory";
 import { VehicleGpsPanel } from "./VehicleGpsPanel";
 
@@ -95,6 +96,7 @@ export function VehicleDetailPage() {
             )}
             {panel === "retire" && <Retire vehicle={v} etag={etag} onDone={done} onCancel={() => setPanel(null)} />}
             {v.status !== "RETIRED" && <VehicleGpsPanel vehicleId={v.vehicle_id} siteId={v.site_id} />}
+            {can(me.grants, "fleet.gps.manage", v.site_id) && <GpsQuarantinePanel vehicleId={v.vehicle_id} timeZone={timezoneOf(v.site_id)} />}
             <VehicleTrackPanel vehicleId={v.vehicle_id} siteId={v.site_id} />
             <dl className="facts">
               <Fact label="Site">{sites.find((s) => s.site_id === v.site_id)?.name}</Fact>

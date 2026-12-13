@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 from anyio import fail_after
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.authz.dependencies import (
@@ -111,11 +111,18 @@ def revoke_tracker(vehicle_id: uuid.UUID, auth: ManageAuth) -> Response:
 
 
 @router.get("/vehicles/{vehicle_id}/gps/quarantine", response_model=list[QuarantineOut])
-def gps_quarantine(vehicle_id: uuid.UUID, auth: ManageAuth, limit: int = 50) -> list[QuarantineOut]:
+def gps_quarantine(
+    vehicle_id: uuid.UUID,
+    auth: ManageAuth,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    pending_only: bool = False,
+) -> list[QuarantineOut]:
     """§1.3 « Horodatage futur » : parking des points refusés par le contrat
-    (0094), tous statuts — la trace d'un refus reste visible après décision.
+    (0094), tous statuts par défaut — la trace d'un refus reste visible après décision.
     Hors rétention : ni fleet_gps_position, ni alertes, ni métriques."""
-    return quarantine_service.list_vehicle_quarantine(auth, vehicle_id=vehicle_id, limit=limit)
+    return quarantine_service.list_vehicle_quarantine(
+        auth, vehicle_id=vehicle_id, limit=limit, pending_only=pending_only
+    )
 
 
 @router.post(

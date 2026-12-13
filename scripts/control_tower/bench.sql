@@ -1,7 +1,8 @@
 -- FINAL99 P03 : volume synthétique reproductible pour la Tour de contrôle. Aucune donnée réelle.
 -- En super-utilisateur, sur une base JETABLE *_test migrée et vide.
 -- 1 société, 10 sites, 500 engins ; 100 000 alertes GPS, 50 000 OT, 100 000 mesures de roue,
--- 200 000 positions ; 23 010 signaux ouverts, dont 20 000 revues de roue jamais résolues.
+-- 200 000 positions ; 23 010 signaux ouverts, dont 20 000 revues de roue jamais résolues. S'y ajoutent 3 000 pneus,
+-- 2 500 documents, 200 actions HSE en retard, 500 échéances et 20 000 positions refusées (10 traceurs).
 \set ON_ERROR_STOP on
 SELECT current_database() ~ '^minefleet_[a-z0-9]+_test$' AS jetable \gset
 \if :jetable
@@ -53,6 +54,26 @@ INSERT INTO iot_wheel_review_decision (tenant_id, site_id, measurement_id, revie
 INSERT INTO fleet_gps_position (tenant_id, vehicle_id, site_id, device_id, latitude, longitude, recorded_at, received_at)
   SELECT t, pg_temp.id(2, n % 500), pg_temp.id(1, n % 10), 'B' || n % 500, 10, -12, at, at
   FROM k, generate_series(0, 199999) n, LATERAL (SELECT fin - n * interval '10 s' AS at) x;
+INSERT INTO tyre (tenant_id, site_id, serial_number, brand, model, size, category, initial_tread_mm, scrap_tread_mm,
+                  nominal_pressure_kpa, status, vehicle_id, position_code, mounted_at, last_tread_mm, last_pressure_kpa, last_inspected_at)
+  SELECT t, pg_temp.id(1, n % 10), 'SN-' || n, 'Fictif', 'Test', '27.00R49', 'ALL_POSITION', 80, 10, 700, 'MOUNTED',
+         pg_temp.id(2, n % 500), 'P' || n / 500, fin - interval '90 days', CASE WHEN n % 20 = 0 THEN 12 ELSE 50 END, 700,
+         fin - CASE WHEN n % 10 = 0 THEN interval '40 days' ELSE interval '5 days' END
+  FROM k, generate_series(0, 2999) n;
+INSERT INTO vehicle_document (tenant_id, vehicle_id, doc_type, reference, valid_until)
+  SELECT t, pg_temp.id(2, n % 500), 'INSURANCE', 'POL-' || n, (fin + (n / 500 - 4) * interval '1 year')::date
+         - CASE WHEN n % 500 < 50 THEN 400 ELSE 0 END
+  FROM k, generate_series(0, 2499) n;
+INSERT INTO hse_corrective_action (tenant_id, site_id, hse_incident_id, title, owner_user_id, due_date)
+  SELECT t, hse.site_id, hse.hse_incident_id, 'Action fictive', t, fin::date - 5
+  FROM k, hse_incident hse, generate_series(1, 20) WHERE hse.tenant_id = t;
+INSERT INTO maintenance_plan (maintenance_plan_id, tenant_id, vehicle_id, code, days_interval)
+  SELECT pg_temp.id(5, n), t, pg_temp.id(2, n), 'PM-' || n, 30 FROM k, generate_series(0, 499) n;
+INSERT INTO maintenance_due (tenant_id, maintenance_plan_id, vehicle_id, trigger_kind, trigger_key, due_on)
+  SELECT t, pg_temp.id(5, n), pg_temp.id(2, n), 'DAYS', 'bench-' || n, fin::date FROM k, generate_series(0, 499) n;
+INSERT INTO fleet_gps_quarantined_position (tenant_id, vehicle_id, site_id, device_id, latitude, longitude, recorded_at, received_at)
+  SELECT t, pg_temp.id(2, n % 10), pg_temp.id(1, n % 10), 'B' || n % 10, 10, -12, at + interval '1 day', at
+  FROM k, generate_series(0, 19999) n, LATERAL (SELECT fin - n * interval '10 s' AS at) x;
 COMMIT;
 VACUUM ANALYZE;
 SELECT relname, n_live_tup FROM pg_stat_user_tables WHERE n_live_tup > 0 AND schemaname = 'public' ORDER BY 2 DESC LIMIT 9;

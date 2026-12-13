@@ -17,12 +17,23 @@ signal renvoie.
 | `WORK_ORDER` | `maintenance.work_order.read` | Incident déclaré | OT correctif non terminé | priorité de l'OT | mécanicien assigné | oui |
 | `VEHICLE_IMMOBILIZED` | `fleet.vehicle.read` | État déclaré | engin au statut `IMMOBILIZED` | aucune | non suivi | oui |
 | `HSE_INCIDENT` | `hse.incident.read` | Incident déclaré | déclaré ou en enquête | gravité de l'incident | non suivi | si renseigné |
+| `MAINTENANCE_DUE` | `maintenance.preventive.read` | Échéance | échéance enregistrée `DUE` ou `SCHEDULED` | aucune | non suivi | oui |
+| `TYRE_ALERT` | `maintenance.tyre.read` | Observation statistique | alerte du module Pneus, un signal par pneu et par alerte | aucune | non suivi | si monté |
+| `VEHICLE_DOCUMENT` | `fleet.document.read` | Échéance | document échu d'un engin en service, sans document du même type en vigueur | aucune | non suivi | oui |
+| `HSE_ACTION` | `hse.incident.read` | Échéance | action corrective `OPEN` dont l'échéance est dépassée | aucune | porteur de l'action | celui de l'incident ou de l'inspection |
+| `GPS_QUARANTINE` | `fleet.gps.manage` | Anomalie technique | positions refusées encore `PENDING`, **un signal par traceur** | aucune | non suivi | oui |
+
+Échéances des documents et des actions : jour local du site, comme dans leurs modules. L'alerte de pneu est recalculée
+à la lecture avec les seuils du module ; un test vérifie que les deux calculs donnent le même résultat.
+
+La quarantaine se traite sur la fiche de l'engin : les positions en attente y sont listées et rejetées avec un motif.
 
 ## Nature des signaux
 
 - **Observation statistique** : valeur calculée comparée à un seuil ou une tolérance. Elle ne prouve ni panne ni fraude.
 - **Anomalie technique** : règle automatique déclenchée par la mesure d'un équipement, à examiner par une personne.
 - **Incident déclaré** : panne ou événement déclaré par une personne.
+- **Échéance** : date ou compteur atteint ou dépassé. Elle ne prouve pas une panne.
 - **État déclaré** : statut saisi sur l'engin. Son motif peut être un entretien prévu : le classer en incident serait faux.
 
 **Aucun signal n'est une alarme certifiée.** Les criticités sont celles des modules, jamais converties ni
@@ -44,7 +55,7 @@ Le champ `sources` de la réponse décrit la couverture réelle :
 |---|---|
 | `AVAILABLE` | lue sur tout le périmètre demandé |
 | `PARTIAL` | lue seulement sur `covered_site_ids` |
-| `NO_DATA` | aucune mesure GPS ou de roue reçue : l'absence de signal ne prouve rien |
+| `NO_DATA` | aucune mesure GPS ou de roue reçue (quarantaine GPS comprise) : l'absence de signal ne prouve rien |
 | `NOT_AUTHORIZED` | permission absente sur ce périmètre |
 
 ## Filtres et pagination
@@ -73,8 +84,12 @@ le GPS et les roues, date de la dernière mesure encore conservée.
 
 ## Limites
 
-- Non couverts : échéances préventives, pneus en alerte, documents échus, actions correctives et inspections HSE,
-  quarantaine GPS. Ce sont des tâches ou des calculs à la volée, pas des signaux enregistrés avec un état.
+- Non couverts : documents proches de l'échéance, permis et habilitations des conducteurs, polices d'assurance,
+  actions HSE réalisées en attente de vérification, inspections HSE non conformes.
+- Une échéance d'entretien n'apparaît qu'une fois enregistrée par l'évaluation de l'atelier ; la tour ne la calcule pas.
+- Un ancien document échu reste listé tant qu'il n'est ni remplacé ni retiré, comme dans l'écran des échéances.
+- Un document renouvelé par un document encore valable disparaît ici, même si ce dernier échoit bientôt.
+- L'horodatage d'une alerte d'usure ou de pression est celui du dernier contrôle connu, pas celui de l'usure.
 - Une perte de signal, une vitesse ou un stock bas n'est signalé que si le seuil du site ou de la cuve est réglé ;
   la tour ne vérifie pas ce réglage.
 - La provenance physique ou simulée n'existe que pour les roues. Les mesures simulées n'y produisent aucune revue.

@@ -75,6 +75,27 @@ it("affiche chaque signal avec ses valeurs d'origine et renvoie au module pour l
   expect(screen.queryByRole("button", { name: /prendre en compte|affecter|clôturer/i })).toBeNull();
 });
 
+it("nomme les échéances, pneus, documents, actions HSE et positions refusées", async () => {
+  reply([
+    signal({ source: "MAINTENANCE_DUE", signal_id: "d1", category: "MAINTENANCE", nature: "DEADLINE", code: "HOURS", source_state: "DUE", link: "/maintenance" }),
+    signal({ source: "TYRE_ALERT", signal_id: "t1:TREAD_LOW", category: "MAINTENANCE", nature: "STATISTICAL_OBSERVATION", code: "TREAD_LOW", state: "UNTRACKED", source_state: "MOUNTED", link: "/pneus/t1" }),
+    signal({ source: "VEHICLE_DOCUMENT", signal_id: "v1", category: "DOCUMENT", nature: "DEADLINE", code: "INSURANCE", state: "UNTRACKED", source_state: "EXPIRED", link: "/vehicules/v1" }),
+    signal({ source: "HSE_ACTION", signal_id: "a1", category: "HSE", nature: "DEADLINE", code: "ACTION_OVERDUE", state: "UNTRACKED", source_state: "OPEN", link: "/hse/i1" }),
+    signal({ source: "GPS_QUARANTINE", signal_id: "v1:T", code: "FUTURE_TIMESTAMP", source_state: "PENDING", link: "/vehicules/v1" }),
+  ]);
+  show();
+  const cards = within(await screen.findByRole("list", { name: "Signaux ouverts" })).getAllByRole("listitem");
+  expect(cards.map((c) => within(c).getByRole("heading").textContent)).toEqual([
+    "Entretien à échéance : heures moteur",
+    "Pneu : Sculpture proche de la limite",
+    "Document échu : Assurance",
+    "Action corrective en retard",
+    "Positions refusées : horloge du traceur en avance",
+  ]);
+  expect(within(cards[2]!).getByText("(Échu, non renouvelé)")).toBeTruthy();
+  expect(within(cards[1]!).getByRole("link").textContent).toBe("Ouvrir la fiche du pneu");
+});
+
 it("annonce les sources non lues au lieu de laisser croire à zéro signal", async () => {
   reply([], [
     source({ status: "NO_DATA" }),

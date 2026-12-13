@@ -4161,7 +4161,7 @@ export interface paths {
         /**
          * Gps Quarantine
          * @description §1.3 « Horodatage futur » : parking des points refusés par le contrat
-         *     (0094), tous statuts — la trace d'un refus reste visible après décision.
+         *     (0094), tous statuts par défaut — la trace d'un refus reste visible après décision.
          *     Hors rétention : ni fleet_gps_position, ni alertes, ni métriques.
          */
         get: operations["gps_quarantine_api_v1_vehicles__vehicle_id__gps_quarantine_get"];
@@ -10231,7 +10231,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT";
             /** Code */
             code: string | null;
             /** Immobilizing */
@@ -10242,7 +10242,7 @@ export interface components {
              * Nature
              * @enum {string}
              */
-            nature: "STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS";
+            nature: "STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS" | "DEADLINE";
             /**
              * Occurred At
              * Format: date-time
@@ -10266,7 +10266,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE";
             /** Source State */
             source_state: string;
             /**
@@ -10489,7 +10489,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT";
             /** Critical */
             critical: number | null;
             /** Last Measured At */
@@ -10504,7 +10504,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE";
             /**
              * Status
              * @enum {string}
@@ -10529,19 +10529,19 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT";
             /** Covered Site Ids */
             covered_site_ids?: string[] | null;
             /**
              * Nature
              * @enum {string}
              */
-            nature: "STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS";
+            nature: "STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS" | "DEADLINE";
             /**
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE";
             /**
              * Status
              * @enum {string}
@@ -13228,8 +13228,8 @@ export interface operations {
                 site_id?: string | null;
                 vehicle_id?: string | null;
                 fleet_number?: string | null;
-                category?: ("GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE") | null;
-                nature?: ("STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS") | null;
+                category?: ("GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT") | null;
+                nature?: ("STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS" | "DEADLINE") | null;
                 severity?: ("CRITICAL" | "HIGH" | "MEDIUM" | "NORMAL" | "LOW") | "NONE" | null;
                 state?: ("NEW" | "IN_PROGRESS" | "UNTRACKED") | null;
                 responsible_user_id?: string | null;
@@ -22891,6 +22891,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                pending_only?: boolean;
             };
             header?: {
                 authorization?: string | null;

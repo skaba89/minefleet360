@@ -1,12 +1,16 @@
 """Tour de contrôle (P03-A) : agrégation en lecture seule, droits par source, isolation site et société.
 
-Les signaux naissent par les API des modules ; seuls l'alerte GPS, la mesure de roue et l'association
-capteur-engin (aucune route d'écriture) sont insérées directement. PostgreSQL réel, RLS active.
+Les signaux naissent par les API des modules ; seuls l'alerte GPS, la mesure de roue, l'association
+capteur-engin, le point GPS refusé, l'échéance préventive, le pneu, le document et l'action HSE en retard sont
+insérés directement. PostgreSQL réel, RLS active.
 """
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from itertools import product
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,10 +23,16 @@ from app.core.config import get_settings
 from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
 from app.fleet.gps_alert_models import GpsAlert
-from app.fleet.gps_models import FleetGpsPosition
+from app.fleet.gps_models import FleetGpsPosition, FleetGpsQuarantinedPosition
+from app.fleet.models import VehicleDocument
+from app.hse.models import HseCorrectiveAction
 from app.iot.models import IoTWheelMeasurement
 from app.iot.review_storage import persist_review_events
 from app.iot.wheel_review_rules import ReviewLimits
+from app.maintenance.preventive_models import MaintenanceDue, MaintenancePlan
+from app.maintenance.tyre_models import Tyre
+from app.maintenance.tyre_service import alerts_for
+from app.organization.models import Site
 from tests.conftest import API, Account, Api, TenantFixture
 
 URL = f"{API}/control-tower/signals"
@@ -175,6 +185,87 @@ def _gps(t: TenantFixture, site: str, vehicle: str, **extra: object) -> str:
     return alert_id
 
 
+def _insert(t: TenantFixture, *rows: Any) -> None:
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        for row in rows:
+            row.tenant_id = t.tenant_id
+            db.add(row)
+            db.flush()
+        db.commit()
+
+
+def _due(t: TenantFixture, vehicle: str, **extra: Any) -> str:
+    plan = MaintenancePlan(
+        maintenance_plan_id=uuid.uuid4(),
+        vehicle_id=uuid.UUID(vehicle),
+        code=f"PM-{uuid.uuid4().hex[:6].upper()}",
+        days_interval=30,
+    )
+    due = MaintenanceDue(
+        maintenance_due_id=uuid.uuid4(),
+        maintenance_plan_id=plan.maintenance_plan_id,
+        vehicle_id=plan.vehicle_id,
+        trigger_kind="DAYS",
+        trigger_key=uuid.uuid4().hex,
+        due_on=NOW.date(),
+        created_at=NOW - timedelta(hours=5),
+        **extra,
+    )
+    _insert(t, plan, due)
+    return str(due.maintenance_due_id)
+
+
+def _tyre_row(t: TenantFixture, site: str, **extra: Any) -> Tyre:
+    values: dict[str, Any] = {
+        "tyre_id": uuid.uuid4(),
+        "site_id": t.sites[site],
+        "serial_number": f"SN-{uuid.uuid4().hex[:8].upper()}",
+        "brand": "Fictif",
+        "model": "Test",
+        "size": "27.00R49",
+        "category": "ALL_POSITION",
+        "initial_tread_mm": 80,
+        "scrap_tread_mm": 10,
+        **extra,
+    }
+    return Tyre(**values)
+
+
+def _document(vehicle: str, valid_until: date | None, **extra: Any) -> VehicleDocument:
+    return VehicleDocument(
+        vehicle_document_id=uuid.uuid4(),
+        vehicle_id=uuid.UUID(vehicle),
+        reference=f"POL-{uuid.uuid4().hex[:6].upper()}",
+        valid_until=valid_until,
+        **{"doc_type": "INSURANCE", **extra},
+    )
+
+
+def _action(t: TenantFixture, site: str, owner: Account, due: date, **extra: Any) -> HseCorrectiveAction:
+    return HseCorrectiveAction(
+        hse_corrective_action_id=uuid.uuid4(),
+        site_id=t.sites[site],
+        title="Action fictive",
+        owner_user_id=owner.user_id,
+        due_date=due,
+        **extra,
+    )
+
+
+def _refused_point(t: TenantFixture, site: str, vehicle: str, device: str, minutes: int) -> Any:
+    received = NOW - timedelta(minutes=minutes)
+    return FleetGpsQuarantinedPosition(
+        vehicle_id=uuid.UUID(vehicle),
+        site_id=t.sites[site],
+        device_id=device,
+        latitude=10.0,
+        longitude=-12.0,
+        recorded_at=received + timedelta(days=1),
+        received_at=received,
+    )
+
+
 def _immobilize(client: TestClient, t: TenantFixture, vehicle: str, headers: dict[str, str]) -> None:
     url = f"{API}/vehicles/{vehicle}"
     version = client.get(url, headers=headers).headers["ETag"]
@@ -272,7 +363,17 @@ def _signals(client: TestClient, t: TenantFixture, ops: Account, site: str) -> t
             },
         )
     )["hse_incident_id"]
+    tyre = _tyre_row(t, site, vehicle_id=uuid.UUID(vehicle), status="MOUNTED", position_code="FL")
+    tyre.mounted_at, tyre.last_tread_mm = NOW, 9
+    document = _document(vehicle, NOW.date() - timedelta(days=10))
+    action = _action(t, site, ops, NOW.date() - timedelta(days=5), hse_incident_id=uuid.UUID(incident))
+    _insert(t, tyre, document, action, _refused_point(t, site, vehicle, f"TRACEUR-{site}", 10))
     signals = {
+        "MAINTENANCE_DUE": _due(t, vehicle),
+        "TYRE_ALERT": f"{tyre.tyre_id}:TREAD_AT_LIMIT",
+        "VEHICLE_DOCUMENT": str(document.vehicle_document_id),
+        "HSE_ACTION": str(action.hse_corrective_action_id),
+        "GPS_QUARANTINE": f"{vehicle}:TRACEUR-{site}",
         "GPS_ALERT": _gps(t, site, vehicle),
         "WHEEL_REVIEW": wheel,
         "FUEL_PUMP_ANOMALY": anomaly,
@@ -327,7 +428,7 @@ def test_permission_grants_are_exactly_the_union_of_source_readers() -> None:
 def test_tenant_reader_sees_every_source_of_its_company_only(client: TestClient, tower: Tower) -> None:
     page = _get(client, tower.ops.headers)
     assert _ids(page) == set(tower.s1.items()) | set(tower.s2.items())
-    assert page["total"] == 14
+    assert page["total"] == 24
     assert set(_status(page).values()) == {"AVAILABLE"} and set(_status(page)) == ALL
     assert not any(signal in str(page) for signal in tower.foreign.values())
 
@@ -382,6 +483,8 @@ def test_signal_fields_keep_origin_values(client: TestClient, tower: Tower) -> N
     assert (hse["severity"], hse["reference"]) == ("MEDIUM", hse_shown["reference"])
 
 
+WORKSHOP = {"WHEEL_REVIEW", "WORK_ORDER", "MAINTENANCE_DUE", "TYRE_ALERT"}
+
 # Sources lisibles par rôle (attendu écrit à la main : il contrôle la matrice, sans la recopier).
 ROLE_SOURCES = {
     ("TENANT_ADMIN", "TENANT"): {
@@ -389,18 +492,58 @@ ROLE_SOURCES = {
         "FUEL_PUMP_ANOMALY",
         "FUEL_STOCK_ALERT",
         "VEHICLE_IMMOBILIZED",
+        "VEHICLE_DOCUMENT",
+        "GPS_QUARANTINE",
     },
-    ("DIRECTION", "TENANT"): ALL,
-    ("AUDITOR", "TENANT"): ALL,
+    ("DIRECTION", "TENANT"): ALL - {"GPS_QUARANTINE"},
+    ("AUDITOR", "TENANT"): ALL - {"GPS_QUARANTINE"},
     ("OPS_MANAGER", "SITE"): ALL,
-    ("DISPATCHER", "SITE"): {"GPS_ALERT", "WORK_ORDER", "VEHICLE_IMMOBILIZED", "HSE_INCIDENT"},
-    ("WORKSHOP_CHIEF", "SITE"): {"WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED", "HSE_INCIDENT"},
-    ("MECHANIC", "SITE"): {"WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED"},
-    ("MECHANIC", "TENANT"): {"WHEEL_REVIEW", "VEHICLE_IMMOBILIZED"},
-    ("STOREKEEPER", "SITE"): {"VEHICLE_IMMOBILIZED"},
-    ("FUEL_MANAGER", "SITE"): {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED"},
-    ("HSE", "SITE"): {"GPS_ALERT", "WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED", "HSE_INCIDENT"},
-    ("FINANCE", "SITE"): {"FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED"},
+    ("DISPATCHER", "SITE"): {
+        "GPS_ALERT",
+        "WORK_ORDER",
+        "VEHICLE_IMMOBILIZED",
+        "HSE_INCIDENT",
+        "MAINTENANCE_DUE",
+        "VEHICLE_DOCUMENT",
+        "HSE_ACTION",
+    },
+    ("WORKSHOP_CHIEF", "SITE"): {
+        "WHEEL_REVIEW",
+        "WORK_ORDER",
+        "VEHICLE_IMMOBILIZED",
+        "HSE_INCIDENT",
+        "MAINTENANCE_DUE",
+        "TYRE_ALERT",
+        "VEHICLE_DOCUMENT",
+        "HSE_ACTION",
+    },
+    ("MECHANIC", "SITE"): {
+        "WHEEL_REVIEW",
+        "WORK_ORDER",
+        "VEHICLE_IMMOBILIZED",
+        "MAINTENANCE_DUE",
+        "TYRE_ALERT",
+        "VEHICLE_DOCUMENT",
+    },
+    ("MECHANIC", "TENANT"): {"WHEEL_REVIEW", "VEHICLE_IMMOBILIZED", "TYRE_ALERT", "VEHICLE_DOCUMENT"},
+    ("STOREKEEPER", "SITE"): {"VEHICLE_IMMOBILIZED", "TYRE_ALERT", "VEHICLE_DOCUMENT"},
+    ("STOREKEEPER", "TENANT"): {"TYRE_ALERT"},
+    ("FUEL_MANAGER", "SITE"): {
+        "FUEL_PUMP_ANOMALY",
+        "FUEL_STOCK_ALERT",
+        "VEHICLE_IMMOBILIZED",
+        "VEHICLE_DOCUMENT",
+    },
+    ("HSE", "SITE"): {
+        "GPS_ALERT",
+        "WHEEL_REVIEW",
+        "WORK_ORDER",
+        "VEHICLE_IMMOBILIZED",
+        "HSE_INCIDENT",
+        "VEHICLE_DOCUMENT",
+        "HSE_ACTION",
+    },
+    ("FINANCE", "SITE"): {"FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED", "TYRE_ALERT", "VEHICLE_DOCUMENT"},
 }
 
 
@@ -453,10 +596,9 @@ def test_mixed_grants_are_partial_and_never_combine_sites(client: TestClient, ap
     }
     _ok(client.post(f"{API}/role-assignments", headers=tower.a.admin.headers, json=body))
     page = _get(client, reader.headers)
-    fuel, workshop = {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT"}, {"WHEEL_REVIEW", "WORK_ORDER"}
-    assert _ids(page) == {(s, tower.s1[s]) for s in fuel | {"VEHICLE_IMMOBILIZED"}} | {
-        (s, tower.s2[s]) for s in workshop | {"VEHICLE_IMMOBILIZED"}
-    }
+    fuel, workshop = {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT"}, WORKSHOP
+    both = {"VEHICLE_IMMOBILIZED", "VEHICLE_DOCUMENT"}
+    assert _ids(page) == {(s, tower.s1[s]) for s in fuel | both} | {(s, tower.s2[s]) for s in workshop | both}
     coverage = {s["source"]: (s["status"], s["covered_site_ids"]) for s in page["sources"]}
     for source in fuel:
         assert coverage[source] == ("PARTIAL", [str(tower.a.sites["S1"])])
@@ -476,16 +618,24 @@ def test_filters_and_exact_totals(client: TestClient, tower: Tower) -> None:
         assert page["total"] == len(page["items"])
         return {i["source"] for i in page["items"]}
 
-    on_vehicle = {"GPS_ALERT", "WHEEL_REVIEW", "WORK_ORDER"}
+    on_vehicle = WORKSHOP | {"GPS_ALERT", "VEHICLE_DOCUMENT", "GPS_QUARANTINE"}
+    untracked = {"VEHICLE_IMMOBILIZED", "TYRE_ALERT", "VEHICLE_DOCUMENT", "HSE_ACTION"}
     assert sources(vehicle_id=tower.vehicles["S1"]) == on_vehicle
     assert sources(category="FUEL") == {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT"}
-    assert sources(category="MAINTENANCE") == {"WORK_ORDER", "VEHICLE_IMMOBILIZED"}
+    assert sources(category="MAINTENANCE") == {
+        "WORK_ORDER",
+        "VEHICLE_IMMOBILIZED",
+        "MAINTENANCE_DUE",
+        "TYRE_ALERT",
+    }
+    assert sources(category="DOCUMENT") == {"VEHICLE_DOCUMENT"}
+    assert sources(nature="DEADLINE") == {"MAINTENANCE_DUE", "VEHICLE_DOCUMENT", "HSE_ACTION"}
     assert sources(nature="DECLARED_INCIDENT") == {"WORK_ORDER", "HSE_INCIDENT"}
     assert sources(severity="HIGH") == {"WORK_ORDER"}
     assert sources(severity="MEDIUM") == {"HSE_INCIDENT"}
     assert sources(severity="NONE") == ALL - {"WORK_ORDER", "HSE_INCIDENT"}
-    assert sources(state="UNTRACKED") == {"VEHICLE_IMMOBILIZED"}
-    assert sources(state="NEW") == ALL - {"VEHICLE_IMMOBILIZED"}
+    assert sources(state="UNTRACKED") == untracked
+    assert sources(state="NEW") == ALL - untracked
     assert sources(state="IN_PROGRESS") == set()
     assert sources(responsible_user_id=str(uuid.uuid4())) == set()
     window = {
@@ -518,13 +668,13 @@ def test_pagination_is_stable_complete_and_totals_survive_empty_pages(
 ) -> None:
     full = [(i["source"], i["signal_id"]) for i in _get(client, tower.ops.headers)["items"]]
     walked = []
-    for number in range(1, 6):
+    for number in range(1, 9):
         page = _get(client, tower.ops.headers, page=number, page_size=3)
-        assert page["total"] == 14
+        assert page["total"] == 24
         walked += [(i["source"], i["signal_id"]) for i in page["items"]]
-    assert walked == full and len(set(walked)) == 14
+    assert walked == full and len(set(walked)) == 24
     beyond = _get(client, tower.ops.headers, page=9, page_size=3)
-    assert (beyond["items"], beyond["total"]) == ([], 14)
+    assert (beyond["items"], beyond["total"]) == ([], 24)
 
 
 def test_equal_timestamps_do_not_duplicate_or_skip(client: TestClient, api: Api) -> None:
@@ -551,14 +701,18 @@ def test_handled_signals_leave_the_list(client: TestClient, api: Api) -> None:
     alert = signals["GPS_ALERT"]
     _ok(client.post(f"{API}/gps/alerts/{alert}/acknowledge", headers=ops.headers, json={}), 200)
     ended = _gps(t, "S1", vehicle, closed_at=NOW)
-    page = _get(client, ops.headers, category="GEOLOCATION")
+
+    def gps() -> list[dict]:  # type: ignore[type-arg]
+        items = _get(client, ops.headers, category="GEOLOCATION")["items"]
+        return [i for i in items if i["source"] == "GPS_ALERT"]
+
     # Prise en compte mais toujours en cours : encore ouverte. Terminée non prise en compte : à traiter.
-    assert {(i["signal_id"], i["state"], i["source_state"]) for i in page["items"]} == {
+    assert {(i["signal_id"], i["state"], i["source_state"]) for i in gps()} == {
         (alert, "IN_PROGRESS", "ACKNOWLEDGED"),
         (ended, "NEW", "ENDED"),
     }
     _ok(client.post(f"{API}/gps/alerts/{ended}/acknowledge", headers=ops.headers, json={}), 200)
-    assert {i["signal_id"] for i in _get(client, ops.headers, category="GEOLOCATION")["items"]} == {alert}
+    assert {i["signal_id"] for i in gps()} == {alert}
 
     measurement, code = signals["WHEEL_REVIEW"].split(":")
 
@@ -651,8 +805,9 @@ def test_automatic_sources_without_measurement_are_announced_as_no_data(client: 
     page = _get(client, api.user(t, "OPS_MANAGER").headers)
     assert (page["items"], page["total"]) == ([], 0)
     status = _status(page)
-    assert status["GPS_ALERT"] == status["WHEEL_REVIEW"] == "NO_DATA"
-    assert {s for s, v in status.items() if v == "AVAILABLE"} == ALL - {"GPS_ALERT", "WHEEL_REVIEW"}
+    automatic = {"GPS_ALERT", "WHEEL_REVIEW", "GPS_QUARANTINE"}
+    assert {s for s, v in status.items() if v == "NO_DATA"} == automatic
+    assert {s for s, v in status.items() if v == "AVAILABLE"} == ALL - automatic
 
 
 def test_route_is_read_only(client: TestClient, tower: Tower) -> None:
@@ -731,8 +886,8 @@ def test_site_overview_never_combines_mixed_grants(client: TestClient, api: Api,
         for site in ("S1", "S2")
     }
     assert read == {
-        "S1": {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED"},
-        "S2": {"WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED"},
+        "S1": {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED", "VEHICLE_DOCUMENT"},
+        "S2": WORKSHOP | {"VEHICLE_IMMOBILIZED", "VEHICLE_DOCUMENT"},
     }
     assert overview[str(tower.a.sites["S1"])]["WHEEL_REVIEW"]["last_measured_at"] is None
 
@@ -791,3 +946,184 @@ def test_site_overview_pagination_is_complete(client: TestClient, tower: Tower) 
         paged += _sites(client, tower.ops.headers, page=number, page_size=1)
     assert paged == whole
     assert _sites(client, tower.ops.headers, page=len(whole) + 1, page_size=1) == {}
+
+
+# --- Échéances, pneus, documents, actions HSE et quarantaine GPS ------------------------------------------
+
+
+def _of(client: TestClient, who: Account, source: str) -> dict[str, dict]:  # type: ignore[type-arg]
+    return {i["signal_id"]: i for i in _get(client, who.headers)["items"] if i["source"] == source}
+
+
+def test_deadline_signals_point_to_their_record(client: TestClient, tower: Tower) -> None:
+    page = _get(client, tower.ops.headers, site_id=str(tower.a.sites["S1"]))
+    vehicle = tower.vehicles["S1"]
+    links = {
+        source: _item(page, source, tower.s1[source])["link"]
+        for source in ("MAINTENANCE_DUE", "TYRE_ALERT", "VEHICLE_DOCUMENT", "HSE_ACTION", "GPS_QUARANTINE")
+    }
+    assert links == {
+        "MAINTENANCE_DUE": "/maintenance",
+        "TYRE_ALERT": f"/pneus/{tower.s1['TYRE_ALERT'].split(':')[0]}",
+        "VEHICLE_DOCUMENT": f"/vehicules/{vehicle}",
+        "HSE_ACTION": f"/hse/{tower.s1['HSE_INCIDENT']}",
+        "GPS_QUARANTINE": f"/vehicules/{vehicle}",
+    }
+    action = _item(page, "HSE_ACTION", tower.s1["HSE_ACTION"])
+    incident = _item(page, "HSE_INCIDENT", tower.s1["HSE_INCIDENT"])
+    assert action["reference"] == incident["reference"]
+    assert action["responsible"] == {
+        "status": "ASSIGNED",
+        "user_id": str(tower.ops.user_id),
+        "display_name": "Nom-Test OPS_MANAGER",
+    }
+
+
+def test_tyre_alerts_are_those_of_the_tyre_module(client: TestClient, api: Api) -> None:
+    """Le calcul SQL et `alerts_for` donnent les mêmes alertes, bornes comprises."""
+    t = api.tenant()
+    vehicle = uuid.UUID(_vehicle(client, t, "S1"))
+    tyres = []
+    old, recent = NOW - timedelta(days=31), NOW - timedelta(days=29)
+    treads = (None, Decimal("10"), Decimal("10.1"), Decimal("13"), Decimal("13.1"))
+    pressures = ((None, 700), (700, None), (700, 630), (700, 629), (700, 770), (700, 771))
+    for n, (tread, (nominal, pressure)) in enumerate(product(treads, pressures)):
+        tyres.append(
+            _tyre_row(t, "S1", last_tread_mm=tread, nominal_pressure_kpa=nominal, last_pressure_kpa=pressure)
+        )
+        mounted, inspected = ((old, None), (old, recent), (old, old), (recent, old), (recent, None))[n % 5]
+        tyres.append(
+            _tyre_row(
+                t,
+                "S1",
+                status="MOUNTED",
+                vehicle_id=vehicle,
+                position_code=f"P{n}",
+                mounted_at=mounted,
+                last_inspected_at=inspected,
+                last_tread_mm=tread,
+            )
+        )
+    tyres.append(_tyre_row(t, "S1", status="SCRAPPED", last_tread_mm=1, scrap_reason="WORN_OUT"))
+    expected = {f"{tyre.tyre_id}:{code}" for tyre in tyres for code in alerts_for(tyre, datetime.now(UTC))}
+    _insert(t, *tyres)
+    assert {e.split(":")[1] for e in expected} == {
+        "TREAD_AT_LIMIT",
+        "TREAD_LOW",
+        "PRESSURE_DEVIATION",
+        "INSPECTION_OVERDUE",
+    }
+    assert set(_of(client, api.user(t, "OPS_MANAGER"), "TYRE_ALERT")) == expected
+
+
+def test_only_expired_documents_without_valid_successor(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    today = NOW.date()
+    past, future = today - timedelta(days=3), today + timedelta(days=3)
+
+    def vehicle(*documents: tuple[date | None, dict[str, Any]]) -> list[str]:
+        owner = _vehicle(client, t, "S1")
+        rows = [_document(owner, until, **extra) for until, extra in documents]
+        _insert(t, *rows)
+        return [str(row.vehicle_document_id) for row in rows]
+
+    expired = vehicle((past, {}))
+    vehicle((future, {}))  # encore valable : jamais un signal, même proche de l'échéance
+    vehicle((past, {}), (future, {}))  # renouvelé
+    other_type = vehicle((past, {}), (future, {"doc_type": "TECHNICAL_INSPECTION"}))
+    not_started = vehicle((past, {}), (today + timedelta(days=90), {"valid_from": future}))
+    vehicle((past, {"status": "WITHDRAWN", "status_reason": "ENTRY_ERROR"}))
+    assert set(_of(client, ops, "VEHICLE_DOCUMENT")) == {expired[0], other_type[0], not_started[0]}
+
+
+def test_expiry_follows_the_local_day_of_the_site(client: TestClient, api: Api) -> None:
+    """Un même jour d'échéance est dépassé ou non selon le fuseau du site (UTC+14 contre UTC-11)."""
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        db.get_one(Site, t.sites["S1"]).timezone = "Pacific/Kiritimati"
+        db.get_one(Site, t.sites["S2"]).timezone = "Pacific/Pago_Pago"
+        db.commit()
+    now = datetime.now(UTC)
+    west = (now - timedelta(hours=11)).date()  # aujourd'hui à Pago Pago, déjà passé à Kiritimati
+    documents = {site: _document(_vehicle(client, t, site), west) for site in ("S1", "S2")}
+    incident = {
+        site: uuid.UUID(
+            _ok(
+                client.post(
+                    f"{API}/hse/incidents",
+                    headers=ops.headers,
+                    json={
+                        "site_id": str(t.sites[site]),
+                        "category": "NEAR_MISS",
+                        "severity": "LOW",
+                        "title": "Événement fictif",
+                        "description": "Description fictive de l'événement observé.",
+                        "occurred_at": NOW.isoformat(),
+                    },
+                )
+            )["hse_incident_id"]
+        )
+        for site in ("S1", "S2")
+    }
+    actions = {site: _action(t, site, ops, west, hse_incident_id=incident[site]) for site in ("S1", "S2")}
+    _insert(t, *documents.values(), *actions.values())
+    shown = _of(client, ops, "VEHICLE_DOCUMENT")
+    assert set(shown) == {str(documents["S1"].vehicle_document_id)}
+    late = _of(client, ops, "HSE_ACTION")
+    assert set(late) == {str(actions["S1"].hse_corrective_action_id)}
+    # Minuit au site : 14 h d'avance sur UTC.
+    midnight = datetime.combine(west + timedelta(days=1), datetime.min.time(), UTC) - timedelta(hours=14)
+    for signal in (*shown.values(), *late.values()):
+        assert datetime.fromisoformat(signal["occurred_at"]) == midnight
+    listed = client.get(f"{API}/hse/corrective-actions", headers=ops.headers).json()["items"]
+    assert {a["hse_corrective_action_id"] for a in listed if a["overdue"]} == set(late)
+
+
+def test_dues_leave_the_list_once_settled(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    due = _due(t, _vehicle(client, t, "S1"))
+    _due(t, _vehicle(client, t, "S1"), status="CANCELLED")
+    shown = _of(client, ops, "MAINTENANCE_DUE")
+    assert {k: (v["state"], v["source_state"], v["code"]) for k, v in shown.items()} == {
+        due: ("NEW", "DUE", "DAYS")
+    }
+
+
+def test_quarantine_is_one_signal_per_tracker_until_all_points_are_decided(
+    client: TestClient, api: Api
+) -> None:
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    vehicle = _vehicle(client, t, "S1")
+    _insert(
+        t,
+        *(_refused_point(t, "S1", vehicle, "TRACEUR-A", minutes) for minutes in (5, 6, 7)),
+        _refused_point(t, "S1", vehicle, "TRACEUR-B", 8),
+    )
+    shown = _of(client, ops, "GPS_QUARANTINE")
+    assert set(shown) == {f"{vehicle}:TRACEUR-A", f"{vehicle}:TRACEUR-B"}
+    latest = datetime.fromisoformat(shown[f"{vehicle}:TRACEUR-A"]["occurred_at"])
+    assert latest == NOW - timedelta(minutes=5)
+    url = f"{API}/vehicles/{vehicle}/gps/quarantine"
+
+    def pending(**params: object) -> list[dict]:  # type: ignore[type-arg]
+        resp = client.get(url, headers=ops.headers, params={"pending_only": True, **params})
+        assert resp.status_code == 200, resp.text
+        return resp.json()  # type: ignore[no-any-return]
+
+    for number, point in enumerate([p for p in pending() if p["device_id"] == "TRACEUR-A"], start=1):
+        _ok(
+            client.post(
+                f"{url}/{point['quarantine_id']}/discard", headers=ops.headers, json={"reason": "Horloge"}
+            ),
+            200,
+        )
+        assert (f"{vehicle}:TRACEUR-A" in _of(client, ops, "GPS_QUARANTINE")) == (number < 3)
+    # Un point ancien en attente reste accessible derrière des points plus récents déjà rejetés.
+    assert [p["device_id"] for p in pending(limit=1)] == ["TRACEUR-B"]
+    for limit in (0, -1, 201):
+        assert client.get(url, headers=ops.headers, params={"limit": limit}).status_code == 422

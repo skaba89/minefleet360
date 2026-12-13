@@ -43,22 +43,23 @@ it("distingue zéro, non consulté, aucune mesure et total partiel", async () =>
         source("WORK_ORDER", "MAINTENANCE", { open: 4, critical: 1 }),
         source("VEHICLE_IMMOBILIZED", "MAINTENANCE", { open: 1 }),
         source("HSE_INCIDENT", "HSE", { open: 0, critical: 0 }),
+        source("VEHICLE_DOCUMENT", "DOCUMENT", { open: 6 }),
       ] },
       { site_id: "s2", site_status: "INACTIVE", sources: [
         source("GPS_ALERT", "GEOLOCATION", unread), source("WHEEL_REVIEW", "WHEEL", unread),
         source("FUEL_PUMP_ANOMALY", "FUEL", unread), source("FUEL_STOCK_ALERT", "FUEL", unread),
         source("WORK_ORDER", "MAINTENANCE", unread), source("VEHICLE_IMMOBILIZED", "MAINTENANCE", { open: 5 }),
-        source("HSE_INCIDENT", "HSE", unread),
+        source("HSE_INCIDENT", "HSE", unread), source("VEHICLE_DOCUMENT", "DOCUMENT", unread),
       ] },
     ],
   } as never);
   show();
   await screen.findByRole("rowheader", { name: "FOSSE" });
-  expect(cells("FOSSE").slice(0, 6)).toEqual(["3", "Aucune mesure", "2 (partiel)", "5", "0", "1"]);
-  expect(cells("FOSSE")[6]).toContain("Il y a 2 h");
-  expect(cells("FOSSE")[7]).toBe("Aucune mesure");
-  expect(cells("PORT Site désactivé").slice(0, 8)).toEqual([
-    "Non consulté", "Non consulté", "Non consulté", "5 (partiel)", "Non consulté", "Non consulté", "Non consulté", "Non consulté",
+  expect(cells("FOSSE").slice(0, 7)).toEqual(["3", "Aucune mesure", "2 (partiel)", "5", "0", "6", "1"]);
+  expect(cells("FOSSE")[7]).toContain("Il y a 2 h");
+  expect(cells("FOSSE")[8]).toBe("Aucune mesure");
+  expect(cells("PORT Site désactivé").slice(0, 9)).toEqual([
+    "Non consulté", "Non consulté", "Non consulté", "5 (partiel)", "Non consulté", "Non consulté", "Non consulté", "Non consulté", "Non consulté",
   ]);
   fireEvent.click(screen.getByRole("button", { name: "Voir les signaux de PORT" }));
   expect(setSiteId).toHaveBeenCalledWith("s2");

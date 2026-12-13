@@ -76,3 +76,18 @@ Même volume synthétique (23 010 signaux ouverts). Chaque client enchaîne 15 f
 **Piste si le besoin se confirme** : le coût suit le nombre de signaux ouverts, ici surtout des revues de roue jamais résolues. Les traiter réduit le coût avant toute optimisation.
 
 Reproduire : `python ../scripts/control_tower/bench_reads.py --clients 10` (10 au plus).
+
+# Cinq sources supplémentaires (13 décembre 2026)
+
+Même banc, complété de 3 000 pneus, 2 500 documents, 200 actions HSE, 500 échéances et 20 000 positions refusées (10 traceurs). Même base, deux passages alternés ; médianes :
+
+| Lecture | 7 sources | 12 sources |
+|---|---:|---:|
+| Liste, page 1 | 315 / 351 ms | 388 / 343 ms |
+| Liste, page 100 | 343 / 328 ms | 398 / 422 ms |
+| Liste, signaux du jour | 121 / 95 ms | 146 / 187 ms |
+| Liste, un site | 60 / 62 ms | 93 / 92 ms |
+| Synthèse des 10 sites | 297 / 303 ms | 351 / 349 ms |
+| Débit, 5 clients sans pause (un passage) | 9,4 par s | 7,6 par s |
+
+La liste passe de 23 010 à 24 420 signaux. Aucun index ajouté.
