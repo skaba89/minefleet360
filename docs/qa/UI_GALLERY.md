@@ -1,0 +1,140 @@
+# Galerie des écrans authentifiés (P09-D)
+
+État au 13 décembre 2026. Objet : montrer les **vraies** interfaces authentifiées de MineFleet360, sur des
+données exclusivement fictives, à trois largeurs, et y appliquer des contrôles responsive et d'accessibilité.
+Ce n'est ni une démonstration publique, ni une validation fonctionnelle des modules.
+
+## Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `frontend/e2e/ui-gallery.spec.ts` | parcours, contrôles, expurgation, captures, rapports |
+| `frontend/playwright.gallery.config.ts` | configuration dédiée (port Vite paramétrable, traces désactivées) |
+| `.github/workflows/e2e-isolation.yml` | job `tenant-isolation` : étapes « UI gallery » et « Publish UI gallery captures » |
+
+## Garde-fous
+
+- Comptes lus dans la sortie de `minefleet seed-fictif` (`MF_E2E_ACCOUNTS`), jamais commités ; espace de travail
+  `fictif-transport` ; toute connexion hors d'un espace `fictif-…` est refusée par le test.
+- API locale uniquement (`MF_API_URL` vérifiée par la configuration).
+- Expurgation avant capture (option `mask` de Playwright) : nom et initiale du compte connecté, code de l'espace,
+  champs e-mail, téléphone et mot de passe, liens `mailto:`/`tel:`, tout texte ressemblant à une adresse e-mail,
+  à un numéro international (`+224…`) ou à un jeton JWT, noms des conducteurs (liens vers la fiche).
+- Pas de trace Playwright (elle contiendrait des jetons et des images non masquées).
+- Images écrites dans `frontend/artifacts/ui-gallery/` (ignoré par Git) ; en CI, artefact `ui-gallery-captures`,
+  **rétention 14 jours**, accès réservé aux personnes ayant accès au dépôt. Ne jamais les publier sur un site
+  ni les joindre à une PR ou une issue.
+
+## Écrans couverts et rôle utilisé
+
+Chaque écran est ouvert avec le rôle fictif qui détient réellement sa permission de lecture (comme
+`responsive.spec.ts`) : `TENANT_ADMIN` n'a pas les lectures d'exploitation et l'ancienne galerie capturait, pour
+plusieurs écrans, « Vous n'avez pas accès à cette page. ». Ce message fait désormais échouer la galerie.
+
+| Écran demandé | Route réelle | Rôle | Remarque |
+|---|---|---|---|
+| Tableau de bord | `/` | OPS_MANAGER | |
+| Flottes / Véhicules | `/vehicules` | OPS_MANAGER | |
+| Conducteurs | `/conducteurs` | OPS_MANAGER | noms masqués |
+| GPS | `/flotte-gps` | OPS_MANAGER | |
+| Dispatching | `/missions`, `/affectations` | OPS_MANAGER | **pas d'écran « Dispatching » distinct** : la fonction est portée par Missions et Affectations |
+| Maintenance | `/maintenance`, `/atelier` | OPS_MANAGER | préventive et ordres de travail |
+| Carburant | `/carburant` | OPS_MANAGER | |
+| Smart Wheel Safety | `/iot` | OPS_MANAGER | **même écran que IoT** (titre « Smart Wheel Safety — équipements IoT ») |
+| IoT | `/iot` | OPS_MANAGER | capturé une fois (`iot-smart-wheel-*.png`) |
+| HSE | `/hse` | OPS_MANAGER | |
+| Stocks / Pièces | `/pieces` | OPS_MANAGER | |
+| Reporting / Indicateurs | `/indicateurs` | OPS_MANAGER | |
+| Administration | `/administration` | TENANT_ADMIN | onglet Sites par défaut |
+| (conservés de l'ancienne galerie) | `/pesees`, `/juridique` | OPS_MANAGER, TENANT_ADMIN | |
+
+16 écrans × 3 formats = 48 captures, plus `index.html` et `report-390.json`, `report-768.json`, `report-1440.json`.
+
+## Formats et contrôles
+
+Formats : 390 × 844 et 768 × 1024 (émulation mobile, tactile), 1440 × 900 (poste) ; `deviceScaleFactor` 2,
+capture pleine page.
+
+Échecs réels (la galerie échoue, mais tous les écrans sont tout de même mesurés et capturés) :
+
+- retour à `/connexion`, « Page introuvable. », « Vous n'avez pas accès à cette page. » (bloquants) ;
+- titre `h1` visible absent ;
+- débordement horizontal : `document.documentElement.scrollWidth > innerWidth` ;
+- toute erreur de console ou exception de page ;
+- tout écart axe (`@axe-core/playwright`, déjà dépendance du projet ; WCAG 2.0/2.1/2.2 A et AA, aucune règle
+  désactivée). À 1440 px, c'est le premier contrôle axe du format poste (`responsive.spec.ts` couvre 360 et 768).
+
+Les réponses HTTP ≥ 400 sont consignées (chemin seul) dans les rapports pour rattacher une erreur à son appel.
+
+## Exécution
+
+### CI
+
+Job `tenant-isolation` du workflow `e2e-isolation`, après les parcours existants : étape « UI gallery »
+(`if: !cancelled()`), puis publication de `frontend/artifacts/ui-gallery/**` dans l'artefact
+`ui-gallery-captures` (`actions/upload-artifact@v7`, `retention-days: 14`, publiée même si les contrôles
+échouent). Les fichiers sont supprimés du runner à la fin du job.
+
+### Manuelle (poste local)
+
+Pile locale identique à la CI (`MF_ENV=ci`, `MF_MFA_ENFORCEMENT=off`, base éphémère, `minefleet
+create-platform-admin` puis `minefleet seed-fictif > <fichier temporaire>`), API démarrée, puis :
+
+```bash
+cd frontend
+MF_E2E_ACCOUNTS=<fichier de comptes fictifs> MF_API_URL=http://localhost:8000 MF_UI_GALLERY=1 \
+  npx playwright test --config=playwright.gallery.config.ts --trace off
+```
+
+Variables locales facultatives : `MF_UI_GALLERY_PORT` (port Vite, 5173 par défaut) et `MF_PW_CHROMIUM_PATH`
+(Chromium déjà installé hors de Playwright). Ne pas les inscrire dans la CI. L'ancienne commande
+`MF_UI_GALLERY=1 npm run e2e -- ui-gallery.spec.ts` reste possible (configuration par défaut, port 5173).
+Ouvrir ensuite `frontend/artifacts/ui-gallery/index.html`. Supprimer le fichier de comptes après usage.
+
+## Résultats de l'exécution locale du 13 décembre 2026
+
+Pile locale : base éphémère chargée par `seed-fictif` uniquement (sans les données créées par les autres
+parcours de la CI), API `:8090`, Vite `:5190`, Chromium 1243 (Playwright 1.65.2). 3 tests réussis sur 3.
+
+| Écran | 390 | 768 | 1440 |
+|---|---|---|---|
+| Tableau de bord `/` | OK | OK | OK |
+| Véhicules `/vehicules` | OK | OK | OK |
+| Conducteurs `/conducteurs` | OK | OK | OK |
+| GPS `/flotte-gps` | OK | OK | OK |
+| Missions `/missions` | OK | OK | OK |
+| Affectations `/affectations` | OK | OK | OK |
+| Maintenance `/maintenance` | OK | OK | OK |
+| Atelier `/atelier` | OK | OK | OK |
+| Carburant `/carburant` | OK | OK | OK |
+| Smart Wheel Safety — IoT `/iot` | OK | OK | OK |
+| HSE `/hse` | OK | OK | OK |
+| Pièces `/pieces` | OK | OK | OK |
+| Indicateurs `/indicateurs` | OK | OK | OK |
+| Pesées `/pesees` | OK | OK | OK |
+| Administration `/administration` | OK | OK | OK |
+| Contrats & assurances `/juridique` | OK | OK | OK |
+
+OK = `h1` présent, aucun débordement horizontal, aucune erreur de console, aucun écart axe.
+Captures relues visuellement (IoT à 390 px, Conducteurs à 1440 px, Administration à 768 px) : pages
+authentifiées réelles, noms et identifiants masqués.
+
+## Défauts et écarts constatés
+
+- **Ancienne galerie** : avec `TENANT_ADMIN`, `/maintenance` (et d'autres écrans d'exploitation) affichait
+  « Vous n'avez pas accès à cette page. » et des 403 en console ; corrigé dans la galerie par le choix du rôle.
+- **Smart Wheel Safety** : le jeu `seed-fictif` ne contient aucune passerelle ni aucun capteur ; l'écran montre
+  l'inventaire vide (« Aucun capteur enregistré. ») et le panneau de revue des roues, qui n'apparaît qu'après
+  sélection d'un capteur, n'est pas capturé. Pas de donnée inventée pour le remplir.
+- **Dispatching** : pas d'écran dédié (voir tableau). Aucune route créée.
+- **Administration à 768 px** : la barre d'onglets défile horizontalement dans son propre conteneur (dernier
+  onglet tronqué visuellement). Ce n'est pas un débordement de page ; lisibilité à revoir par P09-B.
+- Aucun défaut CSS trivial à corriger n'a été relevé ; aucun fichier de `frontend/src` n'a été modifié.
+
+## Limites
+
+- Les contrôles portent sur la vue initiale de chaque écran (formulaires et fiches non ouverts, contrairement à
+  `responsive.spec.ts`).
+- En CI, la galerie passe après les autres parcours : les données créées par ceux-ci apparaissent dans les
+  captures (toujours fictives).
+- axe ne remplace ni un essai au lecteur d'écran ni un appareil réel.
