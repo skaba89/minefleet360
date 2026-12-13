@@ -4,6 +4,7 @@ L'identité du tenant et du site vient exclusivement d'une passerelle fiable.
 Aucun endpoint public n'est exposé par ce module.
 """
 
+import logging
 import uuid
 from datetime import datetime
 
@@ -17,6 +18,8 @@ from app.fleet.gps_future_quarantine import is_future_outside_window, quarantine
 from app.fleet.gps_ingestion_preflight import preflight_gps_ingestion
 from app.fleet.gps_position_write import persist_validated_gps_position
 from app.fleet.gps_sequence import advance_gps_sequence
+
+logger = logging.getLogger("minefleet.gps")
 
 
 class _RejectGpsPosition(Exception):
@@ -37,9 +40,7 @@ def ingest_gps_atomically(
 
     L'appelant reste responsable du commit/rollback de la transaction externe.
     """
-    print("DBG entry:", position.recorded_at.isoformat(), received_at.isoformat())
     if is_future_outside_window(position, received_at=received_at):
-        print("DBG future detected")
         # §1.3 « Horodatage futur » : le contrat (preflight/valid_gps_position)
         # va refuser ce point (409, hors rétention). La quarantaine (0094) trace
         # le refus pour l'exploitation, dans une transaction dédiée : le
@@ -56,9 +57,17 @@ def ingest_gps_atomically(
                     received_at=received_at,
                 )
                 quarantine_db.commit()
-        except Exception:  # noqa: BLE001, S110 — trace best-effort, refus inchangé
-            pass
-        return False
+        except Exception as exc:  # noqa: BLE001 — trace best-effort, refus inchangé
+            # Sans cette ligne, l'exploitation croirait n'avoir reçu aucun point futur. Ni coordonnées,
+            # ni message SQL (il peut citer les valeurs) : type d'erreur et identifiants seulement.
+            logger.error(
+                "gps_quarantine_write_failed",
+                extra={
+                    "tenant_id": str(tenant_id),
+                    "vehicle_id": str(position.vehicle_id),
+                    "error_type": type(exc).__name__,
+                },
+            )
         return False
     if not preflight_gps_ingestion(
         db,

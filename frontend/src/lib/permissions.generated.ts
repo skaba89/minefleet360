@@ -1970,6 +1970,21 @@ export const GRANTS = {
       "TENANT"
     ]
   },
+  "supervision.quality.read": {
+    "AUDITOR": [
+      "TENANT"
+    ],
+    "DIRECTION": [
+      "TENANT"
+    ],
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
   "supervision.signal.read": {
     "AUDITOR": [
       "TENANT"

@@ -156,3 +156,23 @@ def test_vehicule_etranger_indistinguable(client, w: World) -> None:  # noqa: F8
     """Un véhicule d'un autre tenant est un 404 indistinguable d'un manquant."""
     liste = client.get(f"{API_CST}/vehicles/{uuid_module.uuid4()}/gps/quarantine", headers=w.ops.headers)
     assert liste.status_code == 404, liste.text
+
+
+def test_echec_de_quarantaine_journalise_sans_position(client, w: World, monkeypatch, caplog, capsys) -> None:  # noqa: F811
+    """Une trace impossible à écrire ne change pas le refus (409), mais l'exploitation en est informée ;
+    ni coordonnées ni valeurs SQL dans le journal, et rien sur la sortie standard."""
+    vehicle = _vehicle(client, w)
+    device, token = _tracker(client, w, vehicle)
+
+    def panne(*_args, **_kwargs) -> None:
+        raise RuntimeError("valeur 9.51 sensible")
+
+    monkeypatch.setattr("app.fleet.gps_atomic_ingestion.quarantine_future_position", panne)
+    with caplog.at_level("ERROR", logger="minefleet.gps"):
+        assert _envoi(client, token, device, 1, datetime.now(UTC) + timedelta(minutes=5)) == 409
+    (trace,) = [r for r in caplog.records if r.name == "minefleet.gps"]
+    assert trace.getMessage() == "gps_quarantine_write_failed"
+    assert (trace.vehicle_id, trace.error_type) == (str(vehicle), "RuntimeError")
+    assert "sensible" not in caplog.text
+    assert "DBG" not in capsys.readouterr().out
+    assert _quarantaine(w.t.tenant_id, device) == []

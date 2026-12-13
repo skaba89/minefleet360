@@ -40,32 +40,36 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | Lot | Statut | Resp. | Branche | PR | Preuve / reste |
 |---|---|---|---|---|---|
 | P01-A Sécurité des affectations | FUSIONNÉ | Claude | `feature/final99-p01-a` | #936 | affectataire habilité sur le site ; prise en compte par l'affectataire seul. Fusionné `b2c44e5` |
-| P01-B Workflow industriel | CI VALIDÉE | Claude (agent) | `feature/final99-p01-b` | #941 | réaffectation chaînée `REASSIGNED` (409 `VERSION_CONFLICT` si remplacée), clôture avec `resolution_code` fermé et prise en compte de l'affectation en cours, migration **0106**. Suite locale 7 338 passed, Vitest 467/467. CI verte sur `56e390a` (backup-restore en attente). Reste : échéance/escalade (route de lecture à ajouter à la matrice), notifications (aucun canal), réaffectation à autrui depuis l'UI |
-| P01-C Concurrence et historique | EN TEST (partiel) | Claude | `feature/final99-p01-a`, `-p01-b` | #936, #941 | courses QUALIFIED fusionnées ; 3 courses de réaffectation/clôture dans #941. Reste : pagination |
-| P01-D Qualification E2E | NON COMMENCÉ | — | — | — | parcours navigateur authentifié, refus inter-site/inter-tenant |
+| P01-B Workflow industriel | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p01-b`, `-p01-c-completion` | #941, #945 | réaffectation, clôture justifiée, migration 0106, réaffectation à autrui depuis l'interface. Reste : échéances et escalade (délais à arbitrer), notifications (aucun canal) |
+| P01-C Concurrence et historique | FUSIONNÉ | Claude (agent) | `feature/final99-p01-c-completion` | #945 | état courant calculé sur tout l'historique, troncature annoncée, rejeu après révocation corrigé. Fusionné `0244a6e6` par le propriétaire. Reste : une anomalie ouverte depuis plus longtemps que la période affichée sort de l'écran IoT |
+| P01-D Qualification E2E | NON COMMENCÉ | — | — | — | parcours navigateur complet ; dépend de #946 |
 | P02-A Audit migration 0104 | FAIT (analyse) | Claude | — | — | 2 écarts : site de décision non lié à l'événement ; affectataire/acteur sans FK tenant vers `user_account`. RLS SELECT/INSERT et trigger append-only présents |
 | P02-B Migrations additives | FUSIONNÉ | Claude | `feature/final99-p02-b` | #937 | 0105 fusionnée `87a66fd` ; 0106 dans #941 |
-| P02-C Optimisation SQL | NON COMMENCÉ | — | — | — | uniquement sur mesures `EXPLAIN (ANALYZE, BUFFERS)` |
-| P02-D Préservation des données | EN TEST (partiel) | Claude | `-p02-b`, `-p01-b` | #937, #941 | aller-retour 0105 et 0106 locaux : empreintes md5 identiques ; downgrade 0106 refusé hors local/test/ci dès qu'une décision 0106 existe. Pas encore exercé sur staging |
-| P03-A à P03-D | NON COMMENCÉ | — | — | — | centre d'alertes unifié à bâtir sur A14/A03 |
-| P04-A Ingestion complète | NON COMMENCÉ | — | — | — | réutiliser `TpmsRequest`, `adapt_tpms`, `ingest_and_review` |
+| P02-C Optimisation SQL | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p02-c-iot-sql` | #950 | plan générique figé après une dizaine d'appels : observations 31 j de 497 à 27 ms (p50, 1,07 M de mesures synthétiques). Réglage global à toute l'API. Reste : mesures sous concurrence, autres modules, tour de contrôle à grand volume |
+| P02-D Préservation des données | EN TEST (partiel) | Claude | `-p02-b`, `-p01-b`, `-p11-b-restore-integrity` | #937, #941, #951 | allers-retours 0105 et 0106 ; contenu comparé après restauration dans #951. Pas encore exercé sur staging |
+| P03-A Centre d'alertes unifié | FUSIONNÉ (lot partiel) | Claude (agent) | `feature/final99-p03-a-control-tower` | #948 | 7 sources en lecture seule, droits du module d'origine. Reste : échéances préventives, pneus, documents, actions HSE, quarantaine GPS ; 1,2 à 1,7 s pour 23 007 signaux fictifs |
+| P03-B à P03-D | NON COMMENCÉ | — | — | — | à bâtir sur P03-A |
+| P04-A Ingestion complète | CI VALIDÉE | Claude | `feature/final99-p04-a-http-ingestion` | #946 | `POST /iot/telemetry/tpms`, désactivée par défaut, seuils obligatoires à l'activation. Reste : TPMS seulement ; aucun matériel physique |
 | P04-B Associations temporelles | NON COMMENCÉ | — | — | — | — |
-| P04-C Sécurité machine | PR OUVERTE | Claude (agent) | `feature/final99-p04-c` | #943 | limitation de débit IoT ajoutée (60/min/identifiant, 429 + `Retry-After`), refus tenant suspendu / site désactivé, types stricts, décodeur borné 4 Kio. Suite locale 7 418 passed. Reste : aucune route HTTP d'ingestion IoT ni route de cycle de vie des identifiants ; arbitrage HSE sur la suspension |
+| P04-C Sécurité machine | FUSIONNÉ (#943) puis CI VALIDÉE | Claude | `feature/final99-p04-c`, `-p04-a-http-ingestion` | #943, #946 | #946 ajoute la route et l'émission, la rotation et la révocation des identifiants. Reste : écran d'administration, arbitrage HSE sur les sociétés suspendues |
 | P04-D Adaptateurs industriels | BLOQUÉ (partiel) | — | — | — | qualification physique sans équipement ni spécification constructeur |
-| P05-A à P05-D | NON COMMENCÉ | — | — | — | — |
+| P05-B Qualité des données | CI VALIDÉE | Claude | `feature/final99-p05-b-data-quality` | #952 | 6 contrôles en lecture seule, sans score. Partiel : pas d'écran, d'historique ni de seuils par client |
+| P05-A, P05-C, P05-D | NON COMMENCÉ | — | — | — | — |
 | P06-A Analyse statistique | NON COMMENCÉ | — | — | — | réutiliser `persisted_sensor_deviation` |
 | P06-B Maintenance prédictive | BLOQUÉ | — | — | — | critères de sortie (jeu physique représentatif, labels approuvés) tous `NOT_RUN` dans `docs/ops/C1_PREDICTIVE_DATA_READINESS.md` |
 | P06-C, P06-D | NON COMMENCÉ | — | — | — | aucune décision automatique de sécurité physique |
 | P07-A à P07-C | NON COMMENCÉ | — | — | — | — |
 | P07-D Résilience réseau | BLOQUÉ (partiel) | — | — | — | Android physique absent |
 | P08-A à P08-D | NON COMMENCÉ | — | — | — | — |
-| P09-A à P09-C | NON COMMENCÉ | — | — | — | onglets Administration tronqués à 768 px (constat P09-D) |
-| P09-D Responsive et galerie | FUSIONNÉ | Claude (agent) | `feature/final99-p09-d` | #940 | 16 écrans × 390/768/1440 en CI, axe WCAG 2.2 A/AA, masquage, artefact `ui-gallery-captures` 14 j. Panneau Smart Wheel non capturé (aucun capteur dans `seed-fictif`) |
-| P10-A Isolation RBAC/RLS | FUSIONNÉ | Claude (agent) | `feature/final99-p10-a` | #942 | balayage généré par la matrice (inter-site, inter-tenant, listes, identifiants en corps, escalade), RLS forcée vérifiée sur 121 tables. Défaut élevé corrigé : quarantaine GPS lisible depuis un autre site. Restes : mining 403 au lieu de 404, audit absent à la création de contrats |
+| P09-A, P09-B Audit et design system | FUSIONNÉ | Claude (agent) | `feature/final99-p09-b-premium-ui` | #947 | onglets entiers à 390/768/1440 px, états vides et d'erreur homogènes |
+| P09-C | NON COMMENCÉ | — | — | — | — |
+| P09-D Responsive et galerie | FUSIONNÉ | Claude (agent) | `feature/final99-p09-d`, `-p09-b-premium-ui` | #940, #947 | 16 écrans en CI, 24 avec #947. Panneau de revue des roues vide : aucune mesure physique fictive n'est créée |
+| P10-A Isolation RBAC/RLS | FUSIONNÉ | Claude | `feature/final99-p10-a`, `-p10-a-residuals` | #942, #949 | #949 : 404 hors portée dans le module minier, fuite d'existence d'un engin corrigée, audit de 15 écritures |
 | P10-B Sécurité applicative | NON COMMENCÉ | — | — | — | — |
 | P10-C Protection GitHub | BLOQUÉ (lecture partielle) | Claude | — | — | constats ci-dessous ; modification = décision du propriétaire |
 | P10-D Confidentialité | BLOQUÉ (partiel) | — | — | — | revue juridique guinéenne absente |
-| P11-A à P11-D | BLOQUÉ | — | — | — | accès et autorisation staging/OVH non fournis dans cette session |
+| P11-B Restauration | FUSIONNÉ (partie locale) | Claude | `feature/final99-p11-b-restore-integrity` | #951 | contenu restauré comparé à la source ; altération d'une seule ligne détectée. Reste : coffre distant réel, second serveur, RPO/RTO |
+| P11-A, P11-C, P11-D | BLOQUÉ | — | — | — | accès et autorisation staging/OVH non fournis |
 | P12-A, P12-B | NON COMMENCÉ | — | — | — | tarifs non approuvés |
 | P12-C, P12-D | BLOQUÉ | — | — | — | 8 conditions GO pilote non levées |
 
@@ -85,9 +89,40 @@ Décisions à prendre par le propriétaire : visibilité du dépôt, activation 
 
 ## Fichiers réservés
 
+Les réservations de #941, #943 et #947 à #951 sont levées : ces PR sont fusionnées.
+
 | Fichier | Réservé par | Jusqu'à |
 |---|---|---|
-| `backend/app/iot/review_decision.py`, `backend/tests/test_iot_review_decision*.py`, `frontend/src/pages/IoTRegistryPage.tsx`, panneau de revue | P01-B (#941) | fusion ou abandon de #941 |
-| `backend/alembic/versions/0106_*` (tête Alembic) | P01-B (#941) | fusion ou abandon de #941 |
-| `backend/app/iot/machine_auth.py`, `wheel_ingestion_service.py`, `measurements.py`, `tpms_request.py` | P04-C (#943) | fusion ou abandon de #943 |
+| `backend/app/iot/` (routes et identifiants), `backend/app/core/config.py` | #946 | fusion ou abandon |
+| Migration 0107 | personne : numéro libre, révise 0106 | — |
 | `docs/roadmap/FINAL99_REGISTRY.md` | coordinateur | permanent |
+
+## Phase 3 — transmission (13 décembre 2026)
+
+Base : `main` = `1950651b` (#945, puis #947 à #951, fusionnées depuis le compte du propriétaire). Tête Alembic 0106 ; #946 et #952 restent ouvertes, sans migration.
+
+Les sept PR #946 à #952 ont été assemblées sur `0244a6e6` dans un arbre jetable : 125 tests backend ciblés, Vitest 486/486, ruff, mypy et tsc réussis. La suite backend complète et les parcours navigateur n'ont pas été lancés sur cet assemblage, seulement sur chaque PR.
+
+#946 et #952 ont ensuite intégré ce nouveau `main`. La seconde fusionnée devra régénérer les fichiers dérivés.
+
+**Après chaque fusion**, sur les branches restantes : intégrer `main` par fusion (jamais de force-push), puis régénérer depuis `backend/` :
+
+```bash
+python ../scripts/gen_permissions.py
+python ../scripts/generate_role_route_matrix.py
+python ../scripts/export_openapi.py --output /tmp/openapi.json
+(cd ../frontend && npx openapi-typescript /tmp/openapi.json -o src/api/schema.d.ts)
+```
+
+**Piège des tests** : réinitialiser la base `*_test` avant une suite. Une révision minière `APPROVED` restante fait refuser le downgrade de la fixture et produit des centaines d'erreurs sans rapport avec le code.
+
+**Décisions du propriétaire**
+1. Fusion de #946 et #952.
+2. Réception des mesures IoT quand une société est suspendue (avis HSE).
+3. Seuils de roue approuvés, nécessaires pour activer la route IoT.
+4. Délais d'échéance et d'escalade des anomalies.
+5. Réglages GitHub du chapitre P10-C.
+
+**Prochaine action** : fusionner #946, puis écrire le parcours navigateur P01-D.
+
+Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**, les 8 conditions terrain n'étant pas exécutées.
