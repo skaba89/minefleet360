@@ -53,6 +53,7 @@ const PAGES: readonly GalleryItem[] = [
   { role: "OPS_MANAGER", slug: "hse", route: "/hse", label: "HSE" },
   { role: "OPS_MANAGER", slug: "pieces", route: "/pieces", label: "Stocks / Pièces" },
   { role: "OPS_MANAGER", slug: "indicateurs", route: "/indicateurs", label: "Reporting / Indicateurs" },
+  { role: "OPS_MANAGER", slug: "qualite-donnees", route: "/qualite-donnees", label: "Qualité des données" },
   { role: "OPS_MANAGER", slug: "pesees", route: "/pesees", label: "Pesées" },
   // États de l'interface, obtenus du serveur réel (aucune réponse simulée).
   {

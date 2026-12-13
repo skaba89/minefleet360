@@ -33,6 +33,7 @@ const routes = [
   "/hse/checklists",
   "/pesees",
   "/indicateurs",
+  "/qualite-donnees",
   "/juridique",
   "/couts",
   "/mon-compte/securite",
