@@ -1,6 +1,7 @@
 """FINAL99 P03 : latence et plans de la Tour de contrôle sous mf_app et RLS (base *_test jetable).
 
-Charger d'abord bench.sql, puis depuis backend/ : python ../scripts/control_tower/bench_reads.py [--plans | --clients N]
+Charger d'abord bench.sql, puis depuis backend/ :
+python ../scripts/control_tower/bench_reads.py [--plans | --clients N]
 Mesure en processus, sans HTTP : comparatif avant/après, pas une capacité. `--clients N` (10 au plus) :
 N sessions simultanées enchaînent la liste et la synthèse, comme un seul processus API.
 """

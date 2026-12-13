@@ -53,8 +53,26 @@ La Tour de contrôle mettait 3,9 s pour 23 010 signaux ouverts. `EXPLAIN (ANALYZ
 
 Les petites lectures ne gagnent rien : leurs écarts sont du même ordre que le bruit entre passages. Le coût restant suit le nombre de signaux ouverts ; aucun index n'est ajouté.
 
-Les traitements qui ouvrent leur propre connexion ne sont pas concernés. Non mesuré : requêtes simultanées et gros rapports d'autres modules, seuls susceptibles de tirer profit du JIT.
+Les traitements qui ouvrent leur propre connexion ne sont pas concernés. Accès simultanés : section suivante. Non mesuré : gros rapports d'autres modules, seuls susceptibles de tirer profit du JIT.
 
 ## Reproduire
 
 Base jetable migrée et vide : `psql -f scripts/control_tower/bench.sql`, puis, depuis `backend/`, `python ../scripts/control_tower/bench_reads.py --plans`.
+
+# Tour de contrôle sous accès simultanés (13 décembre 2026)
+
+Même volume synthétique (23 010 signaux ouverts). Chaque client enchaîne 15 fois la liste puis la synthèse, **sans aucune pause**. PostgreSQL 16 plafonné à 3 processeurs et 2 Go, machine partagée chargée, sans HTTP. Deux passages :
+
+| Clients | Liste p50 | Liste p95 | Synthèse p50 | Synthèse p95 | Débit |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 351 / 348 ms | 917 / 669 ms | 303 / 312 ms | 436 / 406 ms | 2,8 / 2,9 par s |
+| 5 | 671 / 603 ms | 1 389 / 1 551 ms | 577 / 472 ms | 977 / 835 ms | 7,5 / 8,1 par s |
+| 10 | 1 296 / 1 347 ms | 2 342 / 2 506 ms | 962 / 1 121 ms | 1 925 / 1 761 ms | 8,2 / 7,5 par s |
+
+**Lecture** : le débit plafonne vers 8 lectures par seconde dès 5 clients ; au-delà, les temps s'allongent sans erreur. C'est cohérent avec environ 0,35 s de calcul par lecture sur 3 processeurs, mais la saturation du processeur n'a pas été relevée pendant l'essai.
+
+**Portée** : un écran ouvert relit la liste et la synthèse une fois par minute ; ces clients sans pause sont bien plus exigeants que des utilisateurs. Ce n'est pas une capacité garantie : ni HTTP, ni écritures concurrentes, ni matériel de production.
+
+**Piste si le besoin se confirme** : le coût suit le nombre de signaux ouverts, ici surtout des revues de roue jamais résolues. Les traiter réduit le coût avant toute optimisation.
+
+Reproduire : `python ../scripts/control_tower/bench_reads.py --clients 10` (10 au plus).
