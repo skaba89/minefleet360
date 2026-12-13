@@ -168,3 +168,33 @@ def test_rights_lost_during_reception_stop_the_upload(
 
     assert asyncio.run(scenario()).status_code == 403
     assert not scanner.entered.is_set()
+
+
+def test_uploads_are_rate_limited_per_user(
+    client: TestClient,
+    scanner: WaitingScanner,
+    upload: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+    w: World,  # noqa: F811
+) -> None:
+    """Le refus tombe avant la réception ; un autre compte n'est pas pénalisé."""
+    scanner.release.set()
+    monkeypatch.setattr(uploads, "UPLOAD_RATE_LIMIT", 2)
+    results = [client.post(**upload) for _ in range(3)]  # type: ignore[arg-type]
+    assert [r.status_code for r in results] == [201, 201, 429]
+    assert results[2].headers["Retry-After"] == "60"
+    read = []
+
+    async def body() -> AsyncIterator[bytes]:
+        read.append(True)
+        yield b"x"
+
+    async def scenario() -> httpx.Response:
+        async with _async_client(client) as http:
+            return await http.post(**{**upload, "content": body()})  # type: ignore[arg-type]
+
+    assert asyncio.run(scenario()).status_code == 429
+    assert read == []
+    colleague = w.hse if "/hse/" in str(upload["url"]) else w.t.admin
+    headers = {**upload["headers"], **colleague.headers}  # type: ignore[dict-item]
+    assert client.post(**{**upload, "headers": headers}).status_code == 201  # type: ignore[arg-type]
