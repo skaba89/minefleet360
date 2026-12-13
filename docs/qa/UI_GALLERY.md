@@ -48,7 +48,39 @@ plusieurs écrans, « Vous n'avez pas accès à cette page. ». Ce message fait 
 | Administration | `/administration` | TENANT_ADMIN | onglet Sites par défaut |
 | (conservés de l'ancienne galerie) | `/pesees`, `/juridique` | OPS_MANAGER, TENANT_ADMIN | |
 
-16 écrans × 3 formats = 48 captures, plus `index.html` et `report-390.json`, `report-768.json`, `report-1440.json`.
+Ajouts P09-B (réponses du serveur réel, aucune réponse interceptée ni simulée côté navigateur) :
+
+| Écran | Route | Rôle | Remarque |
+|---|---|---|---|
+| État vide | `/vehicules`, filtre « Réformé » | OPS_MANAGER | |
+| État d'erreur | `/vehicules/<identifiant inexistant>` | OPS_MANAGER | 404 réel ; seule cette réponse est tolérée en console |
+| Formulaire principal | `/missions`, « Nouvelle mission » | OPS_MANAGER | formulaire ouvert, non envoyé |
+| Smart Wheel, capteur sélectionné | `/iot`, « Voir l'historique » | OPS_MANAGER | capteurs `SIMULATED`, voir ci-dessous |
+| Rentabilité / Coûts | `/couts` | FINANCE | |
+| Abonnement | `/abonnement` | TENANT_ADMIN | essai fictif « Business » |
+| Factures | `/factures` | TENANT_ADMIN | |
+| Démarrage | `/demarrage` | TENANT_ADMIN | |
+
+L'écran plateforme `/plateforme/abonnements` n'est pas capturé : le garde-fou refuse tout compte hors d'un espace
+`fictif-…` et n'a pas été assoupli.
+
+24 écrans × 3 formats = 72 captures, plus `index.html` et `report-390.json`, `report-768.json`, `report-1440.json`.
+
+## Capteurs simulés (Smart Wheel)
+
+`minefleet seed-fictif-galerie`, à exécuter après `seed-fictif`, ajoute à `fictif-transport` un abonnement d'essai,
+une passerelle et trois capteurs (pression, moyeu, serrage) avec 24 relevés chacun sur 12 heures.
+
+- Provenance `SIMULATED` uniquement, identifiants `SIMULE-…` ; aucune donnée `PHYSICAL` n'est créée.
+- Refusé hors `MF_ENV=local|test|ci`, sur une société non marquée fictive, et en réexécution.
+- Registre créé par le service applicatif ; l'activation commerciale est ouverte puis refermée par la commande
+  auditée `iot-entitlement` (d'où l'usage de `MF_OWNER_PASSWORD`).
+
+**Blocage constaté, non contourné** : la revue des roues (anomalies, décisions, clôture) reste vide. L'évaluation
+(`iot/review_evaluation.py`) et la lecture (`iot/review_read.py`) ne retiennent que les mesures `PHYSICAL`. La remplir
+imposerait de déclarer physique un capteur fictif. La capture montre donc l'historique simulé et le message « Aucun
+événement physique dans cet échantillon. » La capturer avec des anomalies relève de l'environnement de qualification
+(P01/P04).
 
 ## Formats et contrôles
 
@@ -78,7 +110,7 @@ Job `tenant-isolation` du workflow `e2e-isolation`, après les parcours existant
 ### Manuelle (poste local)
 
 Pile locale identique à la CI (`MF_ENV=ci`, `MF_MFA_ENFORCEMENT=off`, base éphémère, `minefleet
-create-platform-admin` puis `minefleet seed-fictif > <fichier temporaire>`), API démarrée, puis :
+create-platform-admin`, `minefleet seed-fictif > <fichier temporaire>` puis `minefleet seed-fictif-galerie`), API démarrée, puis :
 
 ```bash
 cd frontend
@@ -123,18 +155,16 @@ authentifiées réelles, noms et identifiants masqués.
 
 - **Ancienne galerie** : avec `TENANT_ADMIN`, `/maintenance` (et d'autres écrans d'exploitation) affichait
   « Vous n'avez pas accès à cette page. » et des 403 en console ; corrigé dans la galerie par le choix du rôle.
-- **Smart Wheel Safety** : le jeu `seed-fictif` ne contient aucune passerelle ni aucun capteur ; l'écran montre
-  l'inventaire vide (« Aucun capteur enregistré. ») et le panneau de revue des roues, qui n'apparaît qu'après
-  sélection d'un capteur, n'est pas capturé. Pas de donnée inventée pour le remplir.
+- **Smart Wheel Safety** : historique capturé depuis P09-B sur des capteurs simulés ; la revue des roues reste
+  vide (voir « Capteurs simulés »).
 - **Dispatching** : pas d'écran dédié (voir tableau). Aucune route créée.
-- **Administration à 768 px** : la barre d'onglets défile horizontalement dans son propre conteneur (dernier
-  onglet tronqué visuellement). Ce n'est pas un débordement de page ; lisibilité à revoir par P09-B.
-- Aucun défaut CSS trivial à corriger n'a été relevé ; aucun fichier de `frontend/src` n'a été modifié.
+- **Administration à 768 px** : onglets tronqués, corrigé par P09-B (`e2e/admin-tabs.spec.ts`).
+- Écarts du design system : `DESIGN_SYSTEM_AUDIT_P09A.md`.
 
 ## Limites
 
-- Les contrôles portent sur la vue initiale de chaque écran (formulaires et fiches non ouverts, contrairement à
-  `responsive.spec.ts`).
+- Hors écrans ajoutés par P09-B, les contrôles portent sur la vue initiale (fiches et autres formulaires non
+  ouverts, contrairement à `responsive.spec.ts`).
 - En CI, la galerie passe après les autres parcours : les données créées par ceux-ci apparaissent dans les
   captures (toujours fictives).
 - axe ne remplace ni un essai au lecteur d'écran ni un appareil réel.
