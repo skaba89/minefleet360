@@ -1,6 +1,7 @@
 import { AnomalyOwnerPanel } from "../components/AnomalyOwnerPanel";
+import { ConsumptionReview } from "../components/ConsumptionReview";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 import { ApiError, call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
@@ -102,6 +103,7 @@ export function FuelPage() {
   const [queued, setQueued] = useState(0);
   const [consumptionPage, setConsumptionPage] = useState(1);
   const [vehicleId, setVehicleId] = useState("");
+  const consumptionRef = useRef<HTMLDivElement>(null);
   const [consumptionMeter, setConsumptionMeter] = useState<"" | MeterKind>("");
   const [stocktakePage, setStocktakePage] = useState(1);
   const [purchasePage, setPurchasePage] = useState(1);
@@ -517,7 +519,9 @@ export function FuelPage() {
         </DataState>
       </div>
 
-      <div className="card">
+      {canRead && <ConsumptionReview siteId={siteId} timezoneOf={timezoneOf} onOpen={(id) => { setVehicleId(id); setConsumptionMeter(""); setConsumptionPage(1); consumptionRef.current?.focus(); }} />}
+
+      <div className="card" ref={consumptionRef} tabIndex={-1}>
         <div className="page-head"><div><h2>Consommation des véhicules</h2><p className="muted">Calculée entre deux pleins complets approuvés ; les ravitaillements intermédiaires sont additionnés.</p></div>
           <label>Véhicule<select value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setConsumptionPage(1); }}><option value="">Choisir un véhicule</option>{vehicles.data?.items.map((vehicle) => <option key={vehicle.vehicle_id} value={vehicle.vehicle_id}>{vehicle.fleet_number}</option>)}</select></label>
           <label>Compteur<select value={consumptionMeter} onChange={(e) => { setConsumptionMeter(e.target.value as "" | MeterKind); setConsumptionPage(1); }}><option value="">Tous</option><Options map={METER_KINDS} /></select></label>
@@ -530,7 +534,7 @@ export function FuelPage() {
                 <td>{FUEL_TYPES[row.fuel_type]}</td><td>{number(row.meter_delta)} {row.meter_kind === "ODOMETER" ? "km" : "h"}</td><td>{liters(row.fuel_liters)}</td>
                 <td>{number(row.rate_liters_per_unit)} {row.meter_kind === "ODOMETER" ? "L/100 km" : "L/h"}</td>
                 <td>{row.comparison_median_rate === null ? "Historique insuffisant" : `${number(row.comparison_median_rate)} ${row.meter_kind === "ODOMETER" ? "L/100 km" : "L/h"} · ${row.comparison_interval_count} périodes`}</td>
-                <td><Badge tone={row.is_anomaly ? "warn" : "ok"}>{row.is_anomaly ? "À examiner" : "Dans la référence"}</Badge></td>
+                <td><Badge tone={row.is_anomaly ? "warn" : row.comparison_median_rate === null ? "neutral" : "ok"}>{row.is_anomaly ? "À examiner" : row.comparison_median_rate === null ? "Non évaluable" : "Dans la référence"}</Badge></td>
               </tr>)}</tbody>
             </table><Pager page={consumptionPage} pageSize={PAGE_SIZE} total={consumption.data?.total ?? 0} onPage={setConsumptionPage} />
           </DataState>

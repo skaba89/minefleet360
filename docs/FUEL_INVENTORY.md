@@ -30,6 +30,14 @@ La demande de ravitaillement permet de marquer un plein complet et exige alors u
 
 Après au moins trois périodes précédentes comparables, un taux supérieur à 1,5 fois la médiane des cinq dernières périodes au maximum est signalé « à examiner ». Ce signal est un indicateur de contrôle, pas une conclusion de fraude ; il peut aussi refléter une charge, un terrain ou une utilisation différente. Les accès limités à un site ne voient que l'historique autorisé pour ce site.
 
+### Examen de la flotte (P06-C)
+
+`GET /fuel/consumption-review` (`fuel.stock.read`, 7 à 90 jours) applique **la même règle** à tous les engins ravitaillés dans la période, sans avoir à ouvrir leurs fiches. Les écarts sont classés par surplus estimé : litres servis moins ce qu'aurait donné la référence de l'engin sur la même progression du compteur.
+
+Chaque écart indique des faits à vérifier d'abord, tirés des relevés : ravitaillement sans compteur dans la période, période plus courte que la moitié de l'habituelle (le niveau réel du plein pèse alors beaucoup), écart déjà présent à la période précédente. Ces faits ne désignent ni une cause ni une personne ; aucun conducteur n'est affiché.
+
+La réponse compte aussi les engins **non évalués** : moins de trois périodes comparables, ou pas deux pleins complets avec un compteur en progression. Leur absence de la liste ne signifie pas que leur consommation est normale. Une consommation anormalement **basse** n'est pas signalée. Rien n'est enregistré : la suite donnée à un écart n'est pas encore tracée.
+
 ## Achats fournisseurs
 
 Les fournisseurs sont référencés par site. Une commande indique la cuve destinataire, le volume, le prix unitaire, la devise et une référence unique. La personne qui crée la commande ne peut pas l'approuver elle-même. Une commande approuvée peut être réceptionnée en plusieurs livraisons, sans jamais dépasser le volume commandé ni la capacité de la cuve. Chaque réception possède un bon de livraison unique et alimente le journal de stock dans la même transaction ; elle peut aussi clôturer automatiquement une alerte de stock bas.
