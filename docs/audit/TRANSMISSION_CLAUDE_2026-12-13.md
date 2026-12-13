@@ -38,3 +38,18 @@ P10-C (paramètres GitHub du propriétaire), P11 (accès staging/OVH non fournis
 1. Propriétaire : revoir #936 et #937 (indépendantes, fusion dans n'importe quel ordre).
 2. Agent suivant : P01-B (réaffectation, justification de clôture, escalade) sur la base de #936 fusionnée ; puis P01-D (E2E navigateur du parcours décision).
 3. Ne pas déployer, ne pas utiliser de données de production, ne pas lancer de démonstration publique.
+
+## Mise à jour — second cycle parallèle (13 décembre 2026)
+
+Quatre chantiers lancés en parallèle (agents, worktrees et bases `minefleet_<lot>_test` isolés) depuis `bfe9445` :
+
+| Lot | PR | État |
+|---|---|---|
+| P09-D galerie responsive | #940 | fusionnée par le propriétaire |
+| P10-A isolation RBAC/RLS | #942 | fusionnée par le propriétaire (`5ba8897`) |
+| P01-B workflow Smart Wheel (migration 0106) | #941 | brouillon, en revue |
+| P04-C sécurité machine IoT | #943 | brouillon, en revue |
+
+Tête Alembic après fusion de #941 : 0106. Toute nouvelle migration doit la réviser.
+
+Prochaines actions proposées : P01-B suite (route de lecture échéance/escalade dans la matrice), route HTTP d'ingestion IoT + cycle de vie des identifiants (P04-A/C), capteurs fictifs dans `seed-fictif` pour capturer le panneau Smart Wheel, alignement 404 du module minier, audit de création des contrats.
