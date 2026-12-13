@@ -51,7 +51,7 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P03-B Supervision multi-sites | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p03-b-multisite` | #954 | synthèse par site et fraîcheur des mesures. Reste : accès simultanés non mesurés |
 | P03-C, P03-D | NON COMMENCÉ | — | — | — | à bâtir sur P03-A et P03-B |
 | P04-A Ingestion complète | FUSIONNÉ | Claude | `feature/final99-p04-a-http-ingestion` | #946 | `POST /iot/telemetry/tpms`, désactivée par défaut, seuils obligatoires à l'activation. Reste : TPMS seulement ; aucun matériel physique |
-| P04-B Associations temporelles | PR OUVERTE | Claude | `feature/final99-p04-b-wheel-bindings` | #959 | ouverture, clôture et remplacement ; historique conservé lors d'un transfert ; migration 0107. Reste : écran web, pose antidatée de 7 jours à confirmer, aucun matériel physique |
+| P04-B Associations temporelles | FUSIONNÉ | Claude | `feature/final99-p04-b-wheel-bindings`, `-p04-b-bindings-ui` | #959, #962 | ouverture, clôture et remplacement ; historique conservé lors d'un transfert ; migration 0107 ; écran dans le registre IoT. Reste : pose antidatée de 7 jours à confirmer, aucun matériel physique |
 | P04-C Sécurité machine | FUSIONNÉ | Claude | `feature/final99-p04-c`, `-p04-a-http-ingestion` | #943, #946 | émission, rotation et révocation des identifiants. Reste : écran d'administration, arbitrage HSE sur les sociétés suspendues |
 | P04-D Adaptateurs industriels | BLOQUÉ (partiel) | — | — | — | qualification physique sans équipement ni spécification constructeur |
 | P05-B Qualité des données | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p05-b-data-quality`, `-p05-b-ui` | #952, #958 | 6 contrôles en lecture seule, sans score, et écran `/qualite-donnees`. Reste : historique, export, seuils par client |
@@ -66,7 +66,7 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P09-C | NON COMMENCÉ | — | — | — | — |
 | P09-D Responsive et galerie | FUSIONNÉ | Claude (agent) | `feature/final99-p09-d`, `-p09-b-premium-ui` | #940, #947 | 16 écrans en CI, 24 avec #947. Panneau de revue des roues vide : aucune mesure physique fictive n'est créée |
 | P10-A Isolation RBAC/RLS | FUSIONNÉ | Claude | `feature/final99-p10-a`, `-p10-a-residuals` | #942, #949 | #949 : 404 hors portée dans le module minier, fuite d'existence d'un engin corrigée, audit de 15 écritures |
-| P10-B Sécurité applicative | FUSIONNÉ (lot partiel) | Claude | — | #955 | échec de quarantaine GPS journalisé, traces de débogage retirées. Reste : sessions, MFA, téléversements, exports, limites de débit |
+| P10-B Sécurité applicative | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p10-b-uploads`, `-p10-b-mfa-audit` | #955, #961, #963 | téléversements hors de la boucle d'événements et bornés à 120 s ; liens de réinitialisation périmés au changement de mot de passe ; échecs du second facteur audités ; plafond de photos tenu. Sessions, MFA et échappement CSV relus. Reste : limite de débit des téléversements (#964 ouverte), test d'intrusion externe |
 | P10-C Protection GitHub | BLOQUÉ (lecture partielle) | Claude | — | — | constats ci-dessous ; modification = décision du propriétaire |
 | P10-D Confidentialité | BLOQUÉ (partiel) | — | — | — | revue juridique guinéenne absente |
 | P11-B Restauration | FUSIONNÉ (partie locale) | Claude | `feature/final99-p11-b-restore-integrity` | #951 | contenu restauré comparé à la source ; altération d'une seule ligne détectée. Reste : coffre distant réel, second serveur, RPO/RTO |
@@ -90,19 +90,20 @@ Décisions à prendre par le propriétaire : visibilité du dépôt, activation 
 
 ## Fichiers réservés
 
-Les réservations antérieures à #959 sont levées : ces PR sont fusionnées.
+Les réservations antérieures à #964 sont levées : ces PR sont fusionnées.
 
 | Fichier | Réservé par | Jusqu'à |
 |---|---|---|
-| `backend/app/iot/` (associations), migration 0107 | #959 | fusion ou abandon |
 | Migration 0108 | personne : numéro libre, révise 0107 | — |
 | `docs/roadmap/FINAL99_REGISTRY.md` | coordinateur | permanent |
 
 ## Phase 3 — transmission (13 décembre 2026)
 
-Base : `main` = `a2e97810`, #936 à #958 fusionnées. Tête Alembic 0106 sur `main` ; #959 ajoute 0107.
+Base : `main` = `7e5ec2c7`, #936 à #963 fusionnées. Tête Alembic 0107.
 
-#957 et #958 ont été assemblées sur #954 avant fusion : fichiers dérivés à jour, Vitest 494/494 et 62 tests backend ciblés réussis. La CI complète a tourné sur chaque PR : 9 contrôles verts sur 9.
+La CI complète a tourné sur chaque PR avant sa fusion : 9 contrôles verts sur 9.
+
+**Protections en base** : `staging-reset` les reconnaît au nom de la fonction du trigger (`append_only`, `immutable`, `no_delete`, `no_truncate` ou `transition`). Sans ce nom, la remise à zéro de la recette échoue.
 
 **Après chaque fusion**, sur les branches restantes : intégrer `main` par fusion (jamais de force-push), puis régénérer depuis `backend/` :
 
@@ -116,12 +117,12 @@ python ../scripts/export_openapi.py --output /tmp/openapi.json
 **Piège des tests** : réinitialiser la base `*_test` avant une suite. Une révision minière `APPROVED` restante fait refuser le downgrade de la fixture et produit des centaines d'erreurs sans rapport avec le code.
 
 **Décisions du propriétaire**
-1. Durée maximale d'une pose de capteur antidatée (#959 retient 7 jours).
+1. Durée maximale d'une pose de capteur antidatée (7 jours retenus).
 2. Réception des mesures IoT quand une société est suspendue (avis HSE).
 3. Seuils de roue approuvés, nécessaires pour activer la route IoT.
 4. Délais d'échéance et d'escalade des anomalies.
 5. Réglages GitHub du chapitre P10-C.
 
-**Prochaine action** : fusionner #959, puis écrire l'écran des associations capteur-roue et poursuivre l'audit P10-B.
+**Prochaine action** : décider de #964 (limite de débit des téléversements), puis mesurer la tour de contrôle sous accès simultanés (P02-C, P03-B).
 
 Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**, les 8 conditions terrain n'étant pas exécutées.
