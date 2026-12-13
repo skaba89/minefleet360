@@ -173,6 +173,12 @@ jobs:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.field.config.ts
 
+      - name: Test shared tabs at 390/768/1440 px (visibility, keyboard, focus)
+        working-directory: frontend
+        env:
+          MF_API_URL: http://localhost:8000
+        run: npx playwright test --config=playwright.config.ts e2e/admin-tabs.spec.ts
+
       # Galerie P09-D : écrans authentifiés réels (comptes fictifs) à 390, 768 et 1440 px. Les contrôles
       # (h1, débordement, console, axe) échouent réellement ; les captures sont publiées dans tous les cas.
       - name: UI gallery (authenticated screens, 390/768/1440 px)

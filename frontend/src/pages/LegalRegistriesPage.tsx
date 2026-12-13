@@ -86,7 +86,7 @@ export function LegalRegistriesPage() {
       <h1>Contrats et assurances</h1>
       {canReadContracts && <StorageReconciliationPanel />}
       <p className="muted">Registres de consultation. Les signatures et les attestations doivent être vérifiées séparément.</p>
-      <div role="group" aria-label="Choisir un registre">
+      <div className="tabs" role="group" aria-label="Choisir un registre">
         {canReadContracts && <button type="button" aria-pressed={activeTab === "contracts"} onClick={() => { setTab("contracts"); setPage(1); }}>Contrats</button>}
         {canReadPolicies && <button type="button" aria-pressed={activeTab === "insurance"} onClick={() => { setTab("insurance"); setPage(1); }}>Assurances</button>}
       </div>
