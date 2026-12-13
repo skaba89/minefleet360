@@ -443,7 +443,7 @@ def test_signal_fields_keep_origin_values(client: TestClient, tower: Tower) -> N
         None,
     )
     assert gps["vehicle_id"] == tower.vehicles["S1"] and gps["vehicle_fleet_number"].startswith("S1-")
-    assert gps["responsible"] == {"status": "UNTRACKED", "user_id": None, "display_name": None}
+    assert gps["responsible"] == {"status": "UNASSIGNED", "user_id": None, "display_name": None}
     wheel = _item(page, "WHEEL_REVIEW", tower.s1["WHEEL_REVIEW"])
     assert (wheel["code"], wheel["severity"], wheel["provenance"], wheel["source_state"]) == (
         "LOW_PRESSURE",
@@ -696,6 +696,7 @@ def test_handled_signals_leave_the_list(client: TestClient, api: Api) -> None:
     ops, hse = api.user(t, "OPS_MANAGER"), api.user(t, "HSE")
     signals, vehicle = _signals(client, t, ops, "S1")
 
+    before = _ids(_get(client, ops.headers, responsible_user_id=str(ops.user_id)))
     alert = signals["GPS_ALERT"]
     _ok(client.post(f"{API}/gps/alerts/{alert}/acknowledge", headers=ops.headers, json={}), 200)
     ended = _gps(t, "S1", vehicle, closed_at=NOW)
@@ -711,6 +712,17 @@ def test_handled_signals_leave_the_list(client: TestClient, api: Api) -> None:
     }
     _ok(client.post(f"{API}/gps/alerts/{ended}/acknowledge", headers=ops.headers, json={}), 200)
     assert {i["signal_id"] for i in gps()} == {alert}
+    stock = signals["FUEL_STOCK_ALERT"]
+    _ok(client.post(f"{API}/fuel/alerts/{stock}/acknowledge", headers=ops.headers), 200)
+    # Qui prend une alerte en compte en devient responsable ; les autres signaux ne lui sont pas attribués.
+    taken = _get(client, ops.headers, responsible_user_id=str(ops.user_id))
+    new = {("GPS_ALERT", alert), ("FUEL_STOCK_ALERT", stock)}
+    assert _ids(taken) - before == new and not before & new
+    person = {"status": "ASSIGNED", "user_id": str(ops.user_id), "display_name": None}
+    assert all(i["responsible"] == person for i in taken["items"] if (i["source"], i["signal_id"]) in new)
+    # La même personne est nommée sur une action HSE de cette page : son nom ne déborde pas sur les alertes.
+    assert "Nom-Test OPS_MANAGER" in {i["responsible"]["display_name"] for i in taken["items"]}
+    assert _get(client, hse.headers, responsible_user_id=str(hse.user_id))["total"] == 0
 
     measurement, code = signals["WHEEL_REVIEW"].split(":")
 

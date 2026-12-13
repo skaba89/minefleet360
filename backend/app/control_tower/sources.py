@@ -160,6 +160,9 @@ def _gps(auth: Authorized, scope: PermissionScope) -> Select[Any]:
         ),
         site_id=GpsAlert.site_id,
         vehicle_id=GpsAlert.vehicle_id,
+        # Prendre en compte une alerte, c'est s'en charger : le module n'a pas d'autre responsable.
+        responsible_status=case((unacknowledged, "UNASSIGNED"), else_="ASSIGNED"),
+        responsible_id=GpsAlert.acknowledged_by,
         occurred_at=GpsAlert.opened_at,
     ).where(
         GpsAlert.tenant_id == auth.tenant_id,
@@ -321,6 +324,8 @@ def _fuel_stock(auth: Authorized, scope: PermissionScope) -> Select[Any]:
             state=case((unacknowledged, "NEW"), else_="IN_PROGRESS"),
             source_state=case((unacknowledged, "ACTIVE"), else_="ACKNOWLEDGED"),
             site_id=alert.site_id,
+            responsible_status=case((unacknowledged, "UNASSIGNED"), else_="ASSIGNED"),
+            responsible_id=alert.acknowledged_by,
             occurred_at=alert.triggered_at,
         )
         .join(
