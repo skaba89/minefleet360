@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from app.core.http import StrictModel
+from app.core.http import Page, StrictModel
 
 FuelType = Literal["DIESEL", "PETROL"]
 MeterKind = Literal["ODOMETER", "HOUR_METER"]
@@ -314,6 +314,37 @@ class FuelConsumptionOut(BaseModel):
     comparison_median_rate: Decimal | None
     comparison_interval_count: int
     is_anomaly: bool
+
+
+# Points factuels à vérifier d'abord ; aucun ne désigne une cause ni une personne.
+ConsumptionCheck = Literal[
+    "UNMETERED_FILL",  # au moins un ravitaillement sans relevé de compteur dans la période
+    "SHORT_INTERVAL",  # progression du compteur inférieure à la moitié de l'habituelle : taux peu fiable
+    "REPEATED",  # la période précédente du même engin dépassait déjà sa référence
+]
+
+
+class ConsumptionGapOut(FuelConsumptionOut):
+    # Litres au-delà de la consommation de référence sur la même progression du compteur.
+    excess_liters: Decimal
+    excess_percent: Decimal
+    usual_meter_delta: Decimal
+    fill_count: int
+    unmetered_fill_count: int
+    consecutive_count: int
+    checks: list[ConsumptionCheck]
+
+
+class ConsumptionReviewOut(Page[ConsumptionGapOut]):
+    """Écarts à examiner, et engins que la règle n'a pas pu évaluer : ils ne sont pas « normaux »."""
+
+    period_start_at: datetime
+    period_end_at: datetime
+    vehicles_assessed: int
+    # Au moins une période calculée, mais moins de trois périodes précédentes comparables.
+    vehicles_insufficient_history: int
+    # Aucune période calculable : pas deux pleins complets avec un compteur en progression.
+    vehicles_without_interval: int
 
 
 class FuelDashboardVehicleOut(BaseModel):

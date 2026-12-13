@@ -11,8 +11,9 @@ from app.core.errors import AppError
 from app.core.http import Page, Pagination
 from app.core.idempotency import claim, optional_idempotency_key
 from app.fuel import dashboard, service
-from app.fuel.consumption import vehicle_consumption
+from app.fuel.consumption import consumption_review, vehicle_consumption
 from app.fuel.schemas import (
+    ConsumptionReviewOut,
     DecisionCreate,
     FuelConsumptionOut,
     FuelDashboardOut,
@@ -285,6 +286,16 @@ def list_vehicle_consumption(
     rows, total = vehicle_consumption(auth, vehicle_id, page, meter_kind=meter_kind)
     items = [FuelConsumptionOut.model_validate(row) for row in rows]
     return Page(items=items, page=page.page, page_size=page.page_size, total=total)
+
+
+@router.get("/fuel/consumption-review", response_model=ConsumptionReviewOut)
+def review_consumption(
+    auth: StockRead,
+    page: Pagination,
+    site_id: uuid.UUID | None = None,
+    days: Annotated[int, Query(ge=7, le=90)] = 30,
+) -> ConsumptionReviewOut:
+    return ConsumptionReviewOut.model_validate(consumption_review(auth, page, site_id=site_id, days=days))
 
 
 @router.post("/fuel/issues", response_model=FuelIssueOut, status_code=status.HTTP_201_CREATED)

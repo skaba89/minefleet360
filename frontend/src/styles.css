@@ -125,6 +125,7 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
 .sites-overview { max-width:100%; overflow-x:auto; }
 @media (min-width:1181px) { .sites-overview thead th { white-space:normal; } }
 .table-scroll { max-width:100%; overflow-x:auto; }
+td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 .table-scroll table { width:max-content; min-width:100%; }
 @media (min-width:1400px) { .content { padding:2.2rem 2.4rem; } }
 /* Jusqu'aux petits portables : un tableau plus large que l'écran défile dans son cadre, jamais la page. */

@@ -693,6 +693,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fuel/consumption-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Consumption */
+        get: operations["review_consumption_api_v1_fuel_consumption_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fuel/dashboard": {
         parameters: {
             query?: never;
@@ -5382,6 +5399,106 @@ export interface components {
              * @enum {string}
              */
             status: "COMPLETE" | "PARTIAL" | "ESTIMATED" | "INSUFFICIENT";
+        };
+        /** ConsumptionGapOut */
+        ConsumptionGapOut: {
+            /** Checks */
+            checks: ("UNMETERED_FILL" | "SHORT_INTERVAL" | "REPEATED")[];
+            /** Comparison Interval Count */
+            comparison_interval_count: number;
+            /** Comparison Median Rate */
+            comparison_median_rate: string | null;
+            /** Consecutive Count */
+            consecutive_count: number;
+            /** End Meter Value */
+            end_meter_value: string;
+            /** Excess Liters */
+            excess_liters: string;
+            /** Excess Percent */
+            excess_percent: string;
+            /** Fill Count */
+            fill_count: number;
+            /**
+             * Fuel Issue Id
+             * Format: uuid
+             */
+            fuel_issue_id: string;
+            /** Fuel Liters */
+            fuel_liters: string;
+            /**
+             * Fuel Type
+             * @enum {string}
+             */
+            fuel_type: "DIESEL" | "PETROL";
+            /**
+             * Interval End At
+             * Format: date-time
+             */
+            interval_end_at: string;
+            /**
+             * Interval Start At
+             * Format: date-time
+             */
+            interval_start_at: string;
+            /** Is Anomaly */
+            is_anomaly: boolean;
+            /** Meter Delta */
+            meter_delta: string;
+            /**
+             * Meter Kind
+             * @enum {string}
+             */
+            meter_kind: "ODOMETER" | "HOUR_METER";
+            /** Rate Liters Per Unit */
+            rate_liters_per_unit: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Start Meter Value */
+            start_meter_value: string;
+            /** Unmetered Fill Count */
+            unmetered_fill_count: number;
+            /** Usual Meter Delta */
+            usual_meter_delta: string;
+            /** Vehicle Fleet Number */
+            vehicle_fleet_number: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
+        /**
+         * ConsumptionReviewOut
+         * @description Écarts à examiner, et engins que la règle n'a pas pu évaluer : ils ne sont pas « normaux ».
+         */
+        ConsumptionReviewOut: {
+            /** Items */
+            items: components["schemas"]["ConsumptionGapOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /**
+             * Period End At
+             * Format: date-time
+             */
+            period_end_at: string;
+            /**
+             * Period Start At
+             * Format: date-time
+             */
+            period_start_at: string;
+            /** Total */
+            total: number;
+            /** Vehicles Assessed */
+            vehicles_assessed: number;
+            /** Vehicles Insufficient History */
+            vehicles_insufficient_history: number;
+            /** Vehicles Without Interval */
+            vehicles_without_interval: number;
         };
         /** ContractDecisionIn */
         ContractDecisionIn: {
@@ -14532,6 +14649,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnomalyEventOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_consumption_api_v1_fuel_consumption_review_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                days?: number;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumptionReviewOut"];
                 };
             };
             /** @description Validation Error */
