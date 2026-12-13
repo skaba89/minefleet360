@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
+from app.authz.audited import record_write
 from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
@@ -82,6 +83,7 @@ def create_part(body: PartCreate, auth: Manage) -> PartOut:
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     output = PartOut.model_validate(part, from_attributes=True)
+    record_write(auth, "parts.create", "spare_part", part.spare_part_id, after={"code": part.code})
     auth.db.commit()
     return output
 
@@ -102,6 +104,14 @@ def create_part_store(body: StoreCreate, auth: Manage) -> StoreOut:
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     output = StoreOut.model_validate(store, from_attributes=True)
+    record_write(
+        auth,
+        "parts.store.create",
+        "spare_part_store",
+        store.spare_part_store_id,
+        site_id=store.site_id,
+        after={"code": store.code},
+    )
     auth.db.commit()
     return output
 
@@ -193,6 +203,14 @@ def reserve_part(body: PartReservationIn, auth: Reserve) -> PartReservationOut:
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     output = PartReservationOut.model_validate(reservation, from_attributes=True)
+    record_write(
+        auth,
+        "parts.reserve",
+        "spare_part_reservation",
+        reservation.spare_part_reservation_id,
+        site_id=reservation.site_id,
+        after={"quantity": str(reservation.quantity), "status": "ACTIVE"},
+    )
     auth.db.commit()
     return output
 
@@ -248,6 +266,14 @@ def release_part_reservation(reservation_id: uuid.UUID, auth: Release) -> PartRe
         quantity=reservation.quantity,
         reference=reservation.reference,
         status="RELEASED",
+    )
+    record_write(
+        auth,
+        "parts.release",
+        "spare_part_reservation",
+        reservation_id,
+        site_id=reservation.site_id,
+        after={"quantity": str(reservation.quantity), "status": "RELEASED"},
     )
     auth.db.commit()
     return result
@@ -356,6 +382,14 @@ def consume_part_reservation(reservation_id: uuid.UUID, auth: Consume) -> PartCo
         quantity=reservation.quantity,
         status="CONSUMED",
     )
+    record_write(
+        auth,
+        "parts.consume",
+        "spare_part_reservation",
+        reservation_id,
+        site_id=reservation.site_id,
+        after={"quantity": str(reservation.quantity), "status": "CONSUMED"},
+    )
     auth.db.commit()
     return result
 
@@ -429,6 +463,14 @@ def issue_part(body: PartIssueIn, auth: Issue) -> PartIssueOut:
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     output = PartIssueOut.model_validate(movement, from_attributes=True)
+    record_write(
+        auth,
+        "parts.issue",
+        "spare_part_movement",
+        movement.spare_part_movement_id,
+        site_id=movement.site_id,
+        after={"quantity": str(movement.quantity)},
+    )
     auth.db.commit()
     return output
 
@@ -515,6 +557,14 @@ def receive_part(body: PartReceiptIn, auth: Receive) -> PartReceiptOut:
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     output = PartReceiptOut.model_validate(movement, from_attributes=True)
+    record_write(
+        auth,
+        "parts.receipt",
+        "spare_part_movement",
+        movement.spare_part_movement_id,
+        site_id=movement.site_id,
+        after={"quantity": str(movement.quantity)},
+    )
     auth.db.commit()
     return output
 
@@ -566,6 +616,14 @@ def receive_valued_part(body: ValuedPartReceiptIn, auth: Receive) -> ValuedPartR
             reference=body.reference,
         )
         output = ValuedPartReceiptOut.model_validate(movement, from_attributes=True)
+        record_write(
+            auth,
+            "parts.receipt",
+            "spare_part_movement",
+            movement.spare_part_movement_id,
+            site_id=movement.site_id,
+            after={"quantity": str(movement.quantity)},
+        )
         auth.db.commit()
         return output
     except IntegrityError:
@@ -645,6 +703,14 @@ def issue_valued_part(body: PartIssueIn, auth: Issue) -> ValuedPartIssueOut:
         auth.db.add(movement)
         auth.db.flush()
         output = ValuedPartIssueOut.model_validate(movement, from_attributes=True)
+        record_write(
+            auth,
+            "parts.issue",
+            "spare_part_movement",
+            movement.spare_part_movement_id,
+            site_id=movement.site_id,
+            after={"quantity": str(movement.quantity)},
+        )
         auth.db.commit()
         return output
     except (IntegrityError, ValueError):

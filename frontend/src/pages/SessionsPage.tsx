@@ -74,7 +74,7 @@ export function SessionsPage() {
         </p>
       )}
       <DataState loading={sessions.isLoading} error={sessions.error} empty={rows.length === 0}>
-        <div className="table-wrap">
+        <div className="table-scroll">
           <table>
             <caption className="sr-only">Sessions actives de votre compte</caption>
             <thead>

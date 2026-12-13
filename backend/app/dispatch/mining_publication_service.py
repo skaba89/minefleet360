@@ -24,11 +24,11 @@ def publish_mining_revision(auth: Authorized, *, site_id: UUID, revision_id: UUI
     APPROVED remains evidence only. Operational activation is a later transition.
     """
     scope = evaluate(auth.principal, "dispatch.readiness.publish")
-    if (
-        auth.principal.tenant_kind != "CUSTOMER"
-        or scope is None
-        or "DIRECTION" not in scope.roles_for_site(site_id)
-    ):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
+        raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
+    if "DIRECTION" not in scope.roles_for_site(site_id):
         raise AppError("PERMISSION_DENIED")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")

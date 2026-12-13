@@ -32,12 +32,14 @@ def preview_draft_route(
     operational dispatch authorization.
     """
     scope = evaluate(auth.principal, "dispatch.readiness.read")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or not scope.covers_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
         raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")
     if vehicle is not None and (vehicle.tenant_id != auth.tenant_id or vehicle.site_id != site_id):
-        raise AppError("PERMISSION_DENIED")
+        raise AppError("NOT_FOUND")
     params = {
         "tenant": auth.tenant_id,
         "site": site_id,

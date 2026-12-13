@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.authz.audited import record_write
 from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.db import Base
@@ -100,6 +101,14 @@ def create_draft(body: DraftCreate, auth: Manage) -> DraftOut:
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     result = DraftOut.model_validate(draft, from_attributes=True)
+    record_write(
+        auth,
+        "parts.replenishment.create",
+        "spare_part_replenishment",
+        draft.replenishment_id,
+        site_id=draft.site_id,
+        after={"status": draft.status, "quantity": str(draft.quantity)},
+    )
     auth.db.commit()
     return result
 
@@ -154,6 +163,14 @@ def submit_draft(replenishment_id: uuid.UUID, auth: Manage) -> DraftOut:
         raise AppError("CONFLICT")
     auth.db.refresh(draft)
     result = DraftOut.model_validate(draft, from_attributes=True)
+    record_write(
+        auth,
+        "parts.replenishment.submit",
+        "spare_part_replenishment",
+        draft.replenishment_id,
+        site_id=draft.site_id,
+        after={"status": draft.status, "quantity": str(draft.quantity)},
+    )
     auth.db.commit()
     return result
 
@@ -198,5 +215,13 @@ def decide_replenishment(replenishment_id: uuid.UUID, body: DecisionIn, auth: Ma
         raise AppError("CONFLICT")
     auth.db.refresh(draft)
     result = DraftOut.model_validate(draft, from_attributes=True)
+    record_write(
+        auth,
+        f"parts.replenishment.{body.action.lower()}",
+        "spare_part_replenishment",
+        draft.replenishment_id,
+        site_id=draft.site_id,
+        after={"status": draft.status, "quantity": str(draft.quantity)},
+    )
     auth.db.commit()
     return result

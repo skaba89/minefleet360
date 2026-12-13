@@ -153,6 +153,7 @@ export function MissionDetailPage() {
       <Link className="back" to="/missions">
         ← Missions
       </Link>
+      {!m && <h1>Fiche mission</h1>}
       <DataState loading={mission.isLoading} error={mission.error} empty={!m}>
         {m && (
           <>

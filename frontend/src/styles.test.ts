@@ -34,6 +34,7 @@ it.each([
   ["--accent-text", "--accent"],
   ["--accent-text", "--bad"],
   ["--accent", "--bg"],
+  ["--nav-muted", "#10243e"],
   ["--placeholder", "--surface"],
   ["--placeholder", "#f1f6fe"],
   ["#ffffff", "--marker-moving"],
@@ -50,6 +51,34 @@ it.each([
   ["--focus", "#0d283b"],
 ])("contour %s sur %s : au moins 3:1", (fg, bg) => {
   expect(contrast(fg, bg)).toBeGreaterThanOrEqual(3);
+});
+
+const sources = import.meta.glob<string>("./**/*.tsx", { query: "?raw", import: "default", eager: true });
+const screens = Object.entries(sources).filter(([path]) => !path.includes(".test."));
+
+it("n'utilise aucune classe absente de la feuille de style", () => {
+  // Repères sans style propre ; LoginPage porte sa propre feuille (préfixe « lm- »).
+  const hooks = new Set(["data-loading", "live-fleet", "login-mine"]);
+  const missing = screens.flatMap(([path, source]) =>
+    [...source.matchAll(/className="([^"]+)"/g)]
+      .flatMap((m) => m[1]!.split(/\s+/))
+      .filter((name) => !name.startsWith("lm-") && !hooks.has(name) && !new RegExp(`\\.${name}(?![\\w-])`).test(css))
+      .map((name) => `${path} : ${name}`));
+  expect(screens.length).toBeGreaterThan(50);
+  expect(missing).toEqual([]);
+});
+
+it("affiche chaque message d'erreur écrit à la main avec le style partagé", () => {
+  // IoTRegistryPage : écart connu, fichier réservé à P01/P04 (docs/qa/DESIGN_SYSTEM_AUDIT_P09A.md).
+  const unstyled = screens
+    .filter(([path, source]) => !path.endsWith("/IoTRegistryPage.tsx") && /<p role="alert">/.test(source))
+    .map(([path]) => path);
+  expect(unstyled).toEqual([]);
+});
+
+it("n'utilise aucun emoji ni pictogramme Unicode à la place d'une icône SVG", () => {
+  const found = screens.filter(([, source]) => /[\u2600-\u27BF\u2B00-\u2BFF]|\p{Extended_Pictographic}/u.test(source.replace(/[©®™↔]/g, "")));
+  expect(found.map(([path]) => path)).toEqual([]);
 });
 
 it("n'utilise aucun jeton non défini", () => {

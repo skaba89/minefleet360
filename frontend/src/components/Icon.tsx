@@ -1,4 +1,4 @@
-export type IconName = "dashboard" | "truck" | "gps" | "users" | "assignment" | "mission" | "tool" | "calendar" | "scale" | "chart" | "settings" | "menu" | "shield" | "phone" | "fuel" | "bell";
+export type IconName = "dashboard" | "truck" | "gps" | "users" | "assignment" | "mission" | "tool" | "calendar" | "scale" | "chart" | "settings" | "menu" | "shield" | "phone" | "fuel" | "bell" | "wheel" | "document" | "card" | "check";
 
 const paths: Record<IconName, string> = {
   dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -17,6 +17,10 @@ const paths: Record<IconName, string> = {
   phone: "M7 2h10v20H7z M10 18h4",
   fuel: "M3 21h12 M5 21V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v16 M5 8h8 M14 10h2l3 3v5a2 2 0 0 0 4 0v-6l-3-3",
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4",
+  wheel: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M12 3v6 M12 15v6 M3 12h6 M15 12h6",
+  document: "M6 2h9l4 4v16H6z M14 2v5h5 M9 12h7 M9 16h7",
+  card: "M2 5h20v14H2z M2 10h20 M6 15h4",
+  check: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 12l3 3 5-6",
 };
 
 export function Icon({ name, className = "" }: { name: IconName; className?: string }) {

@@ -309,6 +309,7 @@ export function TyrePage() {
       <Link className="back" to="/pneus">
         ← Pneus
       </Link>
+      {!t && <h1>Fiche pneu</h1>}
       <DataState loading={tyre.isLoading} error={tyre.error} empty={!t}>
         {t && (
           <>
