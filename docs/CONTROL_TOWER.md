@@ -66,6 +66,9 @@ l'ordre (date décroissante, source, identifiant) est total.
 
 ## Performance
 
+> Mesures ci-dessous antérieures au réglage `jit=off`. Sur un volume équivalent, la page 1 passe ensuite à
+> environ 0,35 s ; voir `docs/ops/P02C_IOT_SQL_MEASURES.md`.
+
 Mesure du 2026-12-13 sur la base de test isolée (PostgreSQL réel, RLS active, machine partagée et chargée) :
 une société, un site, 100 000 alertes GPS, 50 000 OT, 100 000 mesures de roue et 20 000 revues, soit
 **23 007 signaux ouverts**.
