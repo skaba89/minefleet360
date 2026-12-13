@@ -34,6 +34,7 @@ Rôles optionnels : `AUDITOR`.
 | [Sociétés clientes](/plateforme/societes) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | [Nouvelle société](/plateforme/nouvelle-societe) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | [État des services](/plateforme/etat) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
+| [Tour de contrôle](/tour-de-controle) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Véhicules](/vehicules) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Échéances documents](/vehicules/echeances) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Flotte GPS](/flotte-gps) | GPS | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -86,6 +87,7 @@ Pages toujours accessibles à tout compte authentifié : Accueil (`/`), Mon comp
 | `/demarrage` | `TenantOnboardingPage` | détail imbriqué (cf. parent) |
 | `/plateforme/nouvelle-societe` | `PlatformCreateTenantPage` | `organization.tenant.create` |
 | `/plateforme/etat` | `PlatformHealthPage` | `organization.tenant.list` |
+| `/tour-de-controle` | `ControlTowerPage` | `supervision.signal.read` |
 | `/vehicules` | `VehiclesPage` | `fleet.vehicle.read` |
 | `/flotte-gps` | `LiveFleetPage` | `fleet.vehicle.read` |
 | `/flotte-gps/zones` | `GeofencesPage` | `fleet.geofence.read` |
@@ -279,25 +281,26 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `iot.registry.manage` | 2a | `POST /iot/gateways`<br>`POST /iot/sensors` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.credential.manage` | 2a | `GET /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials/{credential_id}/revoke` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `iot.review.decide` | 2a | `POST /iot/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-assignees` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `supervision.signal.read` | 2a | `GET /control-tower/signals` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 
 ## 5. Couverture par rôle
 
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 76 | 157 |
-| `DIRECTION` | 46 | 119 |
-| `OPS_MANAGER` | 97 | 218 |
-| `DISPATCHER` | 39 | 94 |
+| `TENANT_ADMIN` | 77 | 158 |
+| `DIRECTION` | 47 | 120 |
+| `OPS_MANAGER` | 98 | 219 |
+| `DISPATCHER` | 40 | 95 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 44 | 122 |
-| `MECHANIC` | 18 | 53 |
-| `STOREKEEPER` | 17 | 50 |
-| `FUEL_MANAGER` | 28 | 63 |
-| `HSE` | 39 | 100 |
-| `FINANCE` | 32 | 72 |
-| `AUDITOR` | 46 | 121 |
+| `WORKSHOP_CHIEF` | 45 | 123 |
+| `MECHANIC` | 19 | 54 |
+| `STOREKEEPER` | 18 | 51 |
+| `FUEL_MANAGER` | 29 | 64 |
+| `HSE` | 40 | 101 |
+| `FINANCE` | 33 | 73 |
+| `AUDITOR` | 47 | 122 |
 
 ## 6. Anomalies détectées mécaniquement
 

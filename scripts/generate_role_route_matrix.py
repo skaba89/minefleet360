@@ -54,6 +54,15 @@ MENU_ENTRIES: list[dict[str, object]] = [
         "source": "Layout.tsx:31",
     },
     {
+        "path": "/tour-de-controle",
+        "label": "Tour de contrôle",
+        "domain": "Flotte",
+        "permissions": ["supervision.signal.read"],
+        "rule": "any",
+        "site_scoped": False,
+        "source": "Layout.tsx",
+    },
+    {
         "path": "/vehicules",
         "label": "Véhicules",
         "domain": "Flotte",

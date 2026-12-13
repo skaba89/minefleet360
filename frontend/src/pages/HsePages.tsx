@@ -365,6 +365,7 @@ export function HseIncidentPage() {
       <Link className="back" to="/hse">
         ← Sécurité (HSE)
       </Link>
+      {!i && <h1>Fiche incident</h1>}
       <DataState loading={incident.isLoading} error={incident.error} empty={!i}>
         {i && (
           <>
@@ -634,7 +635,7 @@ export function ActionsTable({
     setDeciding(null);
     onChanged();
   }
-  if (actions.length === 0) return <p className="muted">Aucune action corrective.</p>;
+  if (actions.length === 0) return <p className="empty-state">Aucune action corrective.</p>;
   return (
     <>
       {error !== null && <ErrorMessage error={error} />}

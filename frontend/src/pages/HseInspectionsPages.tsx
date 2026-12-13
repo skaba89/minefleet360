@@ -425,6 +425,7 @@ export function HseInspectionPage() {
       <Link className="back" to="/hse/inspections">
         ← Inspections
       </Link>
+      {!i && <h1>Fiche inspection</h1>}
       <DataState loading={inspection.isLoading} error={inspection.error} empty={!i}>
         {i && (
           <>

@@ -181,7 +181,7 @@ def test_preview_postgis_and_isolation(api: Api) -> None:
         assert preview(first, site, site, vehicle) == MiningRoute((a, b, c), 200, 40, tuple(segment_ids[1:]))
         with pytest.raises(AppError) as error:
             preview(first, first.sites["S2"], site)
-        assert error.value.code == "PERMISSION_DENIED"
+        assert error.value.code == "NOT_FOUND"
         with pytest.raises(AppError) as error:
             preview(first, first.sites["S2"], first.sites["S2"])
         assert error.value.code == "NOT_FOUND"

@@ -71,7 +71,7 @@ def test_mining_review_decision_storage(api: Api) -> None:
         assert error.value.code == "NOT_FOUND"
         with pytest.raises(AppError) as error:
             history(site=tenant.sites["S2"])
-        assert error.value.code == "PERMISSION_DENIED"
+        assert error.value.code == "NOT_FOUND"
         with pytest.raises(AppError) as error:
             history(replace(auth, principal=replace(principal, mfa_enrollment_pending=True)))
         assert error.value.code == "MFA_ENROLLMENT_REQUIRED"

@@ -35,16 +35,20 @@ def _bounded(value: str, limit: int) -> str:
 
 def _require_record(auth: Authorized, site_id: UUID) -> None:
     scope = evaluate(auth.principal, "dispatch.readiness.record")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or not scope.covers_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
         raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")
 
 
 def _require_approve(auth: Authorized, site_id: UUID) -> None:
     scope = evaluate(auth.principal, "dispatch.readiness.approve")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or not scope.covers_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
         raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")
 

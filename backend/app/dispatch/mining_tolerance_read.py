@@ -45,8 +45,10 @@ class SurveyorSummary:
 def _require_site_read(auth: Authorized, site_id: UUID, limit: int) -> None:
     """Garde commune des lectures readiness du site : permission, limite, existence."""
     scope = evaluate(auth.principal, "dispatch.readiness.read")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or not scope.covers_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
         raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")
     if not 1 <= limit <= 100:

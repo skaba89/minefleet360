@@ -67,6 +67,7 @@ export function DriverDetailPage() {
       <Link className="back" to="/conducteurs">
         ← Conducteurs
       </Link>
+      {!d && <h1>Fiche conducteur</h1>}
       <DataState loading={driver.isLoading} error={driver.error} empty={!d}>
         {d && (
           <>

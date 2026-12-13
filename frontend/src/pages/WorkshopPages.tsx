@@ -314,6 +314,7 @@ export function WorkOrderPage() {
       <Link className="back" to="/atelier">
         ← Atelier
       </Link>
+      {!o && <h1>Ordre de travail</h1>}
       <DataState loading={order.isLoading} error={order.error} empty={!o}>
         {o && (
           <>

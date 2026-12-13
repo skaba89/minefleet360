@@ -31,7 +31,13 @@ def get_engine() -> Engine:
         settings = get_settings()
         _engine = create_engine(
             settings.database_url(),
-            connect_args={"options": f"-c lock_timeout={settings.db_lock_timeout_ms}"},
+            connect_args={
+                # psycopg prépare les requêtes répétées ; après dix appels sur une connexion, PostgreSQL
+                # peut figer un plan générique aveugle aux bornes de dates et à la sélectivité par
+                # tenant : lectures IoT mesurées de 30 à 480 ms (docs/ops/P02C_IOT_SQL_MEASURES.md).
+                "options": f"-c lock_timeout={settings.db_lock_timeout_ms}"
+                " -c plan_cache_mode=force_custom_plan"
+            },
             pool_pre_ping=True,
             hide_parameters=True,  # jamais de valeur (PII) dans les messages d'exception (SEC1B-01)
             pool_reset_on_return="rollback",

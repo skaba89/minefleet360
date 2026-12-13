@@ -20,7 +20,7 @@ function normalizeModuleSearch(value: string): string {
 
 function moduleDomain(path: string): string {
   if (path.startsWith("/plateforme")) return "Plateforme SaaS";
-  if (/^\/(vehicules|flotte-gps|mon-suivi|conducteurs|affectations|missions|pesees|mine)(\/|$)/.test(path)) return "Exploitation & flotte";
+  if (/^\/(tour-de-controle|vehicules|flotte-gps|mon-suivi|conducteurs|affectations|missions|pesees|mine)(\/|$)/.test(path)) return "Exploitation & flotte";
   if (/^\/(atelier|maintenance|carburant|iot|pneus|pieces)(\/|$)/.test(path)) return "Maintenance & équipements";
   if (/^\/(hse|juridique)(\/|$)/.test(path)) return "Sécurité & conformité";
   if (/^\/(couts|indicateurs)(\/|$)/.test(path)) return "Performance & coûts";
@@ -65,6 +65,7 @@ export function Layout() {
     { to: "/abonnement", text: "Abonnement", show: can(me.grants, "billing.subscription.read") },
     { to: "/demarrage", text: "Démarrage", show: can(me.grants, "organization.tenant.read") },
     { to: "/factures", text: "Factures", show: can(me.grants, "billing.invoice.read") },
+    { to: "/tour-de-controle", text: "Tour de contrôle", show: can(me.grants, "supervision.signal.read") },
     { to: "/vehicules", text: "Véhicules", show: can(me.grants, "fleet.vehicle.read") },
     { to: "/vehicules/echeances", text: "Échéances documents", show: can(me.grants, "fleet.document.read") },
     { to: "/flotte-gps", text: "Flotte GPS", show: can(me.grants, "fleet.vehicle.read") },
@@ -114,6 +115,7 @@ export function Layout() {
   const iconFor = (to: string): IconName => {
     if (to.startsWith("/plateforme") || to.startsWith("/administration")) return "settings";
     if (to.startsWith("/flotte-gps")) return "gps";
+    if (to === "/tour-de-controle") return "bell";
     if (to === "/mon-suivi") return "phone";
     if (to.startsWith("/vehicules")) return "truck";
     if (to.startsWith("/conducteurs")) return "users";
@@ -124,6 +126,10 @@ export function Layout() {
     if (to.startsWith("/hse")) return "shield";
     if (to.startsWith("/pesees") || to.startsWith("/mine")) return "scale";
     if (to.startsWith("/indicateurs") || to.startsWith("/couts")) return "chart";
+    if (to.startsWith("/iot")) return "wheel";
+    if (to.startsWith("/juridique") || to.startsWith("/factures")) return "document";
+    if (to.startsWith("/abonnement")) return "card";
+    if (to.startsWith("/demarrage")) return "check";
     return "calendar";
   };
   return (
@@ -210,7 +216,7 @@ export function Layout() {
               const group = visibleLinks.filter((l) => moduleDomain(l.to) === domain);
               if (!group.length) return null;
               return <div key={domain} role="group" aria-label={domain}>
-                <p style={{ color: "#c3d3e6", fontSize: ".72rem", fontWeight: 650, margin: ".8rem .8rem .25rem" }}>{domain}</p>
+                <p className="nav-domain">{domain}</p>
                 {group.map((l) => (
                 // Lien exact si une sous-page a son propre lien (Flotte GPS / Alertes GPS, Atelier / Fiabilité).
                 <NavLink key={l.to} to={l.to} end={links.some((o) => o.to.startsWith(`${l.to}/`))} onClick={() => { setMenuOpen(false); setModuleSearch(""); }}>
