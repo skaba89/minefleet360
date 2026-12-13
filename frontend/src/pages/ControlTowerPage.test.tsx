@@ -18,7 +18,7 @@ const signal = (extra: Partial<Signal>): Signal => ({
   source: "GPS_ALERT", signal_id: "g1", category: "GEOLOCATION", nature: "TECHNICAL_ANOMALY", code: "OVERSPEED",
   reference: null, severity: null, state: "NEW", source_state: "ONGOING", site_id: "s1", vehicle_id: "v1",
   vehicle_fleet_number: "CAM-1", immobilizing: null, responsible: { status: "UNTRACKED", user_id: null, display_name: null },
-  occurred_at: "2026-12-12T08:00:00Z", provenance: null, link: "/flotte-gps/alertes", ...extra,
+  occurred_at: "2026-12-12T08:00:00Z", due_at: null, overdue: false, provenance: null, link: "/flotte-gps/alertes", ...extra,
 });
 const source = (extra: Partial<SourceCoverage>): SourceCoverage => ({
   source: "GPS_ALERT", category: "GEOLOCATION", nature: "TECHNICAL_ANOMALY", status: "AVAILABLE", covered_site_ids: null, ...extra,
@@ -27,9 +27,9 @@ const reply = (items: Signal[], sources: SourceCoverage[] = [source({})], total 
   vi.mocked(read).mockResolvedValue({ items, sources, total, page: 1, page_size: 25, generated_at: "2026-12-13T10:00:00Z" } as never);
 const lastQuery = () => (vi.mocked(read).mock.lastCall![1] as { query: Record<string, unknown> }).query;
 
-function show() {
+function show(url = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  render(<QueryClientProvider client={client}><MemoryRouter><ControlTowerPage /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]}><ControlTowerPage /></MemoryRouter></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -94,6 +94,24 @@ it("nomme les échéances, pneus, documents, actions HSE et positions refusées"
   ]);
   expect(within(cards[2]!).getByText("(Échu, non renouvelé)")).toBeTruthy();
   expect(within(cards[1]!).getByRole("link").textContent).toBe("Ouvrir la fiche du pneu");
+});
+
+it("montre l'échéance du module et filtre les retards", async () => {
+  reply([
+    signal({ source: "WORK_ORDER", signal_id: "o1", category: "MAINTENANCE", nature: "DECLARED_INCIDENT", code: "BRAKES", due_at: "2026-12-12T16:30:00Z", overdue: true }),
+    signal({ source: "HSE_ACTION", signal_id: "a1", category: "HSE", nature: "DEADLINE", code: "ACTION_OVERDUE", due_at: "2026-12-11T00:00:00Z", overdue: true }),
+    signal({}),
+  ]);
+  show("/tour-de-controle?responsable=moi");
+  const cards = within(await screen.findByRole("list", { name: "Signaux ouverts" })).getAllByRole("listitem").map((c) => c.textContent);
+  expect(lastQuery()).toMatchObject({ responsible_user_id: "u1" });
+  expect(cards[0]).toContain("En retard");
+  expect(cards[0]).toContain("Échéance (site)12/12/2026 16:30");
+  expect(cards[1]).toContain("Échéance (site)10/12/2026É"); // échue le 11 à 0 h : date limite du 10
+  expect(cards[2]).toContain("Aucune date enregistrée");
+  expect(cards[2]).not.toContain("En retard");
+  fireEvent.click(screen.getByLabelText("En retard sur une échéance enregistrée"));
+  await waitFor(() => expect(lastQuery()).toMatchObject({ overdue_only: true, page: 1 }));
 });
 
 it("annonce les sources non lues au lieu de laisser croire à zéro signal", async () => {

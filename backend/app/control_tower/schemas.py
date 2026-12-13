@@ -63,6 +63,10 @@ class SignalOut(BaseModel):
     immobilizing: bool | None
     responsible: SignalResponsible
     occurred_at: datetime
+    # Échéance déjà enregistrée par le module d'origine : instant à partir duquel elle est dépassée (à l'heure
+    # du site pour une date). Absente si le module n'en a pas ; la tour n'en fixe aucune.
+    due_at: datetime | None
+    overdue: bool
     provenance: Literal["PHYSICAL", "SIMULATED"] | None
     # Écran du module d'origine, seul lieu de traitement.
     link: str

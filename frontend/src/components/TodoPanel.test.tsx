@@ -7,7 +7,7 @@ import { read } from "../api/client";
 import { TodoPanel } from "./TodoPanel";
 
 let grants: { role_code: string; scope_type: string; site_id: string | null }[] = [];
-vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ grants }) }));
+vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ grants, user_account_id: "u1" }) }));
 vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: null }) }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), read: vi.fn() }));
 
@@ -49,6 +49,16 @@ it("le chef d'atelier voit les demandes à valider et les pneus en alerte", asyn
   const client = show();
   expect(await screen.findByText("3 demande(s) d'intervention à valider")).toBeTruthy();
   expect(screen.getByText("4 pneu(s) en alerte (usure, pression ou contrôle en retard)")).toBeTruthy();
+  client.clear();
+});
+
+it("compte les signaux dont la personne est responsable et ouvre la tour filtrée", async () => {
+  grants = [{ role_code: "MECHANIC", scope_type: "SITE", site_id: "s1" }];
+  vi.mocked(read).mockImplementation((async (path: string, options?: { query?: Record<string, unknown> }) =>
+    ({ total: path === "/control-tower/signals" && options?.query?.responsible_user_id === "u1" ? 5 : 0 })) as never);
+  const client = show();
+  const link = await screen.findByRole("link", { name: "5 signal(aux) ouvert(s) dont vous êtes responsable" });
+  expect(link.getAttribute("href")).toBe("/tour-de-controle?responsable=moi");
   client.clear();
 });
 

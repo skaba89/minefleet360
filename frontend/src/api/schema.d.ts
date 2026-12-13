@@ -10234,6 +10234,8 @@ export interface components {
             category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT";
             /** Code */
             code: string | null;
+            /** Due At */
+            due_at: string | null;
             /** Immobilizing */
             immobilizing: boolean | null;
             /** Link */
@@ -10248,6 +10250,8 @@ export interface components {
              * Format: date-time
              */
             occurred_at: string;
+            /** Overdue */
+            overdue: boolean;
             /** Provenance */
             provenance: ("PHYSICAL" | "SIMULATED") | null;
             /** Reference */
@@ -13233,6 +13237,7 @@ export interface operations {
                 severity?: ("CRITICAL" | "HIGH" | "MEDIUM" | "NORMAL" | "LOW") | "NONE" | null;
                 state?: ("NEW" | "IN_PROGRESS" | "UNTRACKED") | null;
                 responsible_user_id?: string | null;
+                overdue_only?: boolean;
                 occurred_from?: string | null;
                 occurred_to?: string | null;
                 page?: number;

@@ -58,6 +58,24 @@ Le champ `sources` de la réponse décrit la couverture réelle :
 | `NO_DATA` | aucune mesure GPS ou de roue reçue (quarantaine GPS comprise) : l'absence de signal ne prouve rien |
 | `NOT_AUTHORIZED` | permission absente sur ce périmètre |
 
+## Échéances (P03-C)
+
+`due_at` reprend l'échéance **déjà enregistrée** par le module ; la tour n'en fixe et n'en déduit aucune.
+
+| Source | Échéance |
+|---|---|
+| Atelier | remise en service prévue, saisie à l'approbation ou à l'affectation |
+| Entretien | date de l'échéance ; aucune si elle porte sur un compteur |
+| Action HSE, document | date limite, échue le lendemain à 0 h, heure du site |
+| Pneu | contrôle périodique dépassé seulement |
+
+`overdue` compare cette échéance à l'instant de lecture ; `overdue_only=true` ne garde que les retards. Les alertes
+GPS, revues de roue, anomalies et stocks de carburant et incidents HSE n'enregistrent aucune échéance : l'écran le dit
+(« Aucune date enregistrée ») et **ils n'apparaissent pas dans le filtre des retards, même anciens**. Aucun délai,
+rappel ou escalade n'est ajouté : ces règles restent à fixer par l'exploitant.
+
+L'accueil indique à chacun le nombre de signaux dont il est responsable et ouvre la tour déjà filtrée.
+
 ## Filtres et pagination
 
 Site, engin (identifiant ou n° de parc), catégorie, nature, criticité (`NONE` : non attribuée), état, responsable
