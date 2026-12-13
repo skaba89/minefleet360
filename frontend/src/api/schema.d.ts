@@ -1495,6 +1495,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iot/sensors/{sensor_id}/review-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sensor Review Assignees
+         * @description Comptes actifs habilités à décider sur le site du capteur : identifiant et nom seulement.
+         */
+        get: operations["sensor_review_assignees_api_v1_iot_sensors__sensor_id__review_assignees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iot/sensors/{sensor_id}/review-decisions": {
         parameters: {
             query?: never;
@@ -1502,8 +1522,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sensor Review Decisions */
+        /**
+         * Sensor Review Decisions
+         * @description Décisions les plus récentes, en ordre chronologique. En-tête `X-Result-Truncated` si tronqué.
+         */
         get: operations["sensor_review_decisions_api_v1_iot_sensors__sensor_id__review_decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iot/sensors/{sensor_id}/review-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sensor Review States
+         * @description État courant de chaque observation, calculé sur tout son historique de décisions.
+         */
+        get: operations["sensor_review_states_api_v1_iot_sensors__sensor_id__review_states_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9465,6 +9508,23 @@ export interface components {
             /** Sites */
             sites: components["schemas"]["SiteMargin"][];
         };
+        /** ReviewAssignee */
+        ReviewAssignee: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * User Account Id
+             * Format: uuid
+             */
+            user_account_id: string;
+        };
+        /** ReviewAssigneeDirectory */
+        ReviewAssigneeDirectory: {
+            /** Items */
+            items: components["schemas"]["ReviewAssignee"][];
+            /** Truncated */
+            truncated: boolean;
+        };
         /** ReviewDecisionCreate */
         ReviewDecisionCreate: {
             /**
@@ -11894,6 +11954,69 @@ export interface components {
              * @constant
              */
             source_kind: "PHYSICAL";
+        };
+        /** WheelReviewState */
+        WheelReviewState: {
+            /** Acknowledged */
+            acknowledged: boolean;
+            /** Assignee Display Name */
+            assignee_display_name?: string | null;
+            /** Assignee Eligible */
+            assignee_eligible?: boolean | null;
+            /** Assignee User Id */
+            assignee_user_id: string | null;
+            /** Assignment Decision Id */
+            assignment_decision_id: string | null;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+            /** Last Decision At */
+            last_decision_at: string | null;
+            /**
+             * Measured At
+             * Format: date-time
+             */
+            measured_at: string;
+            /**
+             * Measurement Id
+             * Format: uuid
+             */
+            measurement_id: string;
+            /** Resolution Code */
+            resolution_code: ("PRESSURE_CORRECTED" | "TYRE_REPLACED" | "WHEEL_RETIGHTENED" | "SENSOR_FAULT_CONFIRMED" | "FALSE_ALARM_VERIFIED" | "REFERRED_TO_MAINTENANCE") | null;
+            /**
+             * Review Code
+             * @enum {string}
+             */
+            review_code: "SIGNAL_REVIEW" | "INVALID_PRESSURE" | "LOW_PRESSURE" | "HIGH_PRESSURE" | "INVALID_TEMPERATURE" | "HIGH_TEMPERATURE" | "LOOSENING_REVIEW";
+            /**
+             * Sensor Id
+             * Format: uuid
+             */
+            sensor_id: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Source Kind
+             * @constant
+             */
+            source_kind: "PHYSICAL";
+            /** Status */
+            status: ("QUALIFIED" | "ASSIGNED" | "REASSIGNED" | "ACKNOWLEDGED" | "RESOLVED") | null;
+            /** Version */
+            version: number;
+        };
+        /** WheelReviewStates */
+        WheelReviewStates: {
+            /** Items */
+            items: components["schemas"]["WheelReviewState"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /** WorkOrderCreate */
         WorkOrderCreate: {
@@ -15829,7 +15952,80 @@ export interface operations {
             };
         };
     };
+    sensor_review_assignees_api_v1_iot_sensors__sensor_id__review_assignees_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                sensor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewAssigneeDirectory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sensor_review_decisions_api_v1_iot_sensors__sensor_id__review_decisions_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                sensor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WheelReviewDecision"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sensor_review_states_api_v1_iot_sensors__sensor_id__review_states_get: {
         parameters: {
             query: {
                 start: string;
@@ -15852,7 +16048,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WheelReviewDecision"][];
+                    "application/json": components["schemas"]["WheelReviewStates"];
                 };
             };
             /** @description Validation Error */

@@ -20,16 +20,14 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.audit.contracts import record
-from app.authz.dependencies import Authorized, load_grants
-from app.authz.principal import Principal, evaluate
+from app.authz.dependencies import Authorized
 from app.core.errors import AppError
 from app.core.http import StrictModel
-from app.identity.models import UserAccount
-from app.iot.models import IoTSensor
+from app.iot.review_assignees import eligible_assignees, sensor_site_in_scope
 
 ReviewCode = Literal[
     "SIGNAL_REVIEW",
@@ -138,17 +136,20 @@ def record_review_decision(auth: Authorized, body: ReviewDecisionCreate) -> Whee
         ),
         params,
     )
-    if body.assignee_user_id is not None and not _eligible_assignee(
-        auth, body.assignee_user_id, visible.site_id
-    ):
-        raise AppError("NOT_FOUND", details=[{"field": "assignee_user_id"}])
     history = _History(_existing(auth, body.measurement_id, body.review_code))
     replayed = history.replay(body)
+    if replayed:
+        # Réponse perdue puis requête renvoyée : la décision est acquise, même si l'affectataire a
+        # perdu ses droits entre-temps (signalé par l'état courant, jamais par l'historique).
+        return replayed
+    if body.assignee_user_id is not None and not eligible_assignees(
+        auth, visible.site_id, [body.assignee_user_id]
+    ):
+        # Même réponse pour un compte étranger, inactif ou non habilité : aucun oracle sur ses droits.
+        raise AppError("NOT_FOUND", details=[{"field": "assignee_user_id"}])
     if replayed is False:
         # Pour REASSIGNED, l'affectation nommée a déjà été remplacée autrement : vue périmée.
         raise AppError("VERSION_CONFLICT" if body.action == "REASSIGNED" else "CONFLICT")
-    if replayed is not None:
-        return replayed
     assignment_decision_id = _check_transition(auth, body, history)
     decision_id = uuid4()
     recorded_at = auth.clock.now()
@@ -256,23 +257,25 @@ def _check_transition(auth: Authorized, body: ReviewDecisionCreate, history: _Hi
     return None
 
 
-def list_sensor_review_decisions(
-    auth: Authorized, *, sensor_id: UUID, start: datetime, end: datetime, limit: int = 100
-) -> list[WheelReviewDecision]:
-    if auth.scope.permission != "iot.registry.read":
-        raise AppError("PERMISSION_DENIED")
+def check_window(start: datetime, end: datetime, limit: int) -> None:
     if start.utcoffset() is None or end.utcoffset() is None or start >= end or not 1 <= limit <= 500:
         raise AppError("VALIDATION_ERROR")
     if end.astimezone(UTC) - start.astimezone(UTC) > timedelta(days=31):
         raise AppError("VALIDATION_ERROR")
-    query = select(IoTSensor.site_id).where(
-        IoTSensor.tenant_id == auth.tenant_id, IoTSensor.sensor_id == sensor_id
-    )
-    if not auth.scope.tenant_wide:
-        query = query.where(IoTSensor.site_id.in_(auth.scope.site_ids))
-    site_id = auth.db.scalar(query)
-    if site_id is None:
-        raise AppError("NOT_FOUND")
+
+
+def list_sensor_review_decisions(
+    auth: Authorized, *, sensor_id: UUID, start: datetime, end: datetime, limit: int = 100, offset: int = 0
+) -> tuple[list[WheelReviewDecision], bool]:
+    """Décisions les plus RÉCENTES, en ordre chronologique ; vrai s'il en reste de plus anciennes.
+
+    `offset` saute les décisions les plus récentes pour remonter l'historique page par page. Une
+    décision ajoutée entre deux pages peut être relue, jamais sautée (journal append-only).
+    """
+    if auth.scope.permission != "iot.registry.read":
+        raise AppError("PERMISSION_DENIED")
+    check_window(start, end, limit)
+    site_id = sensor_site_in_scope(auth, sensor_id)
     rows = auth.db.execute(
         text(
             "SELECT d.decision_id, d.measurement_id, d.site_id, d.review_code, d.action, "
@@ -287,7 +290,7 @@ def list_sensor_review_decisions(
             "WHERE d.tenant_id = :tenant AND m.sensor_id = :sensor AND m.site_id = :site "
             "AND m.source_kind = 'PHYSICAL' "
             "AND e.evaluated_at >= :start AND e.evaluated_at < :end "
-            "ORDER BY d.recorded_at, d.decision_id LIMIT :limit"
+            "ORDER BY d.recorded_at DESC, d.decision_id DESC LIMIT :fetched OFFSET :offset"
         ),
         {
             "tenant": auth.tenant_id,
@@ -295,36 +298,12 @@ def list_sensor_review_decisions(
             "site": site_id,
             "start": start,
             "end": end,
-            "limit": limit,
+            "fetched": limit + 1,
+            "offset": offset,
         },
     ).mappings()
-    return [WheelReviewDecision.model_validate(dict(row)) for row in rows]
-
-
-def _eligible_assignee(auth: Authorized, user_id: UUID, site_id: UUID) -> bool:
-    """Compte actif du tenant détenant lui-même `iot.review.decide` sur le site de l'anomalie.
-
-    Même réponse pour un compte étranger, inactif ou non habilité : aucun oracle sur les droits d'autrui.
-    """
-    active = auth.db.scalar(
-        select(UserAccount.user_account_id).where(
-            UserAccount.user_account_id == user_id,
-            UserAccount.tenant_id == auth.tenant_id,
-            UserAccount.status == "ACTIVE",
-            UserAccount.anonymized_at.is_(None),
-        )
-    )
-    if active is None:
-        return False
-    assignee = Principal(
-        user_id=user_id,
-        tenant_id=auth.tenant_id,
-        tenant_kind=auth.principal.tenant_kind,
-        session_id=auth.principal.session_id,
-        grants=load_grants(auth.db, user_id, auth.clock),
-    )
-    scope = evaluate(assignee, "iot.review.decide")
-    return scope is not None and scope.covers_site(site_id)
+    latest = [WheelReviewDecision.model_validate(dict(row)) for row in rows]
+    return latest[:limit][::-1], len(latest) > limit
 
 
 def _existing(auth: Authorized, measurement_id: UUID, review_code: str) -> list[WheelReviewDecision]:

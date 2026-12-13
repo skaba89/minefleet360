@@ -6,11 +6,12 @@ le test d'inventaire (ST-01) vérifie la concordance route ↔ authz_matrix.yaml
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import Depends, Header, Request
 from fastapi.dependencies.models import Dependant
-from sqlalchemy import any_, literal, or_, select
+from sqlalchemy import ColumnElement, any_, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.audit.contracts import record_detached
@@ -61,14 +62,20 @@ ClockDep = Annotated[Clock, Depends(get_clock)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
+def active_assignment(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    """Attribution de rôle en vigueur : ni révoquée, ni future, ni expirée."""
+    return (
+        UserRoleAssignment.revoked_at.is_(None),
+        UserRoleAssignment.valid_from <= now,
+        (UserRoleAssignment.valid_to.is_(None)) | (UserRoleAssignment.valid_to > now),
+    )
+
+
 def load_grants(db: Session, user_id: uuid.UUID, clock: Clock) -> tuple[Grant, ...]:
-    now = clock.now()
     rows = db.execute(
         select(UserRoleAssignment.role_code, UserRoleAssignment.scope_type, UserRoleAssignment.site_id).where(
             UserRoleAssignment.user_account_id == user_id,
-            UserRoleAssignment.revoked_at.is_(None),
-            UserRoleAssignment.valid_from <= now,
-            (UserRoleAssignment.valid_to.is_(None)) | (UserRoleAssignment.valid_to > now),
+            *active_assignment(clock.now()),
         )
     ).all()
     return tuple(Grant(r.role_code, r.scope_type, r.site_id) for r in rows)

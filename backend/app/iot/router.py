@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import func, select
 
 from app.authz.dependencies import Authorized, Require
@@ -15,6 +15,7 @@ from app.iot.history_access import authorized_wheel_history
 from app.iot.history_projection import WheelHistoryPoint
 from app.iot.models import IoTGateway, IoTManufacturer, IoTSensor
 from app.iot.review_access import authorized_sensor_reviews
+from app.iot.review_assignees import ReviewAssigneeDirectory, list_review_assignees
 from app.iot.review_decision import (
     ReviewDecisionCreate,
     WheelReviewDecision,
@@ -22,6 +23,7 @@ from app.iot.review_decision import (
     record_review_decision,
 )
 from app.iot.review_projection import WheelReviewEvent
+from app.iot.review_state import WheelReviewStates, list_sensor_review_states
 from app.iot.schemas import (
     GatewayCreate,
     GatewayOut,
@@ -131,11 +133,40 @@ def sensor_reviews(
 def sensor_review_decisions(
     sensor_id: UUID,
     auth: Read,
+    response: Response,
     start: datetime,
     end: datetime,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[WheelReviewDecision]:
-    return list_sensor_review_decisions(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)
+    """Décisions les plus récentes, en ordre chronologique. En-tête `X-Result-Truncated` si tronqué."""
+    rows, truncated = list_sensor_review_decisions(
+        auth, sensor_id=sensor_id, start=start, end=end, limit=limit, offset=offset
+    )
+    response.headers["X-Result-Truncated"] = "true" if truncated else "false"
+    return rows
+
+
+@router.get("/sensors/{sensor_id}/review-states", response_model=WheelReviewStates)
+def sensor_review_states(
+    sensor_id: UUID,
+    auth: Read,
+    start: datetime,
+    end: datetime,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> WheelReviewStates:
+    """État courant de chaque observation, calculé sur tout son historique de décisions."""
+    return list_sensor_review_states(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)
+
+
+@router.get("/sensors/{sensor_id}/review-assignees", response_model=ReviewAssigneeDirectory)
+def sensor_review_assignees(
+    sensor_id: UUID,
+    auth: Decide,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> ReviewAssigneeDirectory:
+    """Comptes actifs habilités à décider sur le site du capteur : identifiant et nom seulement."""
+    return list_review_assignees(auth, sensor_id=sensor_id, limit=limit)
 
 
 @router.post("/review-decisions", response_model=WheelReviewDecision)
