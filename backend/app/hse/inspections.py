@@ -673,11 +673,15 @@ def ingest_evidence(
         # Le type annoncé doit correspondre au contenu réel (pas de fichier déguisé en image).
         raise AppError("VALIDATION_ERROR", details=[{"field": "body", "type": "signature_mismatch"}])
     ((column, parent_id),) = parent.items()
-    count = auth.db.execute(
-        select(func.count()).select_from(HseEvidence).where(getattr(HseEvidence, column) == parent_id)
-    ).scalar_one()
-    if count >= MAX_EVIDENCE_PER_INSPECTION:
-        raise AppError("VALIDATION_ERROR", details=[{"field": "body", "type": "too_many"}])
+
+    def check_limit() -> None:
+        count = auth.db.execute(
+            select(func.count()).select_from(HseEvidence).where(getattr(HseEvidence, column) == parent_id)
+        ).scalar_one()
+        if count >= MAX_EVIDENCE_PER_INSPECTION:
+            raise AppError("VALIDATION_ERROR", details=[{"field": "body", "type": "too_many"}])
+
+    check_limit()
     store, scanner = _store_and_scanner()
     # L'adaptateur ClamAV ne lève pas : toute panne réseau ou réponse inattendue vaut ERROR (fail-closed).
     verdict = scanner.scan(content)
@@ -688,6 +692,12 @@ def ingest_evidence(
         raise AppError("VALIDATION_ERROR", details=[{"field": "body", "type": "malware"}])
     if verdict != ScanVerdict.CLEAN:
         raise AppError("SERVICE_BUSY")
+    # Après l'analyse (longue) et avant tout stockage : des envois simultanés sont comptés un par un.
+    auth.db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended('hse.evidence:' || :parent, 0))"),
+        {"parent": str(parent_id)},
+    )
+    check_limit()
     digest = hashlib.sha256(content).hexdigest()
     evidence_id = uuid.uuid4()
     key = f"hse/{auth.tenant_id}/{evidence_id}.{extension}"

@@ -337,3 +337,33 @@ def test_parallel_guesses_do_not_exceed_the_limit(client: TestClient, api: Api) 
         th.join()
     assert statuses.count(401) <= get_settings().login_max_failures
     assert statuses.count(429) >= 12 - get_settings().login_max_failures
+
+
+def test_failed_sensitive_operations_are_audited(client: TestClient, api: Api) -> None:
+    """P10-B : deviner le mot de passe ou le code depuis une session ouverte laisse une trace."""
+    t = api.tenant()
+    user = api.user(t, "DISPATCHER", "SITE", "S1")
+
+    def reasons(action: str) -> list[str]:
+        events = client.get(f"{API}/audit-events", headers=t.admin.headers, params={"action": action})
+        assert events.status_code == 200, events.text
+        return [e["reason"] for e in events.json()["items"] if e["outcome"] == "FAILURE"]
+
+    setup = client.post(f"{API}/me/mfa/setup", headers=user.headers, json={"password": "faux-mot-de-passe"})
+    assert setup.status_code == 401
+    assert reasons("user.mfa_setup_start") == ["INVALID_CREDENTIALS"]
+    started = client.post(f"{API}/me/mfa/setup", headers=user.headers, json={"password": PASSWORD})
+    assert started.status_code == 200
+    confirm = client.post(f"{API}/me/mfa/confirm", headers=user.headers, json={"code": "000000"})
+    assert confirm.json()["code"] == "MFA_CODE_INVALID"
+    assert reasons("user.mfa_enable") == ["MFA_CODE_INVALID"]
+    _enroll(client, user.headers)
+    recovery = client.post(f"{API}/me/mfa/recovery-codes", headers=user.headers, json={"code": "000000"})
+    assert recovery.json()["code"] == "MFA_CODE_INVALID"
+    assert reasons("user.mfa_recovery_regenerate") == ["MFA_CODE_INVALID"]
+    disable = client.post(
+        f"{API}/me/mfa/disable", headers=user.headers, json={"password": "faux", "code": "000000"}
+    )
+    assert disable.status_code == 401
+    assert reasons("user.mfa_disable") == ["INVALID_CREDENTIALS"]
+    assert client.get(f"{API}/me/mfa", headers=user.headers).json()["enabled"] is True

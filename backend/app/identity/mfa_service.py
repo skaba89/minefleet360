@@ -84,16 +84,42 @@ def _new_recovery(user: UserAccount, settings: Settings) -> list[str]:
     return codes
 
 
+def _refuse(
+    auth: Authorized, *, action: str, reason: str, key: str, now: datetime, limiters: AuthLimiters
+) -> AppError:
+    """Échec compté et audité : des essais depuis une session volée doivent laisser une trace."""
+    limiters.tokens.record_failure(key, now)
+    record(
+        auth.db,
+        tenant_id=auth.tenant_id,
+        action=action,
+        entity_type="user_account",
+        entity_id=auth.user_id,
+        actor_user_id=auth.user_id,
+        outcome="FAILURE",
+        reason=reason,
+    )
+    auth.db.commit()
+    return AppError(reason)
+
+
 def _check_totp(
-    user: UserAccount, code: str, *, now: datetime, settings: Settings, key: str, limiters: AuthLimiters
+    auth: Authorized,
+    user: UserAccount,
+    code: str,
+    *,
+    action: str,
+    now: datetime,
+    settings: Settings,
+    key: str,
+    limiters: AuthLimiters,
 ) -> None:
     """Code TOTP de l'utilisateur connecté (opérations sensibles) : limité et anti-rejeu."""
     if limiters.tokens.is_blocked(key, now):
         raise _rate_limited(settings)
     step = totp.verify(_active_secret(user, settings), code, now, last_step=user.mfa_last_step)
     if step is None:
-        limiters.tokens.record_failure(key, now)
-        raise AppError("MFA_CODE_INVALID")
+        raise _refuse(auth, action=action, reason="MFA_CODE_INVALID", key=key, now=now, limiters=limiters)
     user.mfa_last_step = step
     limiters.tokens.reset(key)
 
@@ -124,8 +150,14 @@ def start_setup(
     if limiters.tokens.is_blocked(key, now):
         raise _rate_limited(settings)
     if not verify_password(user.password_hash, password):
-        limiters.tokens.record_failure(key, now)
-        raise AppError("INVALID_CREDENTIALS")
+        raise _refuse(
+            auth,
+            action="user.mfa_setup_start",
+            reason="INVALID_CREDENTIALS",
+            key=key,
+            now=now,
+            limiters=limiters,
+        )
     limiters.tokens.reset(key)
     secret = totp.new_secret()
     user.mfa_pending_secret_encrypted = seal(secret, context=_context(user, "mfa-pending"), settings=settings)
@@ -170,8 +202,9 @@ def confirm_setup(auth: Authorized, code: str, settings: Settings, limiters: Aut
         raise AppError("MFA_SETUP_EXPIRED")
     step = totp.verify(pending, code, now, last_step=None)
     if step is None:
-        limiters.tokens.record_failure(key, now)
-        raise AppError("MFA_CODE_INVALID")
+        raise _refuse(
+            auth, action="user.mfa_enable", reason="MFA_CODE_INVALID", key=key, now=now, limiters=limiters
+        )
     limiters.tokens.reset(key)
     user.mfa_secret_encrypted = seal(pending, context=_context(user, "mfa"), settings=settings)
     user.mfa_pending_secret_encrypted = None
@@ -212,8 +245,10 @@ def regenerate_recovery(auth: Authorized, code: str, settings: Settings, limiter
     if not user.mfa_enabled:
         raise AppError("MFA_NOT_ENABLED")
     _check_totp(
+        auth,
         user,
         code,
+        action="user.mfa_recovery_regenerate",
         now=auth.clock.now(),
         settings=settings,
         key=f"mfa-manage:{auth.user_id}",
@@ -248,8 +283,9 @@ def disable(auth: Authorized, password: str, code: str, settings: Settings, limi
     step = totp.verify(_active_secret(user, settings), code, now, last_step=user.mfa_last_step)
     if not password_ok or step is None:
         # Erreur unique : ne révèle pas lequel des deux facteurs est faux.
-        limiters.tokens.record_failure(key, now)
-        raise AppError("INVALID_CREDENTIALS")
+        raise _refuse(
+            auth, action="user.mfa_disable", reason="INVALID_CREDENTIALS", key=key, now=now, limiters=limiters
+        )
     limiters.tokens.reset(key)
     _clear(user)
     record(
