@@ -91,3 +91,19 @@ Même banc, complété de 3 000 pneus, 2 500 documents, 200 actions HSE, 500 éc
 | Débit, 5 clients sans pause (un passage) | 9,4 par s | 7,6 par s |
 
 La liste passe de 23 010 à 24 420 signaux. Aucun index ajouté.
+
+# Indicateurs de la page d'accueil (13 décembre 2026)
+
+Même banc (500 engins, 50 000 ordres de travail, dont environ 8 600 sur 30 jours). Médianes de 8 lectures :
+
+| Lecture | 30 jours | 90 jours |
+|---|---:|---:|
+| Fiabilité, avant | 1 038 ms | 3 019 ms |
+| Fiabilité, colonnes utiles et jointures | 263 ms | 547 ms |
+| Coûts | 128 ms | 111 ms |
+| Qualité des données | 91 ms | 101 ms |
+| Carburant | 26 ms | 17 ms |
+| Rotations | 11 ms | 11 ms |
+
+Résultats de fiabilité identiques avant et après (empreinte de la réponse complète, deux périodes). Le banc ne contient
+ni main-d'œuvre, ni pièces, ni pesées, ni carburant : ces lectures sont donc sous-estimées ici.

@@ -30,6 +30,13 @@ l'accord entre modules pour les heures, le tonnage et la productivité. Une donn
 La disponibilité technique et la part du parc disponible répondent à deux questions différentes : elles peuvent
 légitimement différer.
 
+## Tableau de bord
+
+L'accueil reprend ces indicateurs sur 7, 30 ou 90 jours (`frontend/src/components/PeriodIndicators.tsx`), en appelant
+les mêmes routes que les écrans détaillés : les chiffres ne peuvent pas diverger pour une même période. Chaque tuile
+exige la permission de son module ; un tiret et une raison remplacent toute donnée absente ou en échec. Les comptages
+instantanés (parc, missions, incidents, capteurs) restent au-dessus et en dessous, inchangés.
+
 ## Différences voulues
 
 - **Revenus** : le tonnage facturable suit la date de **pesée**, celle du ticket. Il peut différer du tonnage produit
