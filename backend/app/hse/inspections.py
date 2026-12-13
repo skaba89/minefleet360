@@ -29,6 +29,7 @@ from app.audit.contracts import record
 from app.authz.dependencies import Authorized, Require
 from app.authz.principal import evaluate
 from app.authz.routing import SecuredRoute
+from app.authz.uploads import receive_upload
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.http import Page, Pagination, StrictModel
@@ -40,6 +41,7 @@ from app.hse.models import (
     HseChecklistTemplate,
     HseCorrectiveAction,
     HseEvidence,
+    HseIncident,
     HseInspection,
     HseInspectionAnswer,
 )
@@ -646,24 +648,26 @@ def add_inspection_action(
 # --- Preuves photo -------------------------------------------------------------------------------------
 
 
-async def ingest_evidence(
+def _evidence_type(request: Request) -> str:
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in SIGNATURES:
+        raise AppError("VALIDATION_ERROR", details=[{"field": "Content-Type", "type": "unsupported"}])
+    return content_type
+
+
+def ingest_evidence(
     auth: Authorized,
-    request: Request,
+    content_type: str,
+    content: bytes,
     *,
     site_id: uuid.UUID,
     parent: dict[str, uuid.UUID],
     parent_reference: str,
 ) -> EvidenceOut:
-    """Contrôle, analyse antivirus, stockage privé et enregistrement d'une photo de preuve (parent unique)."""
-    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
-    if content_type not in SIGNATURES:
-        raise AppError("VALIDATION_ERROR", details=[{"field": "Content-Type", "type": "unsupported"}])
-    payload = bytearray()
-    async for part in request.stream():
-        if len(payload) + len(part) > MAX_EVIDENCE_BYTES:
-            raise AppError("VALIDATION_ERROR", details=[{"field": "body", "type": "too_large"}])
-        payload.extend(part)
-    content = bytes(payload)
+    """Contrôle, analyse antivirus, stockage privé et enregistrement d'une photo de preuve (parent unique).
+
+    Bloquant (antivirus, stockage, base) : à appeler hors de la boucle d'événements, via `receive_upload`.
+    """
     signature, extension = SIGNATURES[content_type]
     if not content.startswith(signature):
         # Le type annoncé doit correspondre au contenu réel (pas de fichier déguisé en image).
@@ -727,17 +731,26 @@ async def ingest_evidence(
     response_model=EvidenceOut,
 )
 async def upload_evidence(hse_inspection_id: uuid.UUID, request: Request, auth: Perform) -> EvidenceOut:
-    inspection = inspection_in_scope(auth, hse_inspection_id)
-    if pre_shift_only(auth, inspection.site_id) and inspection.performed_by != auth.user_id:
-        # Le conducteur ne joint des preuves qu'à ses propres inspections.
-        raise AppError("NOT_FOUND")
-    return await ingest_evidence(
-        auth,
-        request,
-        site_id=inspection.site_id,
-        parent={"hse_inspection_id": inspection.hse_inspection_id},
-        parent_reference=service.inspection_reference(inspection.number),
-    )
+    def check(current: Authorized) -> HseInspection:
+        inspection = inspection_in_scope(current, hse_inspection_id)
+        if pre_shift_only(current, inspection.site_id) and inspection.performed_by != current.user_id:
+            # Le conducteur ne joint des preuves qu'à ses propres inspections.
+            raise AppError("NOT_FOUND")
+        _evidence_type(request)
+        return inspection
+
+    def persist(current: Authorized, content: bytes) -> EvidenceOut:
+        inspection = check(current)
+        return ingest_evidence(
+            current,
+            _evidence_type(request),
+            content,
+            site_id=inspection.site_id,
+            parent={"hse_inspection_id": inspection.hse_inspection_id},
+            parent_reference=service.inspection_reference(inspection.number),
+        )
+
+    return await receive_upload(auth, request, max_bytes=MAX_EVIDENCE_BYTES, check=check, persist=persist)
 
 
 @router.post(
@@ -747,23 +760,33 @@ async def upload_evidence(hse_inspection_id: uuid.UUID, request: Request, auth: 
 )
 async def upload_incident_evidence(hse_incident_id: uuid.UUID, request: Request, auth: Report) -> EvidenceOut:
     """Photo d'un incident ouvert : par son déclarant, ou par un responsable HSE du site."""
-    incident = service.incident_in_scope(auth, hse_incident_id)
-    manager = evaluate(auth.principal, "hse.incident.manage")
-    if incident.reported_by != auth.user_id and not (
-        manager is not None and manager.covers_site(incident.site_id)
-    ):
-        raise AppError("HSE_NOT_REPORTER")
-    if incident.status not in service.OPEN_INCIDENT:
-        raise AppError(
-            "HSE_INCIDENT_STATE_INVALID", details={"status": incident.status, "action": "ADD_EVIDENCE"}
+
+    def check(current: Authorized) -> HseIncident:
+        incident = service.incident_in_scope(current, hse_incident_id)
+        manager = evaluate(current.principal, "hse.incident.manage")
+        if incident.reported_by != current.user_id and not (
+            manager is not None and manager.covers_site(incident.site_id)
+        ):
+            raise AppError("HSE_NOT_REPORTER")
+        if incident.status not in service.OPEN_INCIDENT:
+            raise AppError(
+                "HSE_INCIDENT_STATE_INVALID", details={"status": incident.status, "action": "ADD_EVIDENCE"}
+            )
+        _evidence_type(request)
+        return incident
+
+    def persist(current: Authorized, content: bytes) -> EvidenceOut:
+        incident = check(current)
+        return ingest_evidence(
+            current,
+            _evidence_type(request),
+            content,
+            site_id=incident.site_id,
+            parent={"hse_incident_id": incident.hse_incident_id},
+            parent_reference=service.reference(incident.number),
         )
-    return await ingest_evidence(
-        auth,
-        request,
-        site_id=incident.site_id,
-        parent={"hse_incident_id": incident.hse_incident_id},
-        parent_reference=service.reference(incident.number),
-    )
+
+    return await receive_upload(auth, request, max_bytes=MAX_EVIDENCE_BYTES, check=check, persist=persist)
 
 
 @router.get("/hse/evidence/{hse_evidence_id}/content", response_class=Response)

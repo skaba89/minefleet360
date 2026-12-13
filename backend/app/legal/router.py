@@ -16,6 +16,7 @@ from app.audit.contracts import record
 from app.authz.audited import record_write
 from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
+from app.authz.uploads import receive_upload
 from app.core.config import get_settings
 from app.core.db import Base
 from app.core.errors import AppError
@@ -447,74 +448,73 @@ async def upload_contract_document(
     filename: Annotated[str | None, Header(alias="X-Filename")] = None,
 ) -> dict[str, str]:
     """Store scanned PDF metadata as PENDING; never certify a document automatically."""
-    contract = auth.db.scalar(
-        select(LegalContract)
-        .where(
-            LegalContract.tenant_id == auth.tenant_id,
-            LegalContract.contract_id == contract_id,
+
+    def check(current: Authorized, *, lock: bool = False) -> tuple[LegalContract, DocumentUploadContext, str]:
+        query = select(LegalContract).where(
+            LegalContract.tenant_id == current.tenant_id, LegalContract.contract_id == contract_id
         )
-        .with_for_update()
-    )
-    if contract is None or not auth.scope.covers_site(contract.site_id):
-        raise AppError("NOT_FOUND")
-    context = DocumentUploadContext(
-        authenticated_tenant_id=auth.tenant_id,
-        contract_tenant_id=contract.tenant_id,
-        contract_site_id=contract.site_id,
-        accessible_site_ids=frozenset(auth.scope.site_ids),
-        tenant_wide=auth.scope.tenant_wide,
-        contract_status=contract.status,
-    )
-    if not contract_document_upload_allowed(context):
-        raise AppError("CONFLICT")
-    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/pdf":
-        raise AppError("VALIDATION_ERROR")
-    try:
-        name = validate_contract_document_filename(filename or "")
-    except ValueError:
-        raise AppError("VALIDATION_ERROR") from None
-    chunks = bytearray()
-    async for part in request.stream():
-        if len(chunks) + len(part) > MAX_PDF_BYTES:
+        contract = current.db.scalar(query.with_for_update() if lock else query)
+        if contract is None or not current.scope.covers_site(contract.site_id):
+            raise AppError("NOT_FOUND")
+        context = DocumentUploadContext(
+            authenticated_tenant_id=current.tenant_id,
+            contract_tenant_id=contract.tenant_id,
+            contract_site_id=contract.site_id,
+            accessible_site_ids=frozenset(current.scope.site_ids),
+            tenant_wide=current.scope.tenant_wide,
+            contract_status=contract.status,
+        )
+        if not contract_document_upload_allowed(context):
+            raise AppError("CONFLICT")
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/pdf":
             raise AppError("VALIDATION_ERROR")
-        chunks.extend(part)
-    settings = get_settings()
-    if not settings.legal_malware_scan_enabled or not settings.legal_object_storage_enabled:
-        raise AppError("SERVICE_BUSY")
-    try:
-        document = ingest_authorized_contract_pdf(
-            context=context,
+        try:
+            name = validate_contract_document_filename(filename or "")
+        except ValueError:
+            raise AppError("VALIDATION_ERROR") from None
+        return contract, context, name
+
+    def persist(current: Authorized, payload: bytes) -> dict[str, str]:
+        contract, context, name = check(current, lock=True)
+        settings = get_settings()
+        if not settings.legal_malware_scan_enabled or not settings.legal_object_storage_enabled:
+            raise AppError("SERVICE_BUSY")
+        try:
+            document = ingest_authorized_contract_pdf(
+                context=context,
+                contract_id=contract_id,
+                payload=payload,
+                scanner=build_contract_malware_scanner(settings),
+                store=build_private_contract_store(settings),
+            )
+        except ValueError:
+            raise AppError("VALIDATION_ERROR") from None
+        except (OSError, RuntimeError):
+            raise AppError("SERVICE_BUSY") from None
+        document_id = record_pending_contract_document(
+            current.db,
+            tenant_id=current.tenant_id,
             contract_id=contract_id,
-            payload=bytes(chunks),
-            scanner=build_contract_malware_scanner(settings),
-            store=build_private_contract_store(settings),
+            actor_id=current.user_id,
+            original_filename=name,
+            document=document,
         )
-    except ValueError:
-        raise AppError("VALIDATION_ERROR") from None
-    except (OSError, RuntimeError):
-        raise AppError("SERVICE_BUSY") from None
-    document_id = record_pending_contract_document(
-        auth.db,
-        tenant_id=auth.tenant_id,
-        contract_id=contract_id,
-        actor_id=auth.user_id,
-        original_filename=name,
-        document=document,
-    )
-    record(
-        auth.db,
-        tenant_id=auth.tenant_id,
-        site_id=contract.site_id,
-        action="legal.contract.document.upload",
-        entity_type="legal_contract_document",
-        entity_id=document_id,
-        actor_user_id=auth.user_id,
-        before=None,
-        after={"status": "PENDING"},
-        changed_fields=["status"],
-    )
-    auth.db.commit()
-    return {"document_id": str(document_id), "status": "PENDING"}
+        record(
+            current.db,
+            tenant_id=current.tenant_id,
+            site_id=contract.site_id,
+            action="legal.contract.document.upload",
+            entity_type="legal_contract_document",
+            entity_id=document_id,
+            actor_user_id=current.user_id,
+            before=None,
+            after={"status": "PENDING"},
+            changed_fields=["status"],
+        )
+        current.db.commit()
+        return {"document_id": str(document_id), "status": "PENDING"}
+
+    return await receive_upload(auth, request, max_bytes=MAX_PDF_BYTES, check=check, persist=persist)
 
 
 @router.post("/legal-contracts/{contract_id}/submit", response_model=ContractOut)
