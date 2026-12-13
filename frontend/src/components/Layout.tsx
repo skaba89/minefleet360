@@ -124,6 +124,10 @@ export function Layout() {
     if (to.startsWith("/hse")) return "shield";
     if (to.startsWith("/pesees") || to.startsWith("/mine")) return "scale";
     if (to.startsWith("/indicateurs") || to.startsWith("/couts")) return "chart";
+    if (to.startsWith("/iot")) return "wheel";
+    if (to.startsWith("/juridique") || to.startsWith("/factures")) return "document";
+    if (to.startsWith("/abonnement")) return "card";
+    if (to.startsWith("/demarrage")) return "check";
     return "calendar";
   };
   return (
@@ -210,7 +214,7 @@ export function Layout() {
               const group = visibleLinks.filter((l) => moduleDomain(l.to) === domain);
               if (!group.length) return null;
               return <div key={domain} role="group" aria-label={domain}>
-                <p style={{ color: "#c3d3e6", fontSize: ".72rem", fontWeight: 650, margin: ".8rem .8rem .25rem" }}>{domain}</p>
+                <p className="nav-domain">{domain}</p>
                 {group.map((l) => (
                 // Lien exact si une sous-page a son propre lien (Flotte GPS / Alertes GPS, Atelier / Fiabilité).
                 <NavLink key={l.to} to={l.to} end={links.some((o) => o.to.startsWith(`${l.to}/`))} onClick={() => { setMenuOpen(false); setModuleSearch(""); }}>

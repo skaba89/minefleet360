@@ -268,7 +268,7 @@ export function PartsPage() {
       {reservationError !== null && <ErrorMessage error={reservationError} />}
         </form>
       )}
-      <div className="filters" role="group" aria-label="Vue du magasin">
+      <div className="tabs" role="group" aria-label="Vue du magasin">
         {([
           ["stocks", "Stocks"],
           ["movements", "Mouvements"],
@@ -279,7 +279,6 @@ export function PartsPage() {
           <button
             key={value}
             type="button"
-            className={tab === value ? "primary" : ""}
             aria-pressed={tab === value}
             onClick={() => { setTab(value); setPage(1); }}
           >
@@ -335,7 +334,7 @@ export function PartsPage() {
           <p className="muted small">Quantité manquante indicative pour atteindre le seuil ; à valider avant tout achat.</p>
           {criticalOnly && balances.data && !balances.data.items.some((item) =>
             item.on_hand - item.reserved <= item.low_stock_threshold) && (
-            <p role="status">Aucun stock critique pour cette recherche.</p>
+            <p className="empty-state" role="status">Aucun stock critique pour cette recherche.</p>
           )}
         </DataState>
       )}

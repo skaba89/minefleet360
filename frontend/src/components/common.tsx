@@ -19,7 +19,7 @@ export function DataState({
 }) {
   if (loading) return <div role="status" aria-busy="true" className="data-loading"><p className="muted">Chargement…</p><div aria-hidden="true" className="data-loading-placeholder"><span /><span /><span /></div></div>;
   if (error) return <ErrorMessage error={error} />;
-  if (empty) return <p className="muted">{emptyText}</p>;
+  if (empty) return <p className="empty-state">{emptyText}</p>;
   return <>{children}</>;
 }
 

@@ -87,7 +87,7 @@ export function OfflineWorkOrderDrafts({ workOrderId, onRestore, onSubmit }: { w
       <textarea maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
     </label>
     <button type="button" disabled={busy || !note.trim()} onClick={() => void save()}>Conserver sur cet appareil</button>
-    {error && <p role="alert">{error}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
     <div className="toolbar"><button type="button" className="danger" disabled={busy} onClick={() => void purge()}>Effacer tous mes brouillons locaux</button></div>
     <ul>{drafts.map((draft) => <li key={draft.id}>
       <p>{draft.note}</p>

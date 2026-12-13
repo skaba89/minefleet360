@@ -62,6 +62,7 @@ export function VehicleDetailPage() {
       <Link className="back" to="/vehicules">
         ← Véhicules
       </Link>
+      {!v && <h1>Fiche véhicule</h1>}
       <DataState loading={vehicle.isLoading} error={vehicle.error} empty={!v}>
         {v && (
           <>

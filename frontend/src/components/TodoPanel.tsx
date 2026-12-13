@@ -114,7 +114,7 @@ export function TodoPanel() {
           Chargement…
         </p>
       ) : pending.length === 0 ? (
-        <p className="muted">Rien en attente dans votre périmètre.</p>
+        <p className="empty-state">Rien en attente dans votre périmètre.</p>
       ) : (
         <ul>
           {pending.map(({ item, count }) => (
