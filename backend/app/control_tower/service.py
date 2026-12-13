@@ -163,7 +163,8 @@ def _out(row: Any, names: dict[uuid.UUID, str], now: datetime) -> SignalOut:
         responsible=SignalResponsible(
             status=row.responsible_status,
             user_id=row.responsible_id,
-            display_name=names.get(row.responsible_id) if row.responsible_id else None,
+            # Sinon un nom lu pour une source autorisée s'afficherait aussi sur celles qui le réservent.
+            display_name=names.get(row.responsible_id) if row.source in NAMED_SOURCES else None,
         ),
         occurred_at=row.occurred_at,
         due_at=row.due_at,

@@ -10,10 +10,10 @@ signal renvoie.
 
 | Source | Permission exigée | Nature | Signal « ouvert » | Criticité d'origine | Responsable | Engin |
 |---|---|---|---|---|---|---|
-| `GPS_ALERT` | `fleet.gps_alert.read` | Anomalie technique | non prise en compte, ou encore en cours | aucune | non suivi | oui |
+| `GPS_ALERT` | `fleet.gps_alert.read` | Anomalie technique | non prise en compte, ou encore en cours | aucune | personne qui l'a prise en compte ; `UNASSIGNED` avant | oui |
 | `WHEEL_REVIEW` | `iot.registry.read` | Anomalie technique | sans décision `RESOLVED` (mesures physiques) | aucune | affectataire en cours | association valable à l'instant de la mesure, sinon non rattaché |
 | `FUEL_PUMP_ANOMALY` | `fuel.anomaly.read` | Observation statistique | dossier non `CLOSED` | aucune | dernière personne désignée dans Carburant (0108) ; `UNASSIGNED` sinon | sans objet (pompe) |
-| `FUEL_STOCK_ALERT` | `fuel.stock.read` | Observation statistique | alerte non résolue | aucune | non suivi | sans objet (cuve) |
+| `FUEL_STOCK_ALERT` | `fuel.stock.read` | Observation statistique | alerte non résolue | aucune | personne qui l'a prise en compte ; `UNASSIGNED` avant | sans objet (cuve) |
 | `WORK_ORDER` | `maintenance.work_order.read` | Incident déclaré | OT correctif non terminé | priorité de l'OT | mécanicien assigné | oui |
 | `VEHICLE_IMMOBILIZED` | `fleet.vehicle.read` | État déclaré | engin au statut `IMMOBILIZED` | aucune | non suivi | oui |
 | `HSE_INCIDENT` | `hse.incident.read` | Incident déclaré | déclaré ou en enquête | gravité de l'incident | non suivi | si renseigné |
@@ -47,7 +47,8 @@ deux. Les rôles porteurs sont l'union exacte des lecteurs d'au moins une source
 
 Le nom du mécanicien suit la règle de l'atelier : masqué au dispatcher et au HSE, y compris dans le filtre par
 responsable. Pour les revues de roue, la tour ne renvoie que l'identifiant de l'affectataire ; le module IoT
-réserve son nom aux décideurs du site.
+réserve son nom aux décideurs du site. Même règle pour les alertes GPS et de stock : leurs modules ne montrent que
+l'identifiant de la personne, la tour aussi. Ces deux modules ne permettent pas de désigner quelqu'un d'autre.
 
 Le champ `sources` de la réponse décrit la couverture réelle :
 

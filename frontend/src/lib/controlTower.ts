@@ -170,8 +170,15 @@ export function signalLink(s: Signal): string {
   return LINK[s.source];
 }
 
+/** Modules sans désignation : le responsable est la personne qui a pris l'alerte en compte. */
+const TAKEN_CHARGE: ReadonlySet<Signal["source"]> = new Set(["GPS_ALERT", "FUEL_STOCK_ALERT"]);
+
 export function responsibleText(s: Signal, currentUserId: string): string {
   const { status, user_id, display_name } = s.responsible;
+  if (TAKEN_CHARGE.has(s.source) && user_id !== currentUserId) {
+    if (status === "UNASSIGNED") return "Personne ne l'a encore prise en compte";
+    if (status === "ASSIGNED") return "Prise en compte par une autre personne";
+  }
   if (status === "UNASSIGNED") return "Aucun responsable désigné";
   if (status === "HIDDEN") return "Non communiqué à votre rôle";
   if (status === "UNTRACKED") return "Non suivi par la source";
