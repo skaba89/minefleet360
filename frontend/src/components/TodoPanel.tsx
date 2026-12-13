@@ -12,7 +12,9 @@ interface Item {
   label: (n: number) => string;
   to: string;
   tone: "bad" | "warn";
-  count: (siteId: string | null) => Promise<number>;
+  /** Intervalle d'actualisation ; une minute par défaut. */
+  refresh?: number;
+  count: (siteId: string | null, userId: string) => Promise<number>;
 }
 
 const total = (page: { total: number }) => page.total;
@@ -22,6 +24,16 @@ const total = (page: { total: number }) => page.total;
  * interrogée que si l'utilisateur a déjà le droit de lire la donnée correspondante. Aucune notification externe.
  */
 const ITEMS: Item[] = [
+  {
+    key: "signals-mine",
+    permission: "supervision.signal.read",
+    label: (n) => `${n} signal(aux) ouvert(s) dont vous êtes responsable`,
+    to: "/tour-de-controle?responsable=moi",
+    refresh: 5 * 60_000, // lecture de toutes les sources : plus lourde que les autres comptages
+    tone: "warn",
+    count: (siteId, userId) =>
+      read("/control-tower/signals", { query: { site_id: siteId, responsible_user_id: userId, page_size: 1 } }).then(total),
+  },
   {
     key: "hse-mine",
     permission: "hse.incident.read",
@@ -96,8 +108,8 @@ export function TodoPanel() {
   const results = useQueries({
     queries: visible.map((item) => ({
       queryKey: ["todo", item.key, siteId],
-      queryFn: () => item.count(siteId),
-      refetchInterval: 60_000,
+      queryFn: () => item.count(siteId, me.user_account_id),
+      refetchInterval: item.refresh ?? 60_000,
     })),
   });
   if (visible.length === 0) return null;

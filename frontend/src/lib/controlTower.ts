@@ -1,5 +1,6 @@
 // Tour de contrôle : libellés des signaux. Les valeurs d'origine sont affichées telles quelles, dans le
 // vocabulaire de leur module ; rien n'est converti ni requalifié ici.
+import { formatDateTime } from "./time";
 import type { Schemas } from "../api/client";
 import {
   DOCUMENT_TYPES,
@@ -117,6 +118,14 @@ const DUE_TRIGGER: Record<string, string> = {
   DAYS: "calendrier",
   INITIAL: "entretien initial",
 };
+
+/** Échéance du module : une date limite (document, entretien, action HSE) est échue le lendemain à 0 h, heure du site. */
+export function dueText(s: Signal, timeZone: string): string {
+  if (!s.due_at) return "Aucune date enregistrée";
+  const dated = s.source === "VEHICLE_DOCUMENT" || s.source === "MAINTENANCE_DUE" || s.source === "HSE_ACTION";
+  if (!dated) return formatDateTime(s.due_at, timeZone);
+  return formatDateTime(new Date(Date.parse(s.due_at) - 1).toISOString(), timeZone).split(" ")[0]!;
+}
 
 export function signalTitle(s: Signal): string {
   switch (s.source) {

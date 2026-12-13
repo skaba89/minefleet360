@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { read } from "../api/client";
 import { useMe } from "../auth/AuthContext";
@@ -8,6 +8,7 @@ import { AccessDenied, Badge, DataState, Pager } from "../components/common";
 import { SitesOverview } from "../components/SitesOverview";
 import {
   CATEGORY,
+  dueText,
   NATURE,
   provenanceText,
   responsibleText,
@@ -27,7 +28,7 @@ import { formatDateTime, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
 
 const PAGE_SIZE = 25;
-const NO_FILTER = { fleet: "", category: "", nature: "", severity: "", state: "", from: "", to: "", mine: false };
+const NO_FILTER = { fleet: "", category: "", nature: "", severity: "", state: "", from: "", to: "", mine: false, overdue: false };
 type Filters = typeof NO_FILTER;
 type Query = NonNullable<NonNullable<Parameters<typeof read<"/control-tower/signals">>[1]>["query"]>;
 
@@ -82,6 +83,7 @@ function SignalCard({ signal, siteCode, timeZone, userId }: { signal: Signal; si
         <p className="row">
           <Badge tone="neutral">{NATURE[signal.nature]}</Badge>
           <Badge tone={severityTone(signal)}>{signalSeverity(signal)}</Badge>
+          {signal.overdue && signal.nature !== "DEADLINE" && <Badge tone="bad">En retard</Badge>}
           {signal.immobilizing && <Badge tone="warn">Immobilisant</Badge>}
         </p>
         <p className="muted small">{CATEGORY[signal.category]} — {SOURCE[signal.source]}{signal.reference ? ` — ${signal.reference}` : ""}</p>
@@ -90,6 +92,7 @@ function SignalCard({ signal, siteCode, timeZone, userId }: { signal: Signal; si
         <div><dt>Site</dt><dd>{siteCode}</dd></div>
         <div><dt>Engin</dt><dd>{signal.vehicle_fleet_number ?? "Non rattaché"}</dd></div>
         <div><dt>Horodatage (site)</dt><dd>{formatDateTime(signal.occurred_at, timeZone)}</dd></div>
+        <div><dt>Échéance (site)</dt><dd>{dueText(signal, timeZone)}</dd></div>
         <div><dt>État</dt><dd>{STATE[signal.state]} <span className="muted small">({signalState(signal)})</span></dd></div>
         <div><dt>Responsable</dt><dd>{responsibleText(signal, userId)}</dd></div>
         <div><dt>Provenance</dt><dd>{provenanceText(signal)}</dd></div>
@@ -102,7 +105,8 @@ function SignalCard({ signal, siteCode, timeZone, userId }: { signal: Signal; si
 export function ControlTowerPage() {
   const me = useMe();
   const { sites, siteId, timezoneOf } = useSites();
-  const [filters, setFilters] = useState<Filters>(NO_FILTER);
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTER, mine: params.get("responsable") === "moi" }));
   const [fleetDraft, setFleetDraft] = useState("");
   // La page ne vaut que pour la sélection affichée : changer de site ou de filtre ramène à la première.
   const selection = JSON.stringify([siteId, filters]);
@@ -119,6 +123,7 @@ export function ControlTowerPage() {
     severity: (filters.severity || undefined) as Query["severity"],
     state: (filters.state || undefined) as Query["state"],
     responsible_user_id: filters.mine ? me.user_account_id : undefined,
+    overdue_only: filters.overdue || undefined,
     occurred_from: dayBound(filters.from, timeZone),
     occurred_to: dayBound(filters.to, timeZone, 1),
     page,
@@ -182,6 +187,10 @@ export function ControlTowerPage() {
         <label className="checkbox">
           <input type="checkbox" checked={filters.mine} onChange={(e) => set({ mine: e.target.checked })} />
           Dont je suis responsable
+        </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={filters.overdue} onChange={(e) => set({ overdue: e.target.checked })} />
+          En retard sur une échéance enregistrée
         </label>
         <button type="submit">Filtrer</button>
         <button type="button" onClick={() => { setFleetDraft(""); setFilters(NO_FILTER); }}>Effacer les filtres</button>

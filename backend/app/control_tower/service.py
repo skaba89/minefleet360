@@ -43,6 +43,7 @@ class SignalFilters:
     severity: str | None = None  # « NONE » : la source n'attribue pas de criticité
     state: SignalState | None = None
     responsible_user_id: uuid.UUID | None = None
+    overdue_only: bool = False
     occurred_from: datetime | None = None
     occurred_to: datetime | None = None
 
@@ -68,12 +69,13 @@ def list_signals(auth: Authorized, page: PageParams, filters: SignalFilters) -> 
     names = display_names(
         auth.db, {r.responsible_id for r in rows if r.source in NAMED_SOURCES and r.responsible_id}
     )
+    now = auth.clock.now()
     return SignalPage(
-        items=[_out(row, names) for row in rows],
+        items=[_out(row, names, now) for row in rows],
         page=page.page,
         page_size=page.page_size,
         total=total,
-        generated_at=auth.clock.now(),
+        generated_at=now,
         sources=_coverage(auth, filters.site_id, readable),
     )
 
@@ -118,6 +120,8 @@ def _page(
         conditions.append(c.state == filters.state)
     if filters.responsible_user_id is not None:
         conditions.append(c.responsible_id == filters.responsible_user_id)
+    if filters.overdue_only:
+        conditions.append(c.due_at <= auth.clock.now())
     if filters.occurred_from is not None:
         conditions.append(c.occurred_at >= filters.occurred_from)
     if filters.occurred_to is not None:
@@ -140,7 +144,7 @@ def _page(
     return [row for row in rows if row.signal_id is not None], int(rows[0].total)
 
 
-def _out(row: Any, names: dict[uuid.UUID, str]) -> SignalOut:
+def _out(row: Any, names: dict[uuid.UUID, str], now: datetime) -> SignalOut:
     spec = BY_SOURCE[row.source]
     return SignalOut(
         source=spec.source,
@@ -162,6 +166,8 @@ def _out(row: Any, names: dict[uuid.UUID, str]) -> SignalOut:
             display_name=names.get(row.responsible_id) if row.responsible_id else None,
         ),
         occurred_at=row.occurred_at,
+        due_at=row.due_at,
+        overdue=row.due_at is not None and row.due_at <= now,
         provenance=row.provenance,
         link=spec.link.format(id=row.target),
     )

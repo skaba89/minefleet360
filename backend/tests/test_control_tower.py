@@ -206,11 +206,9 @@ def _due(t: TenantFixture, vehicle: str, **extra: Any) -> str:
         maintenance_due_id=uuid.uuid4(),
         maintenance_plan_id=plan.maintenance_plan_id,
         vehicle_id=plan.vehicle_id,
-        trigger_kind="DAYS",
         trigger_key=uuid.uuid4().hex,
-        due_on=NOW.date(),
         created_at=NOW - timedelta(hours=5),
-        **extra,
+        **{"trigger_kind": "DAYS", "due_on": NOW.date(), **extra},
     )
     _insert(t, plan, due)
     return str(due.maintenance_due_id)
@@ -1127,3 +1125,54 @@ def test_quarantine_is_one_signal_per_tracker_until_all_points_are_decided(
     assert [p["device_id"] for p in pending(limit=1)] == ["TRACEUR-B"]
     for limit in (0, -1, 201):
         assert client.get(url, headers=ops.headers, params={"limit": limit}).status_code == 422
+
+
+def test_deadlines_come_from_the_modules_and_filter_overdue(client: TestClient, api: Api) -> None:
+    t = api.tenant(sites=("MINE",))
+    ops, chief = api.user(t, "OPS_MANAGER"), api.user(t, "WORKSHOP_CHIEF")
+    orders = []
+    for _ in range(3):
+        body = {
+            "vehicle_id": _vehicle(client, t, "MINE"),
+            "symptom_code": "ENGINE",
+            "priority": "HIGH",
+        }
+        orders.append(_ok(client.post(f"{API}/work-orders", headers=ops.headers, json=body))["work_order_id"])
+    late, planned, undated = orders
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        for order, ready in ((late, NOW - timedelta(hours=1)), (planned, NOW + timedelta(days=2))):
+            db.execute(
+                text("UPDATE work_order SET expected_ready_at = :at WHERE work_order_id = :id"),
+                {"at": ready, "id": order},
+            )
+        db.commit()
+    meter = _due(t, _vehicle(client, t, "MINE"), trigger_kind="HOURS", due_on=None, due_meter=Decimal(500))
+    dated = _due(t, _vehicle(client, t, "MINE"), due_on=(NOW - timedelta(days=3)).date())
+    event = {
+        "site_id": str(t.sites["MINE"]),
+        "category": "NEAR_MISS",
+        "severity": "MEDIUM",
+        "title": "Événement fictif",
+        "description": "Description fictive de l'événement observé.",
+        "occurred_at": (NOW - timedelta(hours=4)).isoformat(),
+    }
+    incident = _ok(client.post(f"{API}/hse/incidents", headers=ops.headers, json=event))["hse_incident_id"]
+    action = _action(t, "MINE", ops, (NOW - timedelta(days=3)).date(), hse_incident_id=uuid.UUID(incident))
+    action_id = str(action.hse_corrective_action_id)
+    _insert(t, action)
+
+    page = _get(client, ops.headers, page_size=100)
+    found = {s["signal_id"]: (s["due_at"] is not None, s["overdue"]) for s in page["items"]}
+    assert found == {
+        late: (True, True),
+        planned: (True, False),
+        incident: (False, False),
+        undated: (False, False),  # aucune date saisie : ni à l'heure ni en retard
+        meter: (False, False),
+        dated: (True, True),
+        action_id: (True, True),
+    }
+    overdue = _get(client, chief.headers, overdue_only=True)
+    expected = {late, dated, action_id} if _status(overdue)["HSE_ACTION"] == "AVAILABLE" else {late, dated}
+    assert {s["signal_id"] for s in overdue["items"]} == expected and overdue["total"] == len(expected)

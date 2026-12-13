@@ -106,6 +106,7 @@ def _signal(
     immobilizing: Any = None,
     responsible_status: Any = "UNTRACKED",
     responsible_id: Any = None,
+    due_at: Any = None,
     provenance: Any = None,
     target: Any = None,
 ) -> Select[Any]:
@@ -130,6 +131,7 @@ def _signal(
         typed(responsible_status, String).label("responsible_status"),
         typed(responsible_id, _UUID).label("responsible_id"),
         occurred_at.label("occurred_at"),
+        typed(due_at, DateTime(timezone=True)).label("due_at"),
         typed(provenance, String).label("provenance"),
         # Enregistrement à ouvrir, quand ce n'est pas le signal lui-même.
         typed(signal_id if target is None else target, String).label("target"),
@@ -333,6 +335,7 @@ def _work_order(auth: Authorized, scope: PermissionScope) -> Select[Any]:
         # Masqué en base : le filtre « responsable » ne peut pas révéler ce que le module cache.
         responsible_id=case((named, WorkOrder.assigned_to), else_=None),
         occurred_at=WorkOrder.reported_at,
+        due_at=WorkOrder.expected_ready_at,
     ).where(WorkOrder.tenant_id == auth.tenant_id, within(scope, WorkOrder.site_id), _open_breakdown())
 
 
@@ -405,8 +408,12 @@ def _maintenance_due(auth: Authorized, scope: PermissionScope) -> Select[Any]:
             site_id=Vehicle.site_id,
             vehicle_id=due.vehicle_id,
             occurred_at=due.created_at,
+            # Échéance au compteur : pas de date.
+            due_at=_day_after(due.due_on),
         )
         .join(Vehicle, and_(Vehicle.tenant_id == due.tenant_id, Vehicle.vehicle_id == due.vehicle_id))
+        .join(Site, and_(Site.tenant_id == Vehicle.tenant_id, Site.site_id == Vehicle.site_id))
+        .join(Tenant, Tenant.tenant_id == Site.tenant_id)
         .join(
             MaintenancePlan,
             and_(
@@ -477,6 +484,7 @@ def _tyre(auth: Authorized, scope: PermissionScope) -> Select[Any]:
                 (alert.c.code == "INSPECTION_OVERDUE", overdue_at),
                 else_=func.coalesce(Tyre.last_inspected_at, Tyre.mounted_at, Tyre.created_at),
             ),
+            due_at=case((alert.c.code == "INSPECTION_OVERDUE", overdue_at)),
             target=Tyre.tyre_id,
         )
         .select_from(Tyre)
@@ -522,6 +530,7 @@ def _document(auth: Authorized, scope: PermissionScope) -> Select[Any]:
             site_id=Vehicle.site_id,
             vehicle_id=document.vehicle_id,
             occurred_at=_day_after(document.valid_until),
+            due_at=_day_after(document.valid_until),
             target=document.vehicle_id,
         )
         .join(
@@ -560,6 +569,7 @@ def _hse_action(auth: Authorized, scope: PermissionScope) -> Select[Any]:
             responsible_status="ASSIGNED",
             responsible_id=action.owner_user_id,
             occurred_at=_day_after(action.due_date),
+            due_at=_day_after(action.due_date),
             target=func.coalesce(
                 _text(action.hse_incident_id), "inspections/" + _text(action.hse_inspection_id)
             ),
