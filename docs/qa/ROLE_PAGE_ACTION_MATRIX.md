@@ -280,26 +280,26 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `iot.manufacturer.create` | 2a | `POST /iot/manufacturers` | `TENANT_ADMIN` |
 | `iot.registry.manage` | 2a | `POST /iot/gateways`<br>`POST /iot/sensors` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.review.decide` | 2a | `POST /iot/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-assignees` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
-| `supervision.signal.read` | 2a | `GET /control-tower/signals` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `supervision.signal.read` | 2a | `GET /control-tower/signals`<br>`GET /control-tower/sites` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 
 ## 5. Couverture par rôle
 
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 76 | 155 |
-| `DIRECTION` | 47 | 120 |
-| `OPS_MANAGER` | 97 | 216 |
-| `DISPATCHER` | 40 | 95 |
+| `TENANT_ADMIN` | 76 | 156 |
+| `DIRECTION` | 47 | 121 |
+| `OPS_MANAGER` | 97 | 217 |
+| `DISPATCHER` | 40 | 96 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 45 | 123 |
-| `MECHANIC` | 19 | 54 |
-| `STOREKEEPER` | 18 | 51 |
-| `FUEL_MANAGER` | 29 | 64 |
-| `HSE` | 40 | 101 |
-| `FINANCE` | 33 | 73 |
-| `AUDITOR` | 47 | 122 |
+| `WORKSHOP_CHIEF` | 45 | 124 |
+| `MECHANIC` | 19 | 55 |
+| `STOREKEEPER` | 18 | 52 |
+| `FUEL_MANAGER` | 29 | 65 |
+| `HSE` | 40 | 102 |
+| `FINANCE` | 33 | 74 |
+| `AUDITOR` | 47 | 123 |
 
 ## 6. Anomalies détectées mécaniquement
 

@@ -1704,7 +1704,9 @@ permissions:
     tranche: 2a
     kind: read
     site_bound: true
-    routes: [{ method: GET, path: /control-tower/signals, shape: collection, success: 200 }]
+    routes:
+      - { method: GET, path: /control-tower/signals, shape: collection, success: 200 }
+      - { method: GET, path: /control-tower/sites, shape: collection, success: 200 }
     grants:
       TENANT_ADMIN: [TENANT]
       DIRECTION: [TENANT]

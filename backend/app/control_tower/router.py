@@ -13,7 +13,14 @@ from pydantic import AwareDatetime
 from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.control_tower import service
-from app.control_tower.schemas import SignalCategory, SignalNature, SignalPage, SignalSeverity, SignalState
+from app.control_tower.schemas import (
+    SignalCategory,
+    SignalNature,
+    SignalPage,
+    SignalSeverity,
+    SignalState,
+    SiteOverviewPage,
+)
 from app.core.http import Pagination
 
 router = APIRouter(tags=["tour de contrôle"], route_class=SecuredRoute)
@@ -51,3 +58,8 @@ def list_signals(
             occurred_to=occurred_to,
         ),
     )
+
+
+@router.get("/control-tower/sites", response_model=SiteOverviewPage)
+def list_sites(auth: Read, page: Pagination) -> SiteOverviewPage:
+    return service.list_sites(auth, page)

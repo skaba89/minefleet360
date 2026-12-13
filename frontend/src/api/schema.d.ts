@@ -237,6 +237,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/control-tower/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sites */
+        get: operations["list_sites_api_v1_control_tower_sites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/costs/budget-variance": {
         parameters: {
             query?: never;
@@ -10117,6 +10134,65 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SiteOverview */
+        SiteOverview: {
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Site Status */
+            site_status: string;
+            /** Sources */
+            sources: components["schemas"]["SiteSourceOverview"][];
+        };
+        /** SiteOverviewPage */
+        SiteOverviewPage: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Items */
+            items: components["schemas"]["SiteOverview"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * SiteSourceOverview
+         * @description Une source sur un site. Compteurs nuls (`null`) quand la source n'est pas lue : jamais un zéro.
+         */
+        SiteSourceOverview: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE";
+            /** Critical */
+            critical: number | null;
+            /** Last Measured At */
+            last_measured_at: string | null;
+            /** New */
+            new: number | null;
+            /** Oldest Open At */
+            oldest_open_at: string | null;
+            /** Open */
+            open: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "AVAILABLE" | "NO_DATA" | "NOT_AUTHORIZED";
+        };
         /** SiteUpdate */
         SiteUpdate: {
             /** Name */
@@ -12843,6 +12919,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sites_api_v1_control_tower_sites_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOverviewPage"];
                 };
             };
             /** @description Validation Error */

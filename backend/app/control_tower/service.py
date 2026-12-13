@@ -16,6 +16,9 @@ from app.control_tower.schemas import (
     SignalPage,
     SignalResponsible,
     SignalState,
+    SiteOverview,
+    SiteOverviewPage,
+    SiteSourceOverview,
     SourceCoverage,
 )
 from app.control_tower.sources import BY_SOURCE, SOURCES, SourceSpec, readable_scope, within
@@ -24,6 +27,7 @@ from app.core.http import PageParams
 from app.fleet.models import Vehicle
 from app.identity.contracts import display_names
 from app.organization.contracts import site_in_scope
+from app.organization.models import Site
 
 
 @dataclass(frozen=True)
@@ -201,3 +205,101 @@ def _coverage(
             )
         )
     return out
+
+
+def list_sites(auth: Authorized, page: PageParams) -> SiteOverviewPage:
+    """Signaux ouverts et fraîcheur des mesures, par site et par source, sur les sites de la portée.
+
+    Un site désactivé reste listé : ses signaux ouverts ne doivent pas disparaître avec lui.
+    """
+    visible = select(Site.site_id, Site.status, Site.code).where(
+        Site.tenant_id == auth.tenant_id, within(auth.scope, Site.site_id)
+    )
+    total = auth.db.scalar(select(func.count()).select_from(visible.subquery())) or 0
+    sites = auth.db.execute(
+        visible.order_by(Site.code, Site.site_id).offset(page.offset).limit(page.page_size)
+    ).all()
+    ids = [site.site_id for site in sites]
+    scopes = {spec.source: readable_scope(auth, spec.source) for spec in SOURCES}
+    counts = _site_counts(auth, ids, scopes)
+    fed, latest = _site_feeds(auth, ids, scopes)
+
+    def overview(spec: SourceSpec, site_id: uuid.UUID) -> SiteSourceOverview:
+        scope, key = scopes[spec.source], (spec.source, site_id)
+        status = "AVAILABLE"
+        if scope is None or not scope.covers_site(site_id):
+            status = "NOT_AUTHORIZED"
+        elif spec.fed is not None and key not in fed and key not in counts:
+            status = "NO_DATA"
+        row = counts.get(key)
+        read = status == "AVAILABLE"
+        return SiteSourceOverview(
+            source=spec.source,
+            category=spec.category,
+            status=status,
+            open=(row.open if row else 0) if read else None,
+            new=(row.new if row else 0) if read else None,
+            critical=(row.critical if row else 0) if read and spec.rated else None,
+            oldest_open_at=row.oldest if row else None,
+            last_measured_at=latest.get(key),
+        )
+
+    return SiteOverviewPage(
+        items=[
+            SiteOverview(
+                site_id=site.site_id,
+                site_status=site.status,
+                sources=[overview(spec, site.site_id) for spec in SOURCES],
+            )
+            for site in sites
+        ],
+        page=page.page,
+        page_size=page.page_size,
+        total=total,
+        generated_at=auth.clock.now(),
+    )
+
+
+def _site_counts(
+    auth: Authorized, ids: list[uuid.UUID], scopes: dict[Any, PermissionScope | None]
+) -> dict[tuple[str, uuid.UUID], Any]:
+    """Mêmes requêtes que la liste : un compteur ne peut pas contredire les signaux affichés."""
+    queries = [spec.query(auth, scope) for spec in SOURCES if (scope := scopes[spec.source]) is not None]
+    if not queries or not ids:
+        return {}
+    c = union_all(*queries).subquery("merged").c
+    rows = auth.db.execute(
+        select(
+            c.source,
+            c.site_id,
+            func.count().label("open"),
+            func.count().filter(c.state == "NEW").label("new"),
+            func.count().filter(c.severity == "CRITICAL").label("critical"),
+            func.min(c.occurred_at).label("oldest"),
+        )
+        .where(c.site_id.in_(ids))
+        .group_by(c.source, c.site_id)
+    ).all()
+    return {(row.source, row.site_id): row for row in rows}
+
+
+def _site_feeds(
+    auth: Authorized, ids: list[uuid.UUID], scopes: dict[Any, PermissionScope | None]
+) -> tuple[set[tuple[str, uuid.UUID]], dict[tuple[str, uuid.UUID], datetime]]:
+    """Réception et dernière mesure des sources automatiques, sur les seuls sites de leur permission."""
+    fed: set[tuple[str, uuid.UUID]] = set()
+    latest: dict[tuple[str, uuid.UUID], datetime] = {}
+    for spec in SOURCES:
+        scope = scopes[spec.source]
+        if scope is None or spec.fed is None or spec.latest is None:
+            continue
+        rows = auth.db.execute(
+            select(
+                Site.site_id,
+                spec.fed(auth, lambda col: col == Site.site_id).label("fed"),
+                spec.latest(auth, Site.site_id).correlate(Site).scalar_subquery().label("latest"),
+            ).where(Site.tenant_id == auth.tenant_id, Site.site_id.in_(ids), within(scope, Site.site_id))
+        ).all()
+        fed |= {(spec.source, row.site_id) for row in rows if row.fed}
+        latest |= {(spec.source, row.site_id): row.latest for row in rows if row.latest is not None}
+    return fed, latest

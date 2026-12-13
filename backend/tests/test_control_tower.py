@@ -19,12 +19,14 @@ from app.core.config import get_settings
 from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
 from app.fleet.gps_alert_models import GpsAlert
+from app.fleet.gps_models import FleetGpsPosition
 from app.iot.models import IoTWheelMeasurement
 from app.iot.review_storage import persist_review_events
 from app.iot.wheel_review_rules import ReviewLimits
 from tests.conftest import API, Account, Api, TenantFixture
 
 URL = f"{API}/control-tower/signals"
+SITES_URL = f"{API}/control-tower/sites"
 ALL = {spec.source for spec in SOURCES}
 NOW = datetime.now(UTC).replace(microsecond=0)
 Signals = dict[str, str]  # source -> signal_id
@@ -655,4 +657,137 @@ def test_automatic_sources_without_measurement_are_announced_as_no_data(client: 
 
 def test_route_is_read_only(client: TestClient, tower: Tower) -> None:
     operations = client.get(f"{API}/openapi.json").json()["paths"]
-    assert [list(v) for k, v in operations.items() if "/control-tower" in k] == [["get"]]
+    assert [list(v) for k, v in operations.items() if "/control-tower" in k] == [["get"], ["get"]]
+
+
+# --- P03-B : synthèse par site --------------------------------------------------------------------------
+
+
+def _sites(client: TestClient, headers: dict[str, str], **params: object) -> dict[str, dict[str, dict]]:  # type: ignore[type-arg]
+    """site_id -> source -> ligne de synthèse."""
+    page = _ok(client.get(SITES_URL, headers=headers, params=params), 200)
+    return {i["site_id"]: {s["source"]: s for s in i["sources"]} for i in page["items"]}
+
+
+def test_site_overview_matches_the_signal_list(client: TestClient, tower: Tower) -> None:
+    headers = tower.ops.headers
+    overview = _sites(client, headers)
+    assert str(tower.b.sites["S1"]) not in overview
+    for site_id, sources in overview.items():
+        page = _get(client, headers, site_id=site_id)
+        assert set(sources) == ALL
+        for source, row in sources.items():
+            listed = [i for i in page["items"] if i["source"] == source]
+            if row["status"] == "NO_DATA":
+                assert listed == [] and row["open"] is None
+                continue
+            assert row["status"] == "AVAILABLE"
+            assert row["open"] == len(listed)
+            assert row["new"] == sum(i["state"] == "NEW" for i in listed)
+            assert row["oldest_open_at"] == min((i["occurred_at"] for i in listed), default=None)
+    assert all(row["open"] == 1 for row in overview[str(tower.a.sites["S1"])].values())
+
+
+@pytest.mark.parametrize(("role", "scope"), sorted(ROLE_SOURCES))
+def test_site_overview_respects_role_sources_and_sites(
+    client: TestClient, api: Api, tower: Tower, role: str, scope: str
+) -> None:
+    allowed = ROLE_SOURCES[(role, scope)]
+    reader = api.user(tower.a, role, scope, "S1" if scope == "SITE" else None)
+    overview = _sites(client, reader.headers)
+    s1, s2 = str(tower.a.sites["S1"]), str(tower.a.sites["S2"])
+    assert s1 in overview and (s2 in overview) == (scope == "TENANT")
+    if scope == "SITE":
+        assert set(overview) == {s1}
+    for source, row in overview[s1].items():
+        if source in allowed:
+            assert (row["status"], row["open"]) == ("AVAILABLE", 1)
+        else:
+            # Ni zéro trompeur, ni date qui révélerait l'activité d'un module interdit.
+            assert row == {
+                "source": source,
+                "category": row["category"],
+                "status": "NOT_AUTHORIZED",
+                "open": None,
+                "new": None,
+                "critical": None,
+                "oldest_open_at": None,
+                "last_measured_at": None,
+            }
+
+
+def test_site_overview_never_combines_mixed_grants(client: TestClient, api: Api, tower: Tower) -> None:
+    reader = api.user(tower.a, "FUEL_MANAGER", "SITE", "S1")
+    body = {
+        "user_account_id": str(reader.user_id),
+        "role_code": "MECHANIC",
+        "scope_type": "SITE",
+        "site_id": str(tower.a.sites["S2"]),
+    }
+    _ok(client.post(f"{API}/role-assignments", headers=tower.a.admin.headers, json=body))
+    overview = _sites(client, reader.headers)
+    read = {
+        site: {s for s, row in overview[str(tower.a.sites[site])].items() if row["status"] == "AVAILABLE"}
+        for site in ("S1", "S2")
+    }
+    assert read == {
+        "S1": {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED"},
+        "S2": {"WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED"},
+    }
+    assert overview[str(tower.a.sites["S1"])]["WHEEL_REVIEW"]["last_measured_at"] is None
+
+
+def test_site_overview_refuses_roles_without_source(client: TestClient, api: Api, tower: Tower) -> None:
+    resp = client.get(SITES_URL, headers=api.user(tower.a, "HR").headers)
+    assert (resp.status_code, resp.json()["code"]) == (403, "PERMISSION_DENIED")
+
+
+def test_site_overview_freshness_and_silent_site(client: TestClient, api: Api) -> None:
+    """La dernière mesure est celle du site ; un site muet le dit au lieu d'afficher zéro."""
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER").headers
+    vehicle = _vehicle(client, t, "S1")
+    silent = _sites(client, ops)[str(t.sites["S1"])]["GPS_ALERT"]
+    assert (silent["status"], silent["open"], silent["last_measured_at"]) == ("NO_DATA", None, None)
+    last = NOW - timedelta(hours=7)
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        for age in (timedelta(hours=9), timedelta(hours=7), timedelta(hours=8)):
+            db.add(
+                FleetGpsPosition(
+                    tenant_id=t.tenant_id,
+                    site_id=t.sites["S1"],
+                    vehicle_id=uuid.UUID(vehicle),
+                    device_id="FICTIF-1",
+                    latitude=10.0,
+                    longitude=-12.0,
+                    recorded_at=NOW - age,
+                )
+            )
+        db.commit()
+    overview = _sites(client, ops)
+    fed, other = (overview[str(t.sites[site])]["GPS_ALERT"] for site in ("S1", "S2"))
+    assert (fed["status"], fed["open"]) == ("AVAILABLE", 0)
+    assert datetime.fromisoformat(fed["last_measured_at"]) == last
+    assert (other["status"], other["open"]) == ("NO_DATA", None)
+
+
+def test_site_overview_counts_critical_only_where_the_source_rates(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER").headers
+    for priority in ("CRITICAL", "HIGH"):
+        body = {"vehicle_id": _vehicle(client, t, "S1"), "symptom_code": "BRAKES", "priority": priority}
+        _ok(client.post(f"{API}/work-orders", headers=ops, json=body))
+    sources = _sites(client, ops)[str(t.sites["S1"])]
+    assert (sources["WORK_ORDER"]["open"], sources["WORK_ORDER"]["critical"]) == (2, 1)
+    assert sources["HSE_INCIDENT"]["critical"] == 0
+    assert sources["FUEL_STOCK_ALERT"]["critical"] is None
+
+
+def test_site_overview_pagination_is_complete(client: TestClient, tower: Tower) -> None:
+    whole = list(_sites(client, tower.ops.headers))
+    paged: list[str] = []
+    for number in range(1, len(whole) + 1):
+        paged += _sites(client, tower.ops.headers, page=number, page_size=1)
+    assert paged == whole
+    assert _sites(client, tower.ops.headers, page=len(whole) + 1, page_size=1) == {}
