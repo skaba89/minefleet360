@@ -35,8 +35,10 @@ def get_engine() -> Engine:
                 # psycopg prépare les requêtes répétées ; après dix appels sur une connexion, PostgreSQL
                 # peut figer un plan générique aveugle aux bornes de dates et à la sélectivité par
                 # tenant : lectures IoT mesurées de 30 à 480 ms (docs/ops/P02C_IOT_SQL_MEASURES.md).
+                # JIT coupé : la compilation, refaite à chaque appel, coûtait 3,5 s sur 3,9 s à la Tour de
+                # contrôle pour 0,4 s de lecture (même document).
                 "options": f"-c lock_timeout={settings.db_lock_timeout_ms}"
-                " -c plan_cache_mode=force_custom_plan"
+                " -c plan_cache_mode=force_custom_plan -c jit=off"
             },
             pool_pre_ping=True,
             hide_parameters=True,  # jamais de valeur (PII) dans les messages d'exception (SEC1B-01)

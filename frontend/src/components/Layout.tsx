@@ -23,7 +23,7 @@ function moduleDomain(path: string): string {
   if (/^\/(tour-de-controle|vehicules|flotte-gps|mon-suivi|conducteurs|affectations|missions|pesees|mine)(\/|$)/.test(path)) return "Exploitation & flotte";
   if (/^\/(atelier|maintenance|carburant|iot|pneus|pieces)(\/|$)/.test(path)) return "Maintenance & équipements";
   if (/^\/(hse|juridique)(\/|$)/.test(path)) return "Sécurité & conformité";
-  if (/^\/(couts|indicateurs)(\/|$)/.test(path)) return "Performance & coûts";
+  if (/^\/(couts|indicateurs|qualite-donnees)(\/|$)/.test(path)) return "Performance & coûts";
   return "Gestion de l'entreprise";
 }
 
@@ -108,6 +108,7 @@ export function Layout() {
     { to: "/juridique", text: "Contrats & assurances", show: can(me.grants, "legal.contract.read", siteId) || can(me.grants, "legal.insurance.read", siteId) },
     { to: "/couts", text: "Coût complet", show: can(me.grants, "cost.vehicle.read") },
     { to: "/indicateurs", text: "Indicateurs", show: can(me.grants, "dispatch.indicators.read") },
+    { to: "/qualite-donnees", text: "Qualité des données", show: can(me.grants, "supervision.quality.read") },
     { to: "/administration", text: "Administration", show: canAdminister(me.grants) },
   ];
   const visibleLinks = links.filter((l) => l.show && normalizeModuleSearch(l.text).includes(normalizeModuleSearch(moduleSearch)));
@@ -129,7 +130,7 @@ export function Layout() {
     if (to.startsWith("/iot")) return "wheel";
     if (to.startsWith("/juridique") || to.startsWith("/factures")) return "document";
     if (to.startsWith("/abonnement")) return "card";
-    if (to.startsWith("/demarrage")) return "check";
+    if (to.startsWith("/demarrage") || to === "/qualite-donnees") return "check";
     return "calendar";
   };
   return (

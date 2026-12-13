@@ -291,6 +291,15 @@ MENU_ENTRIES: list[dict[str, object]] = [
         "source": "Layout.tsx:71",
     },
     {
+        "path": "/qualite-donnees",
+        "label": "Qualité des données",
+        "domain": "Pilotage",
+        "permissions": ["supervision.quality.read"],
+        "rule": "any",
+        "site_scoped": False,
+        "source": "Layout.tsx",
+    },
+    {
         "path": "/administration",
         "label": "Administration",
         "domain": "Administration",

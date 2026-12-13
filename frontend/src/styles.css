@@ -279,6 +279,11 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--bg); border-
   @keyframes enterprise-loading { from { opacity:.55; } to { opacity:1; } }
 }
 
+/* Qualité des données : une fiche par contrôle, sur deux colonnes quand la place le permet. */
+.quality-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:.8rem; }
+.quality-check { margin:0; }.quality-check p { margin:.4rem 0; }.quality-check ul { margin:.4rem 0; padding-left:1.2rem; overflow-wrap:anywhere; }
+.quality-check-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:.5rem; }.quality-check-head h2 { flex:1 1 220px; margin:0; }
+.quality-check a { display:inline-flex; align-items:center; min-height:28px; }
 /* Tour de contrôle : une fiche par signal, en colonnes sur grand écran, empilée sur téléphone. */
 .signal-list { list-style:none; margin:0; padding:0; display:grid; gap:.8rem; }
 .signal-item { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) 190px; gap:1rem; align-items:center; padding:1rem 1.2rem; background:var(--surface); border:1px solid var(--border); border-radius:12px; }

@@ -45,6 +45,8 @@ plusieurs écrans, « Vous n'avez pas accès à cette page. ». Ce message fait 
 | HSE | `/hse` | OPS_MANAGER | |
 | Stocks / Pièces | `/pieces` | OPS_MANAGER | |
 | Reporting / Indicateurs | `/indicateurs` | OPS_MANAGER | |
+| Tour de contrôle | `/tour-de-controle` | OPS_MANAGER | |
+| Qualité des données | `/qualite-donnees` | OPS_MANAGER | |
 | Administration | `/administration` | TENANT_ADMIN | onglet Sites par défaut |
 | (conservés de l'ancienne galerie) | `/pesees`, `/juridique` | OPS_MANAGER, TENANT_ADMIN | |
 
@@ -64,7 +66,7 @@ Ajouts P09-B (réponses du serveur réel, aucune réponse interceptée ni simul�
 L'écran plateforme `/plateforme/abonnements` n'est pas capturé : le garde-fou refuse tout compte hors d'un espace
 `fictif-…` et n'a pas été assoupli.
 
-24 écrans × 3 formats = 72 captures, plus `index.html` et `report-390.json`, `report-768.json`, `report-1440.json`.
+26 écrans × 3 formats = 78 captures, plus `index.html` et `report-390.json`, `report-768.json`, `report-1440.json`.
 
 ## Capteurs simulés (Smart Wheel)
 
