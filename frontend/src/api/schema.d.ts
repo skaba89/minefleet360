@@ -5169,6 +5169,8 @@ export interface components {
             valid_from: string;
             /** Valid To */
             valid_to: string | null;
+            /** Vehicle Fleet Number */
+            vehicle_fleet_number: string;
             /**
              * Vehicle Id
              * Format: uuid

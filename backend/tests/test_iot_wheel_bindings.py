@@ -134,7 +134,11 @@ def test_overlap_is_refused_and_replacement_is_atomic(client: TestClient, w: Wor
     assert len(_items(client, w, vehicle_id=vehicle)) == 3
 
 
-def test_vehicle_moves_only_after_closure_and_history_keeps_its_site(client: TestClient, w: World) -> None:  # noqa: F811
+def test_vehicle_moves_only_after_closure_and_history_keeps_its_site(
+    client: TestClient,
+    w: World,  # noqa: F811
+    api: Api,
+) -> None:
     sensor, vehicle = _sensor(client, w), _vehicle(client, w)
     binding = _open(client, w, sensor, vehicle).json()
     url = f"{API}/vehicles/{vehicle}"
@@ -150,7 +154,13 @@ def test_vehicle_moves_only_after_closure_and_history_keeps_its_site(client: Tes
     assert _close(client, w, binding).status_code == 200
     moved = move()
     assert moved.status_code == 200, moved.text
-    assert _items(client, w, sensor_id=sensor)[0]["site_id"] == str(w.t.sites["S1"])
+    past = _items(client, w, sensor_id=sensor)[0]
+    assert past["site_id"] == str(w.t.sites["S1"])
+    # Lisible par un responsable du seul site d'origine, qui ne voit plus l'engin lui-même.
+    local = api.user(w.t, "OPS_MANAGER", "SITE", "S1")
+    assert client.get(url, headers=local.headers).status_code == 404
+    seen = client.get(URL, headers=local.headers, params={"sensor_id": sensor}).json()["items"]
+    assert seen[0]["vehicle_fleet_number"] == moved.json()["fleet_number"]
     # Le capteur est resté sur S1 : il ne peut plus être posé sur cet engin.
     elsewhere = _open(client, w, sensor, vehicle, valid_from=_ago(seconds=1))
     assert (elsewhere.status_code, elsewhere.json()["code"]) == (422, "REFERENCE_NOT_FOUND")
