@@ -25,6 +25,16 @@ const total = (page: { total: number }) => page.total;
  */
 const ITEMS: Item[] = [
   {
+    key: "signals-reminders",
+    permission: "supervision.signal.read",
+    label: (n) => `${n} rappel(s) : signaux restés sans suite`,
+    to: "/tour-de-controle?rappels=moi",
+    refresh: 5 * 60_000,
+    tone: "bad",
+    count: (siteId) =>
+      read("/control-tower/signals", { query: { site_id: siteId, reminders_only: true, page_size: 1 } }).then(total),
+  },
+  {
     key: "signals-mine",
     permission: "supervision.signal.read",
     label: (n) => `${n} signal(aux) ouvert(s) dont vous êtes responsable`,

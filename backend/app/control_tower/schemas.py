@@ -35,6 +35,8 @@ SignalNature = Literal[
 SignalSeverity = Literal["CRITICAL", "HIGH", "MEDIUM", "NORMAL", "LOW"]
 # UNTRACKED : la source n'enregistre aucune prise en charge.
 SignalState = Literal["NEW", "IN_PROGRESS", "UNTRACKED"]
+# Signal que personne n'a pris en compte dans les délais de `reminders.RULES`.
+SignalReminder = Literal["REMINDER", "ESCALATED"]
 
 
 class SignalResponsible(BaseModel):
@@ -67,6 +69,8 @@ class SignalOut(BaseModel):
     # du site pour une date). Absente si le module n'en a pas ; la tour n'en fixe aucune.
     due_at: datetime | None
     overdue: bool
+    # Absent si la source n'a pas de délai de rappel, ou si le signal a été pris en compte.
+    reminder: SignalReminder | None
     provenance: Literal["PHYSICAL", "SIMULATED"] | None
     # Écran du module d'origine, seul lieu de traitement.
     link: str

@@ -112,6 +112,12 @@ const LINK: Record<Signal["source"], string> = {
   GPS_QUARANTINE: "Ouvrir la fiche de l'engin",
 };
 
+/** Signal que personne n'a pris en compte dans les délais (docs/CONTROL_TOWER.md). */
+export const REMINDER: Record<NonNullable<Signal["reminder"]>, string> = {
+  REMINDER: "Rappel : pas encore traité",
+  ESCALATED: "Escalade : toujours pas traité",
+};
+
 const DUE_TRIGGER: Record<string, string> = {
   KM: "kilomètres",
   HOURS: "heures moteur",

@@ -11,6 +11,7 @@ import {
   dueText,
   NATURE,
   provenanceText,
+  REMINDER,
   responsibleText,
   SEVERITY_FILTER,
   severityTone,
@@ -28,7 +29,7 @@ import { formatDateTime, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
 
 const PAGE_SIZE = 25;
-const NO_FILTER = { fleet: "", category: "", nature: "", severity: "", state: "", from: "", to: "", mine: false, overdue: false };
+const NO_FILTER = { fleet: "", category: "", nature: "", severity: "", state: "", from: "", to: "", mine: false, overdue: false, reminders: false };
 type Filters = typeof NO_FILTER;
 type Query = NonNullable<NonNullable<Parameters<typeof read<"/control-tower/signals">>[1]>["query"]>;
 
@@ -84,6 +85,7 @@ function SignalCard({ signal, siteCode, timeZone, userId }: { signal: Signal; si
           <Badge tone="neutral">{NATURE[signal.nature]}</Badge>
           <Badge tone={severityTone(signal)}>{signalSeverity(signal)}</Badge>
           {signal.overdue && signal.nature !== "DEADLINE" && <Badge tone="bad">En retard</Badge>}
+          {signal.reminder && <Badge tone={signal.reminder === "ESCALATED" ? "bad" : "warn"}>{REMINDER[signal.reminder]}</Badge>}
           {signal.immobilizing && <Badge tone="warn">Immobilisant</Badge>}
         </p>
         <p className="muted small">{CATEGORY[signal.category]} — {SOURCE[signal.source]}{signal.reference ? ` — ${signal.reference}` : ""}</p>
@@ -106,7 +108,7 @@ export function ControlTowerPage() {
   const me = useMe();
   const { sites, siteId, timezoneOf } = useSites();
   const [params] = useSearchParams();
-  const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTER, mine: params.get("responsable") === "moi" }));
+  const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTER, mine: params.get("responsable") === "moi", reminders: params.get("rappels") === "moi" }));
   const [fleetDraft, setFleetDraft] = useState("");
   // La page ne vaut que pour la sélection affichée : changer de site ou de filtre ramène à la première.
   const selection = JSON.stringify([siteId, filters]);
@@ -124,6 +126,7 @@ export function ControlTowerPage() {
     state: (filters.state || undefined) as Query["state"],
     responsible_user_id: filters.mine ? me.user_account_id : undefined,
     overdue_only: filters.overdue || undefined,
+    reminders_only: filters.reminders || undefined,
     occurred_from: dayBound(filters.from, timeZone),
     occurred_to: dayBound(filters.to, timeZone, 1),
     page,
@@ -191,6 +194,10 @@ export function ControlTowerPage() {
         <label className="checkbox">
           <input type="checkbox" checked={filters.overdue} onChange={(e) => set({ overdue: e.target.checked })} />
           En retard sur une échéance enregistrée
+        </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={filters.reminders} onChange={(e) => set({ reminders: e.target.checked })} />
+          Rappels qui me concernent
         </label>
         <button type="submit">Filtrer</button>
         <button type="button" onClick={() => { setFleetDraft(""); setFilters(NO_FILTER); }}>Effacer les filtres</button>

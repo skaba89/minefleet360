@@ -40,6 +40,7 @@ def list_signals(
     state: SignalState | None = None,
     responsible_user_id: uuid.UUID | None = None,
     overdue_only: bool = False,
+    reminders_only: bool = False,
     occurred_from: AwareDatetime | None = None,
     occurred_to: AwareDatetime | None = None,
 ) -> SignalPage:
@@ -56,6 +57,7 @@ def list_signals(
             state=state,
             responsible_user_id=responsible_user_id,
             overdue_only=overdue_only,
+            reminders_only=reminders_only,
             occurred_from=occurred_from,
             occurred_to=occurred_to,
         ),

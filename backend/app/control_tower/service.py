@@ -9,6 +9,7 @@ from sqlalchemy import DateTime, and_, cast, func, null, select, true, union_all
 
 from app.authz.dependencies import Authorized
 from app.authz.principal import PermissionScope
+from app.control_tower.reminders import RULES, addressed_to_me, reminder_level
 from app.control_tower.schemas import (
     SignalCategory,
     SignalNature,
@@ -44,6 +45,7 @@ class SignalFilters:
     state: SignalState | None = None
     responsible_user_id: uuid.UUID | None = None
     overdue_only: bool = False
+    reminders_only: bool = False
     occurred_from: datetime | None = None
     occurred_to: datetime | None = None
 
@@ -64,6 +66,7 @@ def list_signals(auth: Authorized, page: PageParams, filters: SignalFilters) -> 
         if (scope := readable[spec.source]) is not None
         and filters.category in (None, spec.category)
         and filters.nature in (None, spec.nature)
+        and (not filters.reminders_only or spec.source in RULES)
     ]
     rows, total = _page(auth, page, filters, selected)
     names = display_names(
@@ -122,6 +125,8 @@ def _page(
         conditions.append(c.responsible_id == filters.responsible_user_id)
     if filters.overdue_only:
         conditions.append(c.due_at <= auth.clock.now())
+    if filters.reminders_only:
+        conditions.append(addressed_to_me(auth, c))
     if filters.occurred_from is not None:
         conditions.append(c.occurred_at >= filters.occurred_from)
     if filters.occurred_to is not None:
@@ -169,6 +174,7 @@ def _out(row: Any, names: dict[uuid.UUID, str], now: datetime) -> SignalOut:
         occurred_at=row.occurred_at,
         due_at=row.due_at,
         overdue=row.due_at is not None and row.due_at <= now,
+        reminder=reminder_level(row, now),
         provenance=row.provenance,
         link=spec.link.format(id=row.target),
     )

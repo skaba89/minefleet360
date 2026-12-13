@@ -72,10 +72,33 @@ Le champ `sources` de la réponse décrit la couverture réelle :
 
 `overdue` compare cette échéance à l'instant de lecture ; `overdue_only=true` ne garde que les retards. Les alertes
 GPS, revues de roue, anomalies et stocks de carburant et incidents HSE n'enregistrent aucune échéance : l'écran le dit
-(« Aucune date enregistrée ») et **ils n'apparaissent pas dans le filtre des retards, même anciens**. Aucun délai,
-rappel ou escalade n'est ajouté : ces règles restent à fixer par l'exploitant.
+(« Aucune date enregistrée ») et **ils n'apparaissent pas dans le filtre des retards, même anciens**. Les rappels
+ci-dessous s'en chargent, sans leur inventer d'échéance.
 
 L'accueil indique à chacun le nombre de signaux dont il est responsable et ouvre la tour déjà filtrée.
+
+## Rappels et escalade (P03-C)
+
+Un signal que personne n'a pris en compte passe en rappel (`REMINDER`), puis en escalade (`ESCALATED`) :
+
+| Source | Attend | Rappel après | Escalade après | Peut le traiter |
+|---|---|---|---|---|
+| Revue de roue | une prise en compte | 1 h | 4 h | `iot.review.decide` |
+| Alerte GPS | une prise en compte | 30 min | 2 h | `fleet.gps_alert.manage` |
+| Stock de carburant bas | une prise en compte | 4 h | 24 h | `fuel.alert.acknowledge` |
+| Anomalie de pompe | une prise en charge (dossier `OPEN`) | 24 h | 72 h | `fuel.anomaly.manage` |
+| Action HSE en retard | sa réalisation | dès l'échéance dépassée | 3 jours | `hse.incident.manage` |
+
+- **Destinataires** : le rappel va au responsable ou, s'il n'y en a pas, aux personnes qui peuvent traiter le signal
+  sur son site ; l'escalade va en plus à toutes ces personnes. `reminders_only=true` ne renvoie que les rappels
+  adressés au lecteur, parmi les signaux qu'il a déjà le droit de lire.
+- **Affichage seulement** : une ligne sur l'accueil et une étiquette dans la tour. Aucun e-mail ni SMS, aucune
+  décision ni immobilisation automatique, rien d'enregistré. Une personne qui n'ouvre pas l'application n'est pas
+  prévenue : ce n'est pas un dispositif d'alerte de sécurité.
+- Les délais courent jour et nuit, depuis le début du signal (ou l'échéance dépassée pour l'action HSE). Pour une
+  revue de roue ou une anomalie réaffectée, ils ne repartent pas de zéro.
+- Ces délais sont un **choix par défaut du produit**, délégué par le propriétaire le 13 décembre 2026, identiques pour
+  tous les clients et à confirmer par un exploitant. Ils sont définis dans `control_tower/reminders.py`.
 
 ## Filtres et pagination
 

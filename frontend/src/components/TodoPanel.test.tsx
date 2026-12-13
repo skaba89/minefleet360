@@ -62,6 +62,17 @@ it("compte les signaux dont la personne est responsable et ouvre la tour filtré
   client.clear();
 });
 
+it("affiche les rappels en tête et ouvre la tour filtrée", async () => {
+  grants = [{ role_code: "FUEL_MANAGER", scope_type: "SITE", site_id: "s1" }];
+  vi.mocked(read).mockImplementation((async (path: string, options?: { query?: Record<string, unknown> }) =>
+    ({ total: path === "/control-tower/signals" ? (options?.query?.reminders_only ? 2 : 5) : 0 })) as never);
+  const client = show();
+  const link = await screen.findByRole("link", { name: "2 rappel(s) : signaux restés sans suite" });
+  expect(link.getAttribute("href")).toBe("/tour-de-controle?rappels=moi");
+  expect(screen.getAllByRole("link")[0]).toBe(link);
+  client.clear();
+});
+
 it("sans aucun indicateur accessible, le panneau n'apparaît pas", () => {
   grants = [{ role_code: "HR", scope_type: "TENANT", site_id: null }];
   const client = show();

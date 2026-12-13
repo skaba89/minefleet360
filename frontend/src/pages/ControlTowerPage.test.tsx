@@ -18,7 +18,7 @@ const signal = (extra: Partial<Signal>): Signal => ({
   source: "GPS_ALERT", signal_id: "g1", category: "GEOLOCATION", nature: "TECHNICAL_ANOMALY", code: "OVERSPEED",
   reference: null, severity: null, state: "NEW", source_state: "ONGOING", site_id: "s1", vehicle_id: "v1",
   vehicle_fleet_number: "CAM-1", immobilizing: null, responsible: { status: "UNTRACKED", user_id: null, display_name: null },
-  occurred_at: "2026-12-12T08:00:00Z", due_at: null, overdue: false, provenance: null, link: "/flotte-gps/alertes", ...extra,
+  occurred_at: "2026-12-12T08:00:00Z", due_at: null, overdue: false, reminder: null, provenance: null, link: "/flotte-gps/alertes", ...extra,
 });
 const source = (extra: Partial<SourceCoverage>): SourceCoverage => ({
   source: "GPS_ALERT", category: "GEOLOCATION", nature: "TECHNICAL_ANOMALY", status: "AVAILABLE", covered_site_ids: null, ...extra,
@@ -152,6 +152,18 @@ it("transmet les filtres, bornes de jour incluses, et revient à la première pa
   );
   fireEvent.click(screen.getByRole("button", { name: "Effacer les filtres" }));
   await waitFor(() => expect(lastQuery()).toMatchObject({ severity: undefined, fleet_number: undefined, page: 1 }));
+});
+
+it("ouvre les rappels depuis l'accueil et distingue rappel et escalade", async () => {
+  reply([signal({ reminder: "REMINDER" }), signal({ signal_id: "g2", reminder: "ESCALATED" }), signal({ signal_id: "g3" })]);
+  show("/tour-de-controle?rappels=moi");
+  const cards = within(await screen.findByRole("list", { name: "Signaux ouverts" })).getAllByRole("listitem").map((c) => c.textContent);
+  expect(lastQuery()).toMatchObject({ reminders_only: true });
+  expect(cards[0]).toContain("Rappel : pas encore traité");
+  expect(cards[1]).toContain("Escalade : toujours pas traité");
+  expect(cards[2]).not.toMatch(/Rappel|Escalade/);
+  fireEvent.click(screen.getByLabelText("Rappels qui me concernent"));
+  await waitFor(() => expect(lastQuery().reminders_only).toBeUndefined());
 });
 
 it("refuse une période inversée sans interroger le serveur", async () => {

@@ -10365,6 +10365,8 @@ export interface components {
             provenance: ("PHYSICAL" | "SIMULATED") | null;
             /** Reference */
             reference: string | null;
+            /** Reminder */
+            reminder: ("REMINDER" | "ESCALATED") | null;
             responsible: components["schemas"]["SignalResponsible"];
             /** Severity */
             severity: ("CRITICAL" | "HIGH" | "MEDIUM" | "NORMAL" | "LOW") | null;
@@ -13347,6 +13349,7 @@ export interface operations {
                 state?: ("NEW" | "IN_PROGRESS" | "UNTRACKED") | null;
                 responsible_user_id?: string | null;
                 overdue_only?: boolean;
+                reminders_only?: boolean;
                 occurred_from?: string | null;
                 occurred_to?: string | null;
                 page?: number;
