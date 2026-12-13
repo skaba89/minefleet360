@@ -64,7 +64,7 @@ body:has(.offline-notice) { padding-bottom:8rem; }
    d'un select poussaient la page au-delà du viewport 360 px. min-width:0 autorise le rétrécissement,
    et le max-width:100% du select devient résoluble contre le label. */
 .filters label { min-width:0; max-width:100%; }
-.toolbar,.row { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; }.toolbar { margin:.75rem 0 1rem; }form.inline,.inline-form { display:flex; flex-wrap:wrap; gap:.7rem; align-items:flex-end; }
+.toolbar,.row { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; }.toolbar { margin:.75rem 0 1rem; }.toolbar > label { min-width:0; max-width:100%; }.toolbar > label :is(select,input,textarea) { max-width:100%; }form.inline,.inline-form { display:flex; flex-wrap:wrap; gap:.7rem; align-items:flex-end; }
 .form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:.85rem; }.form-grid h2,.form-grid .row,.form-grid .error,.form-grid .success { grid-column:1 / -1; margin:0; }
 table { width:100%; border-collapse:separate; border-spacing:0; background:#fff; border:1px solid var(--border); border-radius:6px; overflow:hidden; font-size:.84rem; }
 th,td { text-align:left; padding:.7rem .85rem; border-bottom:1px solid var(--line-soft); vertical-align:middle; }th { background:#f5f8fc; color:#28415e; font-size:.77rem; font-weight:650; white-space:nowrap; }tbody tr:last-child td { border-bottom:0; }tbody tr:hover { background:#f8fbff; }td a { font-weight:550; text-decoration:none; }
