@@ -1360,6 +1360,15 @@ export const GRANTS = {
       "SITE"
     ]
   },
+  "iot.credential.manage": {
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
   "iot.manufacturer.create": {
     "TENANT_ADMIN": [
       "TENANT"
