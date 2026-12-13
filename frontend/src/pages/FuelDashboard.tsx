@@ -117,12 +117,12 @@ export function FuelDashboard({ siteId, enabled }: { siteId: string | null; enab
             <TrendChart rows={data.daily_trend} />
           </div>
           <div className="card"><h2>Consommation par site</h2><p className="muted small">Sorties approuvées sur la période</p>
-            {data.site_consumption.length === 0 ? <p className="muted">Aucune consommation enregistrée.</p> : <SiteChart rows={data.site_consumption} />}
+            {data.site_consumption.length === 0 ? <p className="empty-state">Aucune consommation enregistrée.</p> : <SiteChart rows={data.site_consumption} />}
           </div>
         </div>
         <div className="dashboard-panels fuel-dashboard-details">
           <div className="card"><h2>Véhicules les plus consommateurs</h2><p className="muted small">Top 10 selon les ravitaillements approuvés</p>
-            {data.vehicle_consumption.length === 0 ? <p className="muted">Aucun ravitaillement approuvé sur la période.</p> : <table><thead><tr><th>Véhicule</th><th>Volume</th></tr></thead><tbody>{data.vehicle_consumption.map((row) => <tr key={row.vehicle_id}><td>{row.vehicle_fleet_number}</td><td><strong>{liters(row.liters)}</strong></td></tr>)}</tbody></table>}
+            {data.vehicle_consumption.length === 0 ? <p className="empty-state">Aucun ravitaillement approuvé sur la période.</p> : <table><thead><tr><th>Véhicule</th><th>Volume</th></tr></thead><tbody>{data.vehicle_consumption.map((row) => <tr key={row.vehicle_id}><td>{row.vehicle_fleet_number}</td><td><strong>{liters(row.liters)}</strong></td></tr>)}</tbody></table>}
           </div>
           <div className="card"><h2>Points de vigilance</h2><p className="muted small">Indicateurs de contrôle, sans conclusion automatique de fraude</p>
             <ul className="fuel-alert-list">

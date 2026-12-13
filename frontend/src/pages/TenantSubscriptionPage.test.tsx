@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
+import { ApiError } from "../api/client";
 import { TenantSubscriptionPage } from "./TenantSubscriptionPage";
 
 const { getMock, canMock } = vi.hoisted(() => ({
@@ -61,4 +62,12 @@ it("refuse la page sans la permission de lecture", () => {
   mount(<TenantSubscriptionPage />);
   expect(screen.getByRole("alert").textContent).toBe("Vous n'avez pas accès à cette page.");
   expect(getMock).not.toHaveBeenCalled();
+});
+
+it("affiche un état vide, et non une erreur, pour une société sans abonnement", async () => {
+  canMock.mockReturnValue(true);
+  getMock.mockRejectedValue(new ApiError(404, { code: "NOT_FOUND", message_fr: "Introuvable.", details: null, request_id: null }));
+  mount(<TenantSubscriptionPage />);
+  expect(await screen.findByText("Aucun abonnement n'est enregistré pour votre société.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });

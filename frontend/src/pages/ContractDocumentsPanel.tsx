@@ -167,7 +167,7 @@ export function ContractDocumentsPanel({ contract, onSubmitted }: { contract: Co
             />
           </label>
           {fingerprint && <p className="muted small">Empreinte calculée au client : <code>{fingerprint}</code></p>}
-          {mismatch && <p role="alert">L'empreinte du fichier choisi ne correspond pas à celle attendue par le contrat. Le dépôt est bloqué.</p>}
+          {mismatch && <p className="error" role="alert">L'empreinte du fichier choisi ne correspond pas à celle attendue par le contrat. Le dépôt est bloqué.</p>}
           <button type="submit" disabled={saving || !file || mismatch}>
             {saving ? "Dépôt…" : "Déposer le justificatif"}
           </button>

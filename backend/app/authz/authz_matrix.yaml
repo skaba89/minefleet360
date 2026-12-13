@@ -981,6 +981,7 @@ permissions:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports", shape: collection, success: 201 }
       - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications", shape: collection, success: 201 }
       - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire", shape: item, success: 200 }
+    audit: { action: mining_readiness_report.create }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       DISPATCHER: [SITE]
@@ -990,6 +991,7 @@ permissions:
     site_bound: true
     routes:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject", shape: item, success: 201 }
+    audit: { action: mining_review_decision.reject }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       HSE: [TENANT, SITE]
@@ -1001,6 +1003,7 @@ permissions:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve", shape: item, success: 201 }
       - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve", shape: item, success: 200 }
       - { method: POST, path: "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve", shape: item, success: 200 }
+    audit: { action: mining_review_decision.approve }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       HSE: [TENANT, SITE]
@@ -1010,6 +1013,7 @@ permissions:
     site_bound: true
     routes:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish", shape: item, success: 200 }
+    audit: { action: mining_route_revision.approve }
     grants:
       DIRECTION: [TENANT]
 
@@ -1692,6 +1696,27 @@ permissions:
       OPS_MANAGER: [TENANT, SITE]
       WORKSHOP_CHIEF: [TENANT, SITE]
       HSE: [TENANT, SITE]
+
+  # Tour de contrôle (P03-A), lecture seule. Cette permission n'ouvre AUCUNE source : chaque source exige la
+  # permission de lecture de son module, sur ses sites. Grants = union exacte des rôles et portées qui lisent
+  # au moins une source (vérifié par tests/test_control_tower.py).
+  supervision.signal.read:
+    tranche: 2a
+    kind: read
+    site_bound: true
+    routes: [{ method: GET, path: /control-tower/signals, shape: collection, success: 200 }]
+    grants:
+      TENANT_ADMIN: [TENANT]
+      DIRECTION: [TENANT]
+      OPS_MANAGER: [TENANT, SITE]
+      DISPATCHER: [SITE]
+      WORKSHOP_CHIEF: [TENANT, SITE]
+      MECHANIC: [TENANT, SITE]
+      STOREKEEPER: [SITE]
+      FUEL_MANAGER: [SITE]
+      HSE: [TENANT, SITE]
+      FINANCE: [TENANT, SITE]
+      AUDITOR: [TENANT]
 
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.

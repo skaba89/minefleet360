@@ -28,13 +28,15 @@ def resolve_vehicle_profile(
     profile under the same PostgreSQL MVCC snapshot. An APPROVED version still
     inside its validity window wins over any draft; an expired or missing
     approval falls back to the latest ingested draft. A vehicle from
-    another tenant is indistinguishable from a missing one (404); a vehicle
-    parked elsewhere is a permission problem (403); missing technical evidence
+    another tenant or parked on another site is indistinguishable from a
+    missing one (404, MATRICE_RBAC 1.1.6); missing technical evidence
     or a retired category is an unresolvable reference (422).
     """
     scope = evaluate(auth.principal, "dispatch.readiness.read")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or not scope.covers_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
         raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")
     params = {"tenant": auth.tenant_id, "site": site_id, "vehicle": vehicle_id}
@@ -67,7 +69,7 @@ def resolve_vehicle_profile(
     if row is None:
         raise AppError("NOT_FOUND")
     if row.site_id != site_id:
-        raise AppError("PERMISSION_DENIED")
+        raise AppError("NOT_FOUND")
     if not row.is_active or row.max_gross_mass_kg is None:
         raise AppError("REFERENCE_NOT_FOUND", details=[{"field": "vehicle_id"}])
     return VehicleProfile(

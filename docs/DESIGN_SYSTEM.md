@@ -14,6 +14,7 @@ La valeur fait foi dans `:root` ; ne pas la recopier ailleurs.
 | `--text`, `--muted`, `--placeholder` | texte, texte secondaire, exemple de saisie |
 | `--accent`, `--accent-text`, `--focus` | action principale, son texte, contour de focus |
 | `--ok`, `--warn`, `--bad` (et `-bg`) | états, toujours par paire texte / fond |
+| `--line-soft`, `--nav-muted`, `--chart-blue`, `--chart-green` | lignes de tableau, texte secondaire du menu, séries des graphiques |
 | `--marker-moving`, `--marker-unknown`, `--marker-offline` | fond des marqueurs de carte, texte blanc |
 
 ## Application : composants partagés
@@ -26,6 +27,8 @@ La valeur fait foi dans `:root` ; ne pas la recopier ailleurs.
 | `Badge` | `components/common.tsx` | état : `ok`, `warn`, `bad`, `neutral` ; le texte porte le sens |
 | `Pager` | `components/common.tsx` | pagination serveur |
 | `ActionForm`, `Fact`, `Options` | `components/forms.tsx` | envoi unique, fiche, options d'un select |
+| `.tabs` | `styles.css` | onglets : liens `NavLink` ou boutons `aria-pressed` ; passent à la ligne, jamais de défilement masqué |
+| `.empty-state` | `styles.css` | état vide ; posé par `DataState`, à reprendre si la liste est écrite à la main |
 | `Icon` | `components/Icon.tsx` | icônes décoratives accompagnées d'un libellé |
 
 Mise en page téléphone et tablette : voir `RESPONSIVE.md`.
@@ -53,6 +56,6 @@ Le focus est bleu sur fond clair, blanc sur fond sombre.
 
 ## Limites connues
 
-- Des couleurs restent écrites en dur (graphiques, cartes, `TenantOnboardingPage`), hors du test.
+- Des couleurs restent écrites en dur (graphiques, cartes), hors du test. Écarts détaillés : `qa/DESIGN_SYSTEM_AUDIT_P09A.md`.
 - Pas de thème sombre dans l'application.
 - Lecture en plein soleil, lecteur d'écran et appareils réels : non testés.

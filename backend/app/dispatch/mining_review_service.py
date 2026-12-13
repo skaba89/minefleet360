@@ -34,7 +34,11 @@ def reject_readiness_report(
         raise AppError("VALIDATION_ERROR")
     role = "OPS_MANAGER" if stage == "TECHNICAL" else "HSE"
     scope = evaluate(auth.principal, "dispatch.readiness.reject")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or role not in scope.roles_for_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
+        raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
+    if role not in scope.roles_for_site(site_id):
         raise AppError("PERMISSION_DENIED")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")
@@ -119,7 +123,11 @@ def approve_readiness_report(
         raise AppError("VALIDATION_ERROR")
     role = "OPS_MANAGER" if stage == "TECHNICAL" else "HSE"
     scope = evaluate(auth.principal, "dispatch.readiness.approve")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or role not in scope.roles_for_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
+        raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
+    if role not in scope.roles_for_site(site_id):
         raise AppError("PERMISSION_DENIED")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")

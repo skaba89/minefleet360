@@ -4,6 +4,11 @@ minefleet create-platform-admin --email <e-mail> --name "<nom>"
     US-1.32 : premier PLATFORM_ADMIN ; mot de passe lu dans MF_BOOTSTRAP_PASSWORD (jamais en argument).
 minefleet seed-fictif
     US-1.30 : jeu de données FICTIF de recette (refusé en production et en cas de réexécution).
+minefleet seed-fictif-galerie
+    P09-B : abonnement d'essai et capteurs de roue SIMULÉS (provenance SIMULATED) dans la société
+    fictive, pour la galerie et les tests. Refusé hors MF_ENV=local|test|ci.
+    Active puis retire l'activation commerciale IoT par la commande auditée
+    iot-entitlement (MF_OWNER_PASSWORD).
 minefleet purge-gps [--days N] [--apply]
     Rétention GPS : compte (par défaut) ou supprime (--apply) les positions plus anciennes que N jours
     (MF_GPS_RETENTION_DAYS, 180 par défaut, 7 minimum). Seule commande exécutée avec le propriétaire du schéma
@@ -450,6 +455,7 @@ def main(argv: list[str] | None = None) -> int:
     admin.add_argument("--email", required=True)
     admin.add_argument("--name", required=True)
     sub.add_parser("seed-fictif")
+    sub.add_parser("seed-fictif-galerie")
     purge = sub.add_parser("purge-gps")
     purge.add_argument("--days", type=int, default=None)
     purge.add_argument("--apply", action="store_true")
@@ -489,6 +495,8 @@ def main(argv: list[str] | None = None) -> int:
         return create_platform_admin(args.email, args.name, password)
     if args.command == "seed-fictif":
         return seed_fictitious()
+    if args.command == "seed-fictif-galerie":
+        return seed_fictitious_gallery()
     if args.command == "purge-gps":
         return purge_gps(args.days, args.apply)
     if args.command == "send-hse-digest":
@@ -522,6 +530,35 @@ def seed_fictitious() -> int:
     print("Comptes fictifs (mots de passe affichés UNE seule fois, non stockés en clair) :")
     for workspace, email, role, password in report.accounts:
         print(f"  {workspace:18} {role:15} {email:45} {password}")
+    return 0
+
+
+def seed_fictitious_gallery() -> int:
+    from app.iot.entitlement import provisioning_enabled
+    from app.seed import SeedRefused
+    from app.seed_gallery import gallery_tenant, seed_gallery
+
+    reason = "Capteurs SIMULATED de la galerie (seed-fictif-galerie)"
+    try:
+        tenant_id = gallery_tenant()
+        with new_session() as db:
+            set_tenant_context(db, tenant_id)
+            already_enabled = provisioning_enabled(db, tenant_id)
+        if not already_enabled and (code := change_iot_entitlement(tenant_id, True, reason, True)):
+            return code
+        try:
+            counts = seed_gallery()
+        finally:
+            # L'activation n'est pas laissée ouverte si elle ne l'était pas avant la commande.
+            if not already_enabled:
+                change_iot_entitlement(tenant_id, False, reason, True)
+    except SeedRefused as exc:
+        print(f"Refusé : {exc}", file=sys.stderr)
+        return 3
+    print(
+        "Compléments FICTIFS chargés (capteurs SIMULATED) :",
+        ", ".join(f"{k}={v}" for k, v in sorted(counts.items())),
+    )
     return 0
 
 

@@ -50,7 +50,7 @@ def test_readiness_snapshot_scope_and_limits(api: Api) -> None:
                     inspect(tolerance=value)
             with pytest.raises(AppError) as failure:
                 inspect(requested_site=tenant.sites["S2"])
-            assert failure.value.code == "PERMISSION_DENIED"
+            assert failure.value.code == "NOT_FOUND"
             with pytest.raises(AppError) as failure:
                 inspect(replace(auth, principal=replace(principal, mfa_enrollment_pending=True)))
             assert failure.value.code == "MFA_ENROLLMENT_REQUIRED"

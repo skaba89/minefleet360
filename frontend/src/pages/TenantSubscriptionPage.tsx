@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { binaryRequest, get, type Schemas } from "../api/client";
+import { ApiError, binaryRequest, get, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState } from "../components/common";
 import { Fact } from "../components/forms";
@@ -35,6 +35,9 @@ export function TenantSubscriptionPage() {
     retry: false,
   });
 
+  // 404 : la société n'a pas encore d'abonnement. C'est un état vide, pas une erreur ni un refus.
+  const missing = subscription.error instanceof ApiError && subscription.error.status === 404;
+
   if (!authorized) {
     return <AccessDenied />;
   }
@@ -47,11 +50,11 @@ export function TenantSubscriptionPage() {
       </p>
       <DataState
         loading={subscription.isLoading}
-        error={subscription.error}
-        empty={false}
-        emptyText="">
+        error={missing ? null : subscription.error}
+        empty={missing}
+        emptyText="Aucun abonnement n'est enregistré pour votre société.">
         {subscription.data ? (
-          <dl className="card">
+          <dl className="facts">
             <Fact label="Formule">{subscription.data.plan.name} ({subscription.data.plan.code})</Fact>
             <Fact label="Statut">
               {STATUS_LABEL[subscription.data.effective_status] ?? subscription.data.effective_status}
@@ -109,7 +112,7 @@ function ReversibilitySection() {
     }
   };
   return (
-    <div style={{ marginTop: 24 }}>
+    <div>
       <h2>Réversibilité</h2>
       <p className="muted">
         Téléchargez les données de votre société (sites, utilisateurs, véhicules, abonnements, factures) dans un
@@ -119,7 +122,7 @@ function ReversibilitySection() {
       <button type="button" onClick={download} disabled={busy}>
         {busy ? "Export en cours…" : "Exporter les données (JSON)"}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
 }

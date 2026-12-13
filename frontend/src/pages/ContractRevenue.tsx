@@ -94,7 +94,7 @@ export function ContractRevenueSection({ days }: { days: string }) {
             ))}
           </tbody>
         </table>
-        <table aria-label="Revenus par contrat">
+        {contracts.length === 0 ? <p className="empty-state">Aucun contrat valorisé sur la période.</p> : <table aria-label="Revenus par contrat">
           <thead>
             <tr>
               <th scope="col">Contrat</th>
@@ -121,7 +121,7 @@ export function ContractRevenueSection({ days }: { days: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table>}
       </DataState>
       <p className="muted small">
         Revenu = tarif en vigueur × quantité mesurée (pesées valides, missions terminées, compteur relevé avant le départ

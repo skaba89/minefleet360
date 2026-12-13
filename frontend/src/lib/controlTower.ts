@@ -1,0 +1,142 @@
+// Tour de contrôle : libellés des signaux. Les valeurs d'origine sont affichées telles quelles, dans le
+// vocabulaire de leur module ; rien n'est converti ni requalifié ici.
+import type { Schemas } from "../api/client";
+import {
+  HSE_CATEGORY,
+  HSE_SEVERITY,
+  HSE_STATUS,
+  label,
+  SYMPTOMS,
+  VEHICLE_REASONS,
+  VEHICLE_STATUS,
+  WORK_ORDER_PRIORITY,
+  WORK_ORDER_STATUS,
+} from "./labels";
+import { wheelReviewLabel, type WheelReviewCode } from "./wheelReviewLabels";
+
+export type Signal = Schemas["SignalOut"];
+export type SourceCoverage = Schemas["SourceCoverage"];
+
+export const SOURCE: Record<Signal["source"], string> = {
+  GPS_ALERT: "Alertes GPS et zones",
+  WHEEL_REVIEW: "Revues de roue",
+  FUEL_PUMP_ANOMALY: "Écarts de pompe carburant",
+  FUEL_STOCK_ALERT: "Seuils de stock carburant",
+  WORK_ORDER: "Pannes (ordres de travail)",
+  VEHICLE_IMMOBILIZED: "Engins immobilisés",
+  HSE_INCIDENT: "Incidents HSE",
+};
+
+export const CATEGORY: Record<Signal["category"], string> = {
+  GEOLOCATION: "GPS et zones",
+  WHEEL: "Roues (Smart Wheel)",
+  FUEL: "Carburant",
+  MAINTENANCE: "Maintenance et immobilisation",
+  HSE: "Sécurité (HSE)",
+};
+
+export const NATURE: Record<Signal["nature"], string> = {
+  STATISTICAL_OBSERVATION: "Observation statistique",
+  TECHNICAL_ANOMALY: "Anomalie technique",
+  DECLARED_INCIDENT: "Incident déclaré",
+  DECLARED_STATUS: "État déclaré",
+};
+
+export const STATE: Record<Signal["state"], string> = {
+  NEW: "À prendre en compte",
+  IN_PROGRESS: "En traitement",
+  UNTRACKED: "Suivi non enregistré par la source",
+};
+
+export const SEVERITY_FILTER: Record<string, string> = {
+  CRITICAL: "Critique",
+  HIGH: "Haute / élevée",
+  MEDIUM: "Moyenne (HSE)",
+  NORMAL: "Normale (atelier)",
+  LOW: "Basse / faible",
+  NONE: "Non attribuée par la source",
+};
+
+const CODE: Record<string, string> = {
+  OVERSPEED: "Excès de vitesse",
+  RESTRICTED_ZONE_ENTRY: "Entrée en zone interdite",
+  SITE_BOUNDARY_EXIT: "Sortie de la limite du site",
+  SIGNAL_LOST: "Perte de signal",
+  LEGACY_UNQUALIFIED: "Écart de pompe non qualifié",
+  METER_VOLUME_EXCEEDS_APPROVED_ISSUES: "Compteur de pompe supérieur aux sorties approuvées",
+  APPROVED_ISSUES_EXCEED_METER_VOLUME: "Sorties approuvées supérieures au compteur de pompe",
+  LOW_STOCK: "Stock sous le seuil",
+};
+
+const SOURCE_STATE: Record<string, string> = {
+  ONGOING: "En cours",
+  ENDED: "Terminée, non prise en compte",
+  ACKNOWLEDGED: "Prise en compte",
+  UNREVIEWED: "Non examinée",
+  QUALIFIED: "Qualifiée",
+  ASSIGNED: "Affectée",
+  OPEN: "Ouvert",
+  JUSTIFIED: "Justifié",
+  ACTIVE: "Active",
+};
+
+const LINK: Record<Signal["source"], string> = {
+  GPS_ALERT: "Traiter dans Alertes GPS",
+  WHEEL_REVIEW: "Examiner dans Équipements IoT",
+  FUEL_PUMP_ANOMALY: "Traiter dans Carburant",
+  FUEL_STOCK_ALERT: "Traiter dans Carburant",
+  WORK_ORDER: "Ouvrir l'ordre de travail",
+  VEHICLE_IMMOBILIZED: "Ouvrir la fiche de l'engin",
+  HSE_INCIDENT: "Ouvrir l'incident",
+};
+
+export function signalTitle(s: Signal): string {
+  switch (s.source) {
+    case "WORK_ORDER":
+      return `Panne : ${label(SYMPTOMS, s.code)}`;
+    case "VEHICLE_IMMOBILIZED":
+      return s.code ? `Engin immobilisé : ${label(VEHICLE_REASONS, s.code)}` : "Engin immobilisé (motif non renseigné)";
+    case "HSE_INCIDENT":
+      return label(HSE_CATEGORY, s.code);
+    case "WHEEL_REVIEW":
+      return wheelReviewLabel(s.code as WheelReviewCode, "fr");
+    default:
+      return label(CODE, s.code);
+  }
+}
+
+export function signalSeverity(s: Signal): string {
+  if (s.severity === null) return "Criticité non attribuée";
+  return `Criticité : ${label(s.source === "HSE_INCIDENT" ? HSE_SEVERITY : WORK_ORDER_PRIORITY, s.severity)}`;
+}
+
+export function severityTone(s: Signal): "bad" | "warn" | "neutral" {
+  if (s.severity === "CRITICAL" || s.severity === "HIGH") return "bad";
+  return s.severity === "MEDIUM" ? "warn" : "neutral";
+}
+
+export function signalState(s: Signal): string {
+  if (s.source === "WORK_ORDER") return label(WORK_ORDER_STATUS, s.source_state);
+  if (s.source === "HSE_INCIDENT") return label(HSE_STATUS, s.source_state);
+  if (s.source === "VEHICLE_IMMOBILIZED") return label(VEHICLE_STATUS, s.source_state);
+  return label(SOURCE_STATE, s.source_state);
+}
+
+export function signalLink(s: Signal): string {
+  return LINK[s.source];
+}
+
+export function responsibleText(s: Signal, currentUserId: string): string {
+  const { status, user_id, display_name } = s.responsible;
+  if (status === "UNASSIGNED") return "Aucun responsable désigné";
+  if (status === "HIDDEN") return "Non communiqué à votre rôle";
+  if (status === "UNTRACKED") return "Non suivi par la source";
+  if (user_id === currentUserId) return "Vous";
+  return display_name ?? "Désigné (voir le module)";
+}
+
+export function provenanceText(s: Signal): string {
+  if (s.provenance === "PHYSICAL") return "Mesure physique";
+  if (s.provenance === "SIMULATED") return "Mesure simulée";
+  return "Non précisée par la source";
+}

@@ -99,7 +99,7 @@ def test_record_draft_report(api: Api) -> None:
         assert error.value.code == "PERMISSION_DENIED"
         with pytest.raises(AppError) as error:
             save(requested_site=tenant.sites["S2"])
-        assert error.value.code == "PERMISSION_DENIED"
+        assert error.value.code == "NOT_FOUND"
         with pytest.raises(AppError) as error:
             save(replace(auth, principal=replace(principal, mfa_enrollment_pending=True)))
         assert error.value.code == "MFA_ENROLLMENT_REQUIRED"
@@ -221,7 +221,7 @@ def test_readiness_report_history(api: Api) -> None:
         assert error.value.code == "VALIDATION_ERROR"
         with pytest.raises(AppError) as error:
             list_readiness_reports(reader, site_id=tenant.sites["S2"], revision_id=revision)
-        assert error.value.code == "PERMISSION_DENIED"
+        assert error.value.code == "NOT_FOUND"
         with pytest.raises(AppError) as error:
             list_readiness_reports(
                 replace(reader, principal=replace(reader.principal, mfa_enrollment_pending=True)),

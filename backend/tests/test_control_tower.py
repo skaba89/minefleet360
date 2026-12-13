@@ -1,0 +1,658 @@
+"""Tour de contrôle (P03-A) : agrégation en lecture seule, droits par source, isolation site et société.
+
+Les signaux naissent par les API des modules ; seuls l'alerte GPS, la mesure de roue et l'association
+capteur-engin (aucune route d'écriture) sont insérées directement. PostgreSQL réel, RLS active.
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+
+from app.authz.matrix import load_matrix
+from app.cli import change_iot_entitlement
+from app.control_tower.sources import SOURCES
+from app.core.config import get_settings
+from app.core.db import new_session
+from app.core.tenancy import set_tenant_context
+from app.fleet.gps_alert_models import GpsAlert
+from app.iot.models import IoTWheelMeasurement
+from app.iot.review_storage import persist_review_events
+from app.iot.wheel_review_rules import ReviewLimits
+from tests.conftest import API, Account, Api, TenantFixture
+
+URL = f"{API}/control-tower/signals"
+ALL = {spec.source for spec in SOURCES}
+NOW = datetime.now(UTC).replace(microsecond=0)
+Signals = dict[str, str]  # source -> signal_id
+
+
+@dataclass
+class Tower:
+    a: TenantFixture
+    b: TenantFixture
+    ops: Account
+    s1: Signals
+    s2: Signals
+    foreign: Signals
+    vehicles: dict[str, str]  # site -> engin porteur des signaux
+
+
+def _ok(resp, code: int = 201) -> dict:  # type: ignore[no-untyped-def,type-arg]
+    assert resp.status_code == code, resp.text
+    return resp.json()  # type: ignore[no-any-return]
+
+
+def _vehicle(client: TestClient, t: TenantFixture, site: str) -> str:
+    headers = t.admin.headers
+    category = client.get(f"{API}/vehicle-categories", headers=headers).json()[0]["vehicle_category_id"]
+    body = {
+        "site_id": str(t.sites[site]),
+        "vehicle_category_id": category,
+        "fleet_number": f"{site}-{uuid.uuid4().hex[:6]}",
+    }
+    return str(_ok(client.post(f"{API}/vehicles", headers=headers, json=body))["vehicle_id"])
+
+
+def _bind(tenant: uuid.UUID, site: uuid.UUID, sensor: uuid.UUID, vehicle: str) -> None:
+    """Association capteur-engin : lecture seule pour l'application, écrite ici par le propriétaire."""
+    engine = create_engine(get_settings().database_url(owner=True), hide_parameters=True)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tenant)})
+            conn.execute(
+                text(
+                    "CREATE POLICY test_tower_owner ON iot_wheel_binding TO mf_owner "
+                    "USING (true) WITH CHECK (true)"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO iot_wheel_binding "
+                    "(tenant_id, site_id, sensor_id, vehicle_id, position_code, valid_from) "
+                    "VALUES (:t, :site, :sensor, :vehicle, 'FL', :start)"
+                ),
+                {
+                    "t": tenant,
+                    "site": site,
+                    "sensor": sensor,
+                    "vehicle": vehicle,
+                    "start": NOW - timedelta(5),
+                },
+            )
+            conn.execute(text("DROP POLICY test_tower_owner ON iot_wheel_binding"))
+    finally:
+        engine.dispose()
+
+
+def _wheel(client: TestClient, t: TenantFixture, site: str, vehicle: str) -> str:
+    admin = t.admin.headers
+    maker = _ok(
+        client.post(f"{API}/iot/manufacturers", headers=admin, json={"name": f"OEM {uuid.uuid4().hex[:6]}"})
+    )["manufacturer_id"]
+    common = {"manufacturer_id": maker, "model": "Fictif"}
+    gateway = _ok(
+        client.post(
+            f"{API}/iot/gateways",
+            headers=admin,
+            json={
+                **common,
+                "site_id": str(t.sites[site]),
+                "external_id": f"G-{site}",
+                "source_kind": "PHYSICAL",
+            },
+        )
+    )["gateway_id"]
+    sensor = uuid.UUID(
+        _ok(
+            client.post(
+                f"{API}/iot/sensors",
+                headers=admin,
+                json={**common, "gateway_id": gateway, "external_id": f"C-{site}", "sensor_kind": "TPMS"},
+            )
+        )["sensor_id"]
+    )
+    _bind(t.tenant_id, t.sites[site], sensor, vehicle)
+    measured = NOW - timedelta(hours=2)
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        measurement = IoTWheelMeasurement(
+            tenant_id=t.tenant_id,
+            site_id=t.sites[site],
+            sensor_id=sensor,
+            source_kind="PHYSICAL",
+            sensor_kind="TPMS",
+            external_event_id=uuid.uuid4().hex,
+            digest="c" * 64,
+            measured_at=measured,
+            received_at=measured,
+            pressure_kpa=500,
+        )
+        db.add(measurement)
+        db.flush()
+        codes = persist_review_events(
+            db,
+            tenant_id=t.tenant_id,
+            site_id=t.sites[site],
+            measurement_id=measurement.measurement_id,
+            limits=ReviewLimits(600, 1000, 100),
+            evaluated_at=measured,
+            maximum_age=timedelta(minutes=5),
+            future_tolerance=timedelta(seconds=5),
+        )
+        assert codes == ("LOW_PRESSURE",)
+        signal = f"{measurement.measurement_id}:LOW_PRESSURE"
+        db.commit()
+    return signal
+
+
+def _gps(t: TenantFixture, site: str, vehicle: str, **extra: object) -> str:
+    opened = NOW - timedelta(hours=1)
+    values: dict[str, object] = {
+        "kind": "OVERSPEED",
+        "opened_at": opened,
+        "last_measured_at": opened,
+        "latitude": 10.0,
+        "longitude": -12.0,
+        "speed_limit_kmh": 50,
+        "peak_speed_kmh": 72.0,
+        **extra,
+    }
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        alert = GpsAlert(
+            tenant_id=t.tenant_id, site_id=t.sites[site], vehicle_id=uuid.UUID(vehicle), **values
+        )
+        db.add(alert)
+        db.flush()
+        alert_id = str(alert.gps_alert_id)
+        db.commit()
+    return alert_id
+
+
+def _immobilize(client: TestClient, t: TenantFixture, vehicle: str, headers: dict[str, str]) -> None:
+    url = f"{API}/vehicles/{vehicle}"
+    version = client.get(url, headers=headers).headers["ETag"]
+    _ok(
+        client.post(
+            f"{url}/status",
+            headers={**headers, "If-Match": version},
+            json={"status": "IMMOBILIZED", "reason_code": "SAFETY_BAN"},
+        ),
+        200,
+    )
+
+
+def _signals(client: TestClient, t: TenantFixture, ops: Account, site: str) -> tuple[Signals, str]:
+    """Un signal ouvert par source sur ce site."""
+    admin, site_id = t.admin.headers, str(t.sites[site])
+    vehicle = _vehicle(client, t, site)
+    wheel = _wheel(client, t, site, vehicle)
+    tank = _ok(
+        client.post(
+            f"{API}/fuel/tanks",
+            headers=admin,
+            json={
+                "site_id": site_id,
+                "code": f"CUVE-{site}",
+                "fuel_type": "DIESEL",
+                "capacity_liters": 10000,
+                "low_stock_threshold_liters": 500,
+            },
+        )
+    )["fuel_tank_id"]
+    # La cuve vide ouvre l'alerte de seuil au premier mouvement sous le seuil.
+    _ok(
+        client.post(
+            f"{API}/fuel/tanks/{tank}/receipts",
+            headers=admin,
+            json={
+                "liters": 100,
+                "reference": f"BL-{site}",
+                "occurred_at": (NOW - timedelta(hours=3)).isoformat(),
+            },
+        )
+    )
+    stock = client.get(f"{API}/fuel/alerts", headers=admin, params={"site_id": site_id}).json()["items"]
+    assert len(stock) == 1
+    pump = _ok(
+        client.post(
+            f"{API}/fuel/pumps",
+            headers=admin,
+            json={"fuel_tank_id": tank, "code": f"POMPE-{site}", "name": "Pompe fictive"},
+        )
+    )["fuel_pump_id"]
+    readings = [
+        _ok(
+            client.post(
+                f"{API}/fuel/pumps/{pump}/meter-readings",
+                headers=admin,
+                json={
+                    "cumulative_liters": liters,
+                    "measured_at": (NOW - timedelta(minutes=minutes)).isoformat(),
+                    "source": "MANUAL",
+                    "source_reference": f"REL-{liters}",
+                },
+            )
+        )["fuel_pump_meter_reading_id"]
+        for liters, minutes in ((100, 20), (160, 10))
+    ]
+    anomaly = _ok(
+        client.post(
+            f"{API}/fuel/pumps/{pump}/anomaly-cases",
+            headers=admin,
+            json={"start_reading_id": readings[0], "end_reading_id": readings[1]},
+        )
+    )["fuel_pump_anomaly_case_id"]
+    order = _ok(
+        client.post(
+            f"{API}/work-orders",
+            headers=ops.headers,
+            json={"vehicle_id": vehicle, "symptom_code": "BRAKES", "priority": "HIGH"},
+        )
+    )["work_order_id"]
+    stopped = _vehicle(client, t, site)
+    _immobilize(client, t, stopped, ops.headers)
+    incident = _ok(
+        client.post(
+            f"{API}/hse/incidents",
+            headers=ops.headers,
+            json={
+                "site_id": site_id,
+                "category": "NEAR_MISS",
+                "severity": "MEDIUM",
+                "title": "Événement fictif",
+                "description": "Description fictive de l'événement observé.",
+                "occurred_at": (NOW - timedelta(hours=4)).isoformat(),
+            },
+        )
+    )["hse_incident_id"]
+    signals = {
+        "GPS_ALERT": _gps(t, site, vehicle),
+        "WHEEL_REVIEW": wheel,
+        "FUEL_PUMP_ANOMALY": anomaly,
+        "FUEL_STOCK_ALERT": stock[0]["fuel_stock_alert_id"],
+        "WORK_ORDER": order,
+        "VEHICLE_IMMOBILIZED": stopped,
+        "HSE_INCIDENT": incident,
+    }
+    return signals, vehicle
+
+
+@pytest.fixture(scope="module")
+def tower(client: TestClient, api: Api) -> Tower:
+    a, b = api.tenant(), api.tenant()
+    for t in (a, b):
+        assert change_iot_entitlement(t.tenant_id, True, "Tour de contrôle", True) == 0
+    ops, ops_b = api.user(a, "OPS_MANAGER"), api.user(b, "OPS_MANAGER")
+    s1, v1 = _signals(client, a, ops, "S1")
+    s2, v2 = _signals(client, a, ops, "S2")
+    foreign, _ = _signals(client, b, ops_b, "S1")
+    return Tower(a, b, ops, s1, s2, foreign, {"S1": v1, "S2": v2})
+
+
+def _get(client: TestClient, headers: dict[str, str], **params: object) -> dict:  # type: ignore[type-arg]
+    return _ok(client.get(URL, headers=headers, params={"page_size": 100, **params}), 200)
+
+
+def _ids(page: dict) -> set[tuple[str, str]]:  # type: ignore[type-arg]
+    return {(i["source"], i["signal_id"]) for i in page["items"]}
+
+
+def _status(page: dict) -> dict[str, str]:  # type: ignore[type-arg]
+    return {s["source"]: s["status"] for s in page["sources"]}
+
+
+def _item(page: dict, source: str, signal_id: str) -> dict:  # type: ignore[type-arg]
+    return next(i for i in page["items"] if (i["source"], i["signal_id"]) == (source, signal_id))
+
+
+def test_permission_grants_are_exactly_the_union_of_source_readers() -> None:
+    """Ni élargissement (rôle sans aucune source), ni oubli (rôle lecteur d'une source refusé)."""
+    matrix = load_matrix().permissions
+    union: dict[str, set[str]] = {}
+    for spec in SOURCES:
+        assert matrix[spec.permission].site_bound
+        for role, scopes in matrix[spec.permission].grants.items():
+            union.setdefault(role, set()).update(scopes)
+    granted = {role: set(scopes) for role, scopes in matrix["supervision.signal.read"].grants.items()}
+    assert granted == union
+
+
+def test_tenant_reader_sees_every_source_of_its_company_only(client: TestClient, tower: Tower) -> None:
+    page = _get(client, tower.ops.headers)
+    assert _ids(page) == set(tower.s1.items()) | set(tower.s2.items())
+    assert page["total"] == 14
+    assert set(_status(page).values()) == {"AVAILABLE"} and set(_status(page)) == ALL
+    assert not any(signal in str(page) for signal in tower.foreign.values())
+
+
+def test_signal_fields_keep_origin_values(client: TestClient, tower: Tower) -> None:
+    page = _get(client, tower.ops.headers, site_id=str(tower.a.sites["S1"]))
+    assert _ids(page) == set(tower.s1.items())
+    gps = _item(page, "GPS_ALERT", tower.s1["GPS_ALERT"])
+    assert (gps["nature"], gps["severity"], gps["state"], gps["source_state"], gps["provenance"]) == (
+        "TECHNICAL_ANOMALY",
+        None,
+        "NEW",
+        "ONGOING",
+        None,
+    )
+    assert gps["vehicle_id"] == tower.vehicles["S1"] and gps["vehicle_fleet_number"].startswith("S1-")
+    assert gps["responsible"] == {"status": "UNTRACKED", "user_id": None, "display_name": None}
+    wheel = _item(page, "WHEEL_REVIEW", tower.s1["WHEEL_REVIEW"])
+    assert (wheel["code"], wheel["severity"], wheel["provenance"], wheel["source_state"]) == (
+        "LOW_PRESSURE",
+        None,
+        "PHYSICAL",
+        "UNREVIEWED",
+    )
+    assert wheel["reference"] == "C-S1"
+    assert wheel["vehicle_id"] == tower.vehicles["S1"]  # association valable à l'instant de la mesure
+    fuel = _item(page, "FUEL_PUMP_ANOMALY", tower.s1["FUEL_PUMP_ANOMALY"])
+    assert (fuel["nature"], fuel["reference"], fuel["vehicle_id"]) == (
+        "STATISTICAL_OBSERVATION",
+        "POMPE-S1",
+        None,
+    )
+    order = _item(page, "WORK_ORDER", tower.s1["WORK_ORDER"])
+    shown = client.get(f"{API}/work-orders/{tower.s1['WORK_ORDER']}", headers=tower.ops.headers).json()
+    assert (order["nature"], order["severity"], order["reference"], order["link"]) == (
+        "DECLARED_INCIDENT",
+        "HIGH",
+        shown["reference"],
+        f"/atelier/{tower.s1['WORK_ORDER']}",
+    )
+    stopped = _item(page, "VEHICLE_IMMOBILIZED", tower.s1["VEHICLE_IMMOBILIZED"])
+    assert (stopped["state"], stopped["nature"], stopped["code"], stopped["immobilizing"]) == (
+        "UNTRACKED",
+        "DECLARED_STATUS",
+        "SAFETY_BAN",
+        True,
+    )
+    hse = _item(page, "HSE_INCIDENT", tower.s1["HSE_INCIDENT"])
+    hse_shown = client.get(
+        f"{API}/hse/incidents/{tower.s1['HSE_INCIDENT']}", headers=tower.ops.headers
+    ).json()
+    assert (hse["severity"], hse["reference"]) == ("MEDIUM", hse_shown["reference"])
+
+
+# Sources lisibles par rôle (attendu écrit à la main : il contrôle la matrice, sans la recopier).
+ROLE_SOURCES = {
+    ("TENANT_ADMIN", "TENANT"): {
+        "WHEEL_REVIEW",
+        "FUEL_PUMP_ANOMALY",
+        "FUEL_STOCK_ALERT",
+        "VEHICLE_IMMOBILIZED",
+    },
+    ("DIRECTION", "TENANT"): ALL,
+    ("AUDITOR", "TENANT"): ALL,
+    ("OPS_MANAGER", "SITE"): ALL,
+    ("DISPATCHER", "SITE"): {"GPS_ALERT", "WORK_ORDER", "VEHICLE_IMMOBILIZED", "HSE_INCIDENT"},
+    ("WORKSHOP_CHIEF", "SITE"): {"WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED", "HSE_INCIDENT"},
+    ("MECHANIC", "SITE"): {"WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED"},
+    ("MECHANIC", "TENANT"): {"WHEEL_REVIEW", "VEHICLE_IMMOBILIZED"},
+    ("STOREKEEPER", "SITE"): {"VEHICLE_IMMOBILIZED"},
+    ("FUEL_MANAGER", "SITE"): {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED"},
+    ("HSE", "SITE"): {"GPS_ALERT", "WHEEL_REVIEW", "WORK_ORDER", "VEHICLE_IMMOBILIZED", "HSE_INCIDENT"},
+    ("FINANCE", "SITE"): {"FUEL_STOCK_ALERT", "VEHICLE_IMMOBILIZED"},
+}
+
+
+@pytest.mark.parametrize(("role", "scope"), sorted(ROLE_SOURCES))
+def test_role_sees_only_its_sources_on_its_sites(
+    client: TestClient, api: Api, tower: Tower, role: str, scope: str
+) -> None:
+    allowed = ROLE_SOURCES[(role, scope)]
+    reader = api.user(tower.a, role, scope, "S1" if scope == "SITE" else None)
+    page = _get(client, reader.headers)
+    expected = {(s, i) for s, i in tower.s1.items() if s in allowed}
+    if scope == "TENANT":
+        expected |= {(s, i) for s, i in tower.s2.items() if s in allowed}
+    assert _ids(page) == expected and page["total"] == len(expected)
+    # Une source refusée est annoncée comme telle, jamais confondue avec « aucun signal ».
+    assert _status(page) == {s: "AVAILABLE" if s in allowed else "NOT_AUTHORIZED" for s in ALL}
+
+
+@pytest.mark.parametrize(
+    ("role", "scope"), [("HR", "TENANT"), ("DRIVER", "SITE"), ("FUEL_MANAGER", "TENANT")]
+)
+def test_role_without_any_source_is_refused(
+    client: TestClient, api: Api, tower: Tower, role: str, scope: str
+) -> None:
+    reader = api.user(tower.a, role, scope, "S1" if scope == "SITE" else None)
+    resp = client.get(URL, headers=reader.headers)
+    assert (resp.status_code, resp.json()["code"]) == (403, "PERMISSION_DENIED")
+
+
+def test_filters_never_reach_another_site_or_company(client: TestClient, api: Api, tower: Tower) -> None:
+    local = api.user(tower.a, "OPS_MANAGER", "SITE", "S1").headers
+    for site in (tower.a.sites["S2"], tower.b.sites["S1"], uuid.uuid4()):
+        resp = client.get(URL, headers=local, params={"site_id": str(site)})
+        assert (resp.status_code, resp.json()["code"]) == (404, "NOT_FOUND")
+    # Portée société : le site d'une autre société reste introuvable.
+    foreign = client.get(URL, headers=tower.ops.headers, params={"site_id": str(tower.b.sites["S1"])})
+    assert foreign.status_code == 404
+    assert _get(client, local, vehicle_id=tower.vehicles["S2"])["total"] == 0
+    assert _get(client, local, fleet_number="S2-")["total"] == 0
+
+
+def test_mixed_grants_are_partial_and_never_combine_sites(client: TestClient, api: Api, tower: Tower) -> None:
+    """Carburant sur S1 et atelier sur S2 : aucune des deux permissions ne déborde sur l'autre site."""
+    reader = api.user(tower.a, "FUEL_MANAGER", "SITE", "S1")
+    body = {
+        "user_account_id": str(reader.user_id),
+        "role_code": "MECHANIC",
+        "scope_type": "SITE",
+        "site_id": str(tower.a.sites["S2"]),
+    }
+    _ok(client.post(f"{API}/role-assignments", headers=tower.a.admin.headers, json=body))
+    page = _get(client, reader.headers)
+    fuel, workshop = {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT"}, {"WHEEL_REVIEW", "WORK_ORDER"}
+    assert _ids(page) == {(s, tower.s1[s]) for s in fuel | {"VEHICLE_IMMOBILIZED"}} | {
+        (s, tower.s2[s]) for s in workshop | {"VEHICLE_IMMOBILIZED"}
+    }
+    coverage = {s["source"]: (s["status"], s["covered_site_ids"]) for s in page["sources"]}
+    for source in fuel:
+        assert coverage[source] == ("PARTIAL", [str(tower.a.sites["S1"])])
+    for source in workshop:
+        assert coverage[source] == ("PARTIAL", [str(tower.a.sites["S2"])])
+    assert coverage["VEHICLE_IMMOBILIZED"] == ("AVAILABLE", None)
+    on_s2 = _get(client, reader.headers, site_id=str(tower.a.sites["S2"]))
+    assert _status(on_s2)["FUEL_STOCK_ALERT"] == "NOT_AUTHORIZED"
+    assert _status(on_s2)["WORK_ORDER"] == "AVAILABLE"
+
+
+def test_filters_and_exact_totals(client: TestClient, tower: Tower) -> None:
+    headers, site = tower.ops.headers, str(tower.a.sites["S1"])
+
+    def sources(**params: object) -> set[str]:
+        page = _get(client, headers, site_id=site, **params)
+        assert page["total"] == len(page["items"])
+        return {i["source"] for i in page["items"]}
+
+    on_vehicle = {"GPS_ALERT", "WHEEL_REVIEW", "WORK_ORDER"}
+    assert sources(vehicle_id=tower.vehicles["S1"]) == on_vehicle
+    assert sources(category="FUEL") == {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT"}
+    assert sources(category="MAINTENANCE") == {"WORK_ORDER", "VEHICLE_IMMOBILIZED"}
+    assert sources(nature="DECLARED_INCIDENT") == {"WORK_ORDER", "HSE_INCIDENT"}
+    assert sources(severity="HIGH") == {"WORK_ORDER"}
+    assert sources(severity="MEDIUM") == {"HSE_INCIDENT"}
+    assert sources(severity="NONE") == ALL - {"WORK_ORDER", "HSE_INCIDENT"}
+    assert sources(state="UNTRACKED") == {"VEHICLE_IMMOBILIZED"}
+    assert sources(state="NEW") == ALL - {"VEHICLE_IMMOBILIZED"}
+    assert sources(state="IN_PROGRESS") == set()
+    assert sources(responsible_user_id=str(uuid.uuid4())) == set()
+    window = {
+        "occurred_from": (NOW - timedelta(hours=4)).isoformat(),
+        "occurred_to": (NOW - timedelta(hours=1)).isoformat(),
+    }
+    assert sources(**window) == {"HSE_INCIDENT", "WHEEL_REVIEW"}  # borne de fin exclue : GPS à -1 h
+    fleet = _get(client, headers, vehicle_id=tower.vehicles["S1"])["items"][0]["vehicle_fleet_number"]
+    assert sources(fleet_number=fleet.lower()) == on_vehicle
+    assert sources(fleet_number="%") == set()  # aucun caractère joker
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"occurred_from": "2026-12-01T00:00:00"},
+        {"occurred_from": "2026-12-02T00:00:00Z", "occurred_to": "2026-12-01T00:00:00Z"},
+        {"severity": "CERTIFIED"},
+        {"category": "AUTRE"},
+        {"tenant_id": str(uuid.uuid4())},
+        {"page_size": "100000"},
+    ],
+)
+def test_invalid_queries_are_422(client: TestClient, tower: Tower, params: dict[str, str]) -> None:
+    assert client.get(URL, headers=tower.ops.headers, params=params).status_code == 422
+
+
+def test_pagination_is_stable_complete_and_totals_survive_empty_pages(
+    client: TestClient, tower: Tower
+) -> None:
+    full = [(i["source"], i["signal_id"]) for i in _get(client, tower.ops.headers)["items"]]
+    walked = []
+    for number in range(1, 6):
+        page = _get(client, tower.ops.headers, page=number, page_size=3)
+        assert page["total"] == 14
+        walked += [(i["source"], i["signal_id"]) for i in page["items"]]
+    assert walked == full and len(set(walked)) == 14
+    beyond = _get(client, tower.ops.headers, page=9, page_size=3)
+    assert (beyond["items"], beyond["total"]) == ([], 14)
+
+
+def test_equal_timestamps_do_not_duplicate_or_skip(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    expected = {
+        _gps(t, "S1", _vehicle(client, t, "S1"), opened_at=NOW, last_measured_at=NOW) for _ in range(7)
+    }
+    walked = [
+        i["signal_id"]
+        for number in range(1, 5)
+        for i in _get(client, ops.headers, page=number, page_size=2)["items"]
+    ]
+    assert len(walked) == 7 and set(walked) == expected
+
+
+def test_handled_signals_leave_the_list(client: TestClient, api: Api) -> None:
+    """La tour suit les décisions prises dans les modules ; elle n'en prend aucune."""
+    t = api.tenant()
+    assert change_iot_entitlement(t.tenant_id, True, "Tour de contrôle", True) == 0
+    ops, hse = api.user(t, "OPS_MANAGER"), api.user(t, "HSE")
+    signals, vehicle = _signals(client, t, ops, "S1")
+
+    alert = signals["GPS_ALERT"]
+    _ok(client.post(f"{API}/gps/alerts/{alert}/acknowledge", headers=ops.headers, json={}), 200)
+    ended = _gps(t, "S1", vehicle, closed_at=NOW)
+    page = _get(client, ops.headers, category="GEOLOCATION")
+    # Prise en compte mais toujours en cours : encore ouverte. Terminée non prise en compte : à traiter.
+    assert {(i["signal_id"], i["state"], i["source_state"]) for i in page["items"]} == {
+        (alert, "IN_PROGRESS", "ACKNOWLEDGED"),
+        (ended, "NEW", "ENDED"),
+    }
+    _ok(client.post(f"{API}/gps/alerts/{ended}/acknowledge", headers=ops.headers, json={}), 200)
+    assert {i["signal_id"] for i in _get(client, ops.headers, category="GEOLOCATION")["items"]} == {alert}
+
+    measurement, code = signals["WHEEL_REVIEW"].split(":")
+
+    def decide(who: Account, action: str, **extra: object) -> dict:  # type: ignore[type-arg]
+        body = {"measurement_id": measurement, "review_code": code, "action": action, "note": "Test", **extra}
+        return _ok(client.post(f"{API}/iot/review-decisions", headers=who.headers, json=body), 200)
+
+    def wheel() -> tuple[str, str, str, str | None]:
+        item = _get(client, ops.headers, category="WHEEL")["items"][0]
+        return (
+            item["state"],
+            item["source_state"],
+            item["responsible"]["status"],
+            item["responsible"]["user_id"],
+        )
+
+    decide(ops, "QUALIFIED")
+    assert wheel() == ("IN_PROGRESS", "QUALIFIED", "UNASSIGNED", None)
+    first = decide(ops, "ASSIGNED", assignee_user_id=str(ops.user_id))
+    decide(ops, "ACKNOWLEDGED")
+    assert wheel() == ("IN_PROGRESS", "ACKNOWLEDGED", "ASSIGNED", str(ops.user_id))
+    decide(
+        ops,
+        "REASSIGNED",
+        assignee_user_id=str(hse.user_id),
+        assignment_decision_id=first["decision_id"],
+    )
+    # L'ancienne prise en compte ne vaut pas pour le nouvel affectataire.
+    assert wheel() == ("IN_PROGRESS", "ASSIGNED", "ASSIGNED", str(hse.user_id))
+    mine = _get(client, hse.headers, responsible_user_id=str(hse.user_id))
+    assert _ids(mine) == {("WHEEL_REVIEW", signals["WHEEL_REVIEW"])}
+    decide(hse, "ACKNOWLEDGED")
+    decide(ops, "RESOLVED", resolution_code="PRESSURE_CORRECTED")
+    assert _get(client, ops.headers, category="WHEEL")["total"] == 0
+
+    case = f"{API}/fuel/anomaly-cases/{signals['FUEL_PUMP_ANOMALY']}/events"
+    states = []
+    for who, event in ((ops, "ACKNOWLEDGED"), (ops, "JUSTIFIED"), (ops, "CLOSED")):
+        body = {"event_type": event, "justification": "Justification fictive"}
+        _ok(client.post(case, headers=who.headers, json=body))
+        items = _get(client, ops.headers, nature="STATISTICAL_OBSERVATION")["items"]
+        states.append([i["source_state"] for i in items if i["source"] == "FUEL_PUMP_ANOMALY"])
+    assert states == [["ACKNOWLEDGED"], ["JUSTIFIED"], []]
+
+
+def test_breakdown_immobilization_is_listed_once_and_mechanic_stays_masked(
+    client: TestClient, api: Api
+) -> None:
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    vehicle = _vehicle(client, t, "S1")
+    order = _ok(
+        client.post(
+            f"{API}/work-orders",
+            headers=ops.headers,
+            json={
+                "vehicle_id": vehicle,
+                "symptom_code": "ENGINE",
+                "priority": "CRITICAL",
+                "immobilize": True,
+            },
+        )
+    )["work_order_id"]
+    url = f"{API}/work-orders/{order}"
+    mechanic = api.user(t, "MECHANIC", "SITE", "S1")
+    for body in ({"action": "APPROVE"}, {"action": "ASSIGN", "assigned_to": str(mechanic.user_id)}):
+        version = client.get(url, headers=ops.headers).headers["ETag"]
+        _ok(client.post(f"{url}/decision", headers={**ops.headers, "If-Match": version}, json=body), 200)
+    page = _get(client, ops.headers)
+    assert _ids(page) == {("WORK_ORDER", order)} and page["items"][0]["immobilizing"] is True
+    assert page["items"][0]["responsible"] == {
+        "status": "ASSIGNED",
+        "user_id": str(mechanic.user_id),
+        "display_name": "Nom-Test MECHANIC",
+    }
+    assert _get(client, ops.headers, responsible_user_id=str(mechanic.user_id))["total"] == 1
+    # Le magasinier ne voit pas l'OT : l'immobilisation lui est montrée par l'état de l'engin.
+    keeper = _get(client, api.user(t, "STOREKEEPER", "SITE", "S1").headers)
+    assert _ids(keeper) == {("VEHICLE_IMMOBILIZED", vehicle)}
+    # Dispatcher et HSE : comme dans l'atelier, pas de nom — et le filtre ne le révèle pas.
+    for role in ("DISPATCHER", "HSE"):
+        reader = api.user(t, role, "SITE", "S1").headers
+        shown = _get(client, reader)["items"][0]["responsible"]
+        assert shown == {"status": "HIDDEN", "user_id": None, "display_name": None}
+        assert _get(client, reader, responsible_user_id=str(mechanic.user_id))["total"] == 0
+
+
+def test_automatic_sources_without_measurement_are_announced_as_no_data(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    page = _get(client, api.user(t, "OPS_MANAGER").headers)
+    assert (page["items"], page["total"]) == ([], 0)
+    status = _status(page)
+    assert status["GPS_ALERT"] == status["WHEEL_REVIEW"] == "NO_DATA"
+    assert {s for s, v in status.items() if v == "AVAILABLE"} == ALL - {"GPS_ALERT", "WHEEL_REVIEW"}
+
+
+def test_route_is_read_only(client: TestClient, tower: Tower) -> None:
+    operations = client.get(f"{API}/openapi.json").json()["paths"]
+    assert [list(v) for k, v in operations.items() if "/control-tower" in k] == [["get"]]

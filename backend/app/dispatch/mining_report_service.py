@@ -38,8 +38,10 @@ def record_draft_readiness(
     roles. A report records historical evidence only, even when findings are empty.
     """
     scope = evaluate(auth.principal, "dispatch.readiness.record")
-    if auth.principal.tenant_kind != "CUSTOMER" or scope is None or not scope.covers_site(site_id):
+    if auth.principal.tenant_kind != "CUSTOMER" or scope is None:
         raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
     qualified = load_qualified_tolerance(auth, site_id=site_id, qualification_id=tolerance_qualification_id)
     if qualified.tolerance_m != tolerance_m:
         raise AppError("VALIDATION_ERROR")

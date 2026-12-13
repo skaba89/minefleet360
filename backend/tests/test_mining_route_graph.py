@@ -170,7 +170,7 @@ def test_draft_graph_constraints_and_rls(api: Api) -> None:
                 ]
                 with pytest.raises(AppError) as error:
                     load_draft_restrictions(auth, site_id=first.sites["S2"], revision_id=rev)
-                assert error.value.code == "PERMISSION_DENIED"
+                assert error.value.code == "NOT_FOUND"
                 with pytest.raises(AppError) as error:
                     load_draft_restrictions(auth, site_id=scope["site"], revision_id=uuid.uuid4())
                 assert error.value.code == "NOT_FOUND"

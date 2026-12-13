@@ -17,7 +17,7 @@ from sqlalchemy import func, select, text
 
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized
-from app.authz.principal import evaluate
+from app.authz.principal import PermissionScope, Principal, evaluate
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.http import PageParams, check_version
@@ -74,6 +74,22 @@ def reference(number: int) -> str:
 # --- Lecture -------------------------------------------------------------------------------------------
 
 
+def people_visible_sites(principal: Principal, read: PermissionScope) -> tuple[bool, frozenset[uuid.UUID]]:
+    """Sites où le lecteur voit QUI intervient : (toute la société, sites).
+
+    Revue L3A-R-13 : qui a travaillé et combien de temps n'est visible que de l'atelier, de l'exploitation
+    qui décide et de l'audit — pas du dispatcher ni du HSE.
+    """
+    scopes = [
+        scope
+        for permission in ("maintenance.work_order.manage", "maintenance.work_order.execute")
+        if (scope := evaluate(principal, permission)) is not None
+    ]
+    audited = {site for role, site in read.role_grants if role == "AUDITOR"}
+    sites = frozenset[uuid.UUID]().union(*(s.site_ids for s in scopes), (s for s in audited if s is not None))
+    return any(s.tenant_wide for s in scopes) or None in audited, sites
+
+
 def work_orders_out(auth: Authorized, orders: list[WorkOrder], *, detail: bool = False) -> list[WorkOrderOut]:
     if not orders:
         return []
@@ -108,17 +124,10 @@ def work_orders_out(auth: Authorized, orders: list[WorkOrder], *, detail: bool =
             labour[entry.work_order_id].append(entry)
             people.add(entry.mechanic_id)
     names = display_names(db, people)
-    manage = evaluate(auth.principal, "maintenance.work_order.manage")
-    execute = evaluate(auth.principal, "maintenance.work_order.execute")
+    everywhere, named_sites = people_visible_sites(auth.principal, auth.scope)
 
     def named(site_id: uuid.UUID) -> bool:
-        # Revue L3A-R-13 : qui a travaillé et combien de temps n'est visible que de l'atelier, de
-        # l'exploitation qui décide et de l'audit — pas du dispatcher ni du HSE.
-        return (
-            (manage is not None and manage.covers_site(site_id))
-            or (execute is not None and execute.covers_site(site_id))
-            or "AUDITOR" in auth.scope.roles_for_site(site_id)
-        )
+        return everywhere or site_id in named_sites
 
     out = []
     for o in orders:
