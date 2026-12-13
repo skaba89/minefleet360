@@ -1,0 +1,87 @@
+# Tour de contrôle — signaux ouverts (FINAL99 P03-A)
+
+Écran `/tour-de-controle`, API `GET /api/v1/control-tower/signals`, code `backend/app/control_tower/`.
+
+La tour **lit** les signaux encore ouverts des modules existants. Elle ne crée ni table, ni copie, ni second
+circuit : la prise en compte, l'affectation et la clôture restent dans le module d'origine, vers lequel chaque
+signal renvoie.
+
+## Sources
+
+| Source | Permission exigée | Nature | Signal « ouvert » | Criticité d'origine | Responsable | Engin |
+|---|---|---|---|---|---|---|
+| `GPS_ALERT` | `fleet.gps_alert.read` | Anomalie technique | non prise en compte, ou encore en cours | aucune | non suivi | oui |
+| `WHEEL_REVIEW` | `iot.registry.read` | Anomalie technique | sans décision `RESOLVED` (mesures physiques) | aucune | affectataire en cours | association valable à l'instant de la mesure, sinon non rattaché |
+| `FUEL_PUMP_ANOMALY` | `fuel.anomaly.read` | Observation statistique | dossier non `CLOSED` | aucune | non suivi | sans objet (pompe) |
+| `FUEL_STOCK_ALERT` | `fuel.stock.read` | Observation statistique | alerte non résolue | aucune | non suivi | sans objet (cuve) |
+| `WORK_ORDER` | `maintenance.work_order.read` | Incident déclaré | OT correctif non terminé | priorité de l'OT | mécanicien assigné | oui |
+| `VEHICLE_IMMOBILIZED` | `fleet.vehicle.read` | État déclaré | engin au statut `IMMOBILIZED` | aucune | non suivi | oui |
+| `HSE_INCIDENT` | `hse.incident.read` | Incident déclaré | déclaré ou en enquête | gravité de l'incident | non suivi | si renseigné |
+
+## Nature des signaux
+
+- **Observation statistique** : valeur calculée comparée à un seuil ou une tolérance. Elle ne prouve ni panne ni fraude.
+- **Anomalie technique** : règle automatique déclenchée par la mesure d'un équipement, à examiner par une personne.
+- **Incident déclaré** : panne ou événement déclaré par une personne.
+- **État déclaré** : statut saisi sur l'engin. Son motif peut être un entretien prévu : le classer en incident serait faux.
+
+**Aucun signal n'est une alarme certifiée.** Les criticités sont celles des modules, jamais converties ni
+complétées : « Haute » (atelier) et « Élevée » (HSE) partagent le code `HIGH` sans être déclarées équivalentes.
+
+## Autorisations
+
+`supervision.signal.read` ouvre l'écran, **aucune source**. Chaque source est lue avec la permission de son module,
+sur les sites de **cette** permission ; un rôle atelier sur un site et carburant sur un autre ne combine pas les
+deux. Les rôles porteurs sont l'union exacte des lecteurs d'au moins une source (test automatique).
+
+Le nom du mécanicien suit la règle de l'atelier : masqué au dispatcher et au HSE, y compris dans le filtre par
+responsable. Pour les revues de roue, l'API ne renvoie que l'identifiant, comme le module IoT.
+
+Le champ `sources` de la réponse décrit la couverture réelle :
+
+| État | Sens |
+|---|---|
+| `AVAILABLE` | lue sur tout le périmètre demandé |
+| `PARTIAL` | lue seulement sur `covered_site_ids` |
+| `NO_DATA` | aucune mesure GPS ou de roue reçue : l'absence de signal ne prouve rien |
+| `NOT_AUTHORIZED` | permission absente sur ce périmètre |
+
+## Filtres et pagination
+
+Site, engin (identifiant ou n° de parc), catégorie, nature, criticité (`NONE` : non attribuée), état, responsable
+et période `[occurred_from, occurred_to[` sur l'horodatage d'origine. Total et page viennent d'une même requête ;
+l'ordre (date décroissante, source, identifiant) est total.
+
+## Limites
+
+- Non couverts : échéances préventives, pneus en alerte, documents échus, actions correctives et inspections HSE,
+  quarantaine GPS. Ce sont des tâches ou des calculs à la volée, pas des signaux enregistrés avec un état.
+- Une perte de signal, une vitesse ou un stock bas n'est signalé que si le seuil du site ou de la cuve est réglé ;
+  la tour ne vérifie pas ce réglage.
+- La provenance physique ou simulée n'existe que pour les roues. Les mesures simulées n'y produisent aucune revue.
+- Les liens GPS, IoT et Carburant ouvrent l'écran du module, pas l'enregistrement : ces écrans n'ont pas d'adresse par élément.
+- Une immobilisation portée par un OT correctif visible du lecteur n'apparaît que sous l'OT, même si un filtre écarte cet OT.
+- D'une page à l'autre, un signal peut être décalé si un autre s'ouvre ou se ferme entre les deux lectures.
+
+## Performance
+
+Mesure du 2026-12-13 sur la base de test isolée (PostgreSQL réel, RLS active, machine partagée et chargée) :
+une société, un site, 100 000 alertes GPS, 50 000 OT, 100 000 mesures de roue et 20 000 revues, soit
+**23 007 signaux ouverts**.
+
+| Lecture | Durée |
+|---|---|
+| Page 1, sans filtre (`EXPLAIN ANALYZE` : 1 220 ms) | 1,7 s |
+| Page 100, sans filtre | 1,2 s |
+| Page 1, signaux du jour (148) | 0,17 s |
+
+Le total exact oblige à parcourir tous les signaux ouverts : le temps suit leur nombre, pas la page demandée.
+Les revues de roue pèsent 1 020 ms sur 1 220 (20 000 revues jamais résolues, lues une à une par clé primaire).
+Les alertes GPS (47 ms) et les OT (25 ms) sont lus par parcours séquentiel.
+
+Aucun index n'est créé par ce lot. Candidats si ces volumes sont atteints en exploitation, **gain non mesuré** :
+
+- `gps_alert (tenant_id, site_id, opened_at) WHERE acknowledged_at IS NULL OR closed_at IS NULL` ;
+- `work_order (tenant_id, site_id, reported_at)`, partiel sur les OT correctifs non terminés.
+
+Ils ne réduiraient pas le coût des revues de roue, qui dépend du nombre de revues laissées sans résolution.
