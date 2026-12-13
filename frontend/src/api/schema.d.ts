@@ -220,6 +220,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/control-tower/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Signals */
+        get: operations["list_signals_api_v1_control_tower_signals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/costs/budget-variance": {
         parameters: {
             query?: never;
@@ -9873,6 +9890,93 @@ export interface components {
             /** Revoked */
             revoked: number;
         };
+        /** SignalOut */
+        SignalOut: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE";
+            /** Code */
+            code: string | null;
+            /** Immobilizing */
+            immobilizing: boolean | null;
+            /** Link */
+            link: string;
+            /**
+             * Nature
+             * @enum {string}
+             */
+            nature: "STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Provenance */
+            provenance: ("PHYSICAL" | "SIMULATED") | null;
+            /** Reference */
+            reference: string | null;
+            responsible: components["schemas"]["SignalResponsible"];
+            /** Severity */
+            severity: ("CRITICAL" | "HIGH" | "MEDIUM" | "NORMAL" | "LOW") | null;
+            /** Signal Id */
+            signal_id: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT";
+            /** Source State */
+            source_state: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "NEW" | "IN_PROGRESS" | "UNTRACKED";
+            /** Vehicle Fleet Number */
+            vehicle_fleet_number: string | null;
+            /** Vehicle Id */
+            vehicle_id: string | null;
+        };
+        /** SignalPage */
+        SignalPage: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Items */
+            items: components["schemas"]["SignalOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Sources */
+            sources: components["schemas"]["SourceCoverage"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * SignalResponsible
+         * @description UNTRACKED : la source n'a pas de responsable ; HIDDEN : le module d'origine ne vous le montre pas.
+         */
+        SignalResponsible: {
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ASSIGNED" | "UNASSIGNED" | "HIDDEN" | "UNTRACKED";
+            /** User Id */
+            user_id?: string | null;
+        };
         /** SiteCost */
         SiteCost: {
             /** Currency */
@@ -10021,6 +10125,34 @@ export interface components {
             site_type?: ("MINE" | "QUARRY" | "WORKSHOP" | "DEPOT" | "PORT" | "OFFICE") | null;
             /** Timezone */
             timezone?: string | null;
+        };
+        /**
+         * SourceCoverage
+         * @description Ce que la liste couvre réellement : une source non lue n'est jamais « zéro signal ».
+         */
+        SourceCoverage: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE";
+            /** Covered Site Ids */
+            covered_site_ids?: string[] | null;
+            /**
+             * Nature
+             * @enum {string}
+             */
+            nature: "STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "AVAILABLE" | "PARTIAL" | "NO_DATA" | "NOT_AUTHORIZED";
         };
         /** StatusHistoryOut */
         StatusHistoryOut: {
@@ -12667,6 +12799,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillableContractOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_signals_api_v1_control_tower_signals_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                vehicle_id?: string | null;
+                fleet_number?: string | null;
+                category?: ("GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE") | null;
+                nature?: ("STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS") | null;
+                severity?: ("CRITICAL" | "HIGH" | "MEDIUM" | "NORMAL" | "LOW") | "NONE" | null;
+                state?: ("NEW" | "IN_PROGRESS" | "UNTRACKED") | null;
+                responsible_user_id?: string | null;
+                occurred_from?: string | null;
+                occurred_to?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalPage"];
                 };
             };
             /** @description Validation Error */

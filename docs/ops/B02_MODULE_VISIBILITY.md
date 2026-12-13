@@ -11,6 +11,7 @@ Présence d'une route ne signifie pas qualification fonctionnelle.
 | GPS | /flotte-gps | fleet.vehicle.read |
 | Zones GPS | /flotte-gps/zones | fleet.geofence.read |
 | Alertes GPS | /flotte-gps/alertes | fleet.gps_alert.read |
+| Tour de contrôle | /tour-de-controle | supervision.signal.read |
 | Conducteurs | /conducteurs | workforce.driver.read |
 | Affectations | /affectations | assignment.vehicle_assignment.read |
 | Missions | /missions | dispatch.mission.read |

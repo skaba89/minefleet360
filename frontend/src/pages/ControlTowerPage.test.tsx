@@ -1,0 +1,143 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { ApiError, read } from "../api/client";
+import type { Signal, SourceCoverage } from "../lib/controlTower";
+import { ControlTowerPage } from "./ControlTowerPage";
+
+let grants: { role_code: string; scope_type: string; site_id: string | null }[] = [];
+vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ user_account_id: "u1", timezone: "Africa/Conakry", grants }) }));
+vi.mock("../site/SiteContext", () => ({
+  useSites: () => ({ siteId: null, sites: [{ site_id: "s1", code: "FOSSE" }], timezoneOf: () => "Africa/Conakry" }),
+}));
+vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), read: vi.fn() }));
+
+const signal = (extra: Partial<Signal>): Signal => ({
+  source: "GPS_ALERT", signal_id: "g1", category: "GEOLOCATION", nature: "TECHNICAL_ANOMALY", code: "OVERSPEED",
+  reference: null, severity: null, state: "NEW", source_state: "ONGOING", site_id: "s1", vehicle_id: "v1",
+  vehicle_fleet_number: "CAM-1", immobilizing: null, responsible: { status: "UNTRACKED", user_id: null, display_name: null },
+  occurred_at: "2026-12-12T08:00:00Z", provenance: null, link: "/flotte-gps/alertes", ...extra,
+});
+const source = (extra: Partial<SourceCoverage>): SourceCoverage => ({
+  source: "GPS_ALERT", category: "GEOLOCATION", nature: "TECHNICAL_ANOMALY", status: "AVAILABLE", covered_site_ids: null, ...extra,
+});
+const reply = (items: Signal[], sources: SourceCoverage[] = [source({})], total = items.length) =>
+  vi.mocked(read).mockResolvedValue({ items, sources, total, page: 1, page_size: 25, generated_at: "2026-12-13T10:00:00Z" } as never);
+const lastQuery = () => (vi.mocked(read).mock.lastCall![1] as { query: Record<string, unknown> }).query;
+
+function show() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><ControlTowerPage /></MemoryRouter></QueryClientProvider>);
+}
+
+beforeEach(() => {
+  grants = [{ role_code: "OPS_MANAGER", scope_type: "TENANT", site_id: null }];
+  vi.mocked(read).mockReset();
+});
+afterEach(cleanup);
+
+it("affiche chaque signal avec ses valeurs d'origine et renvoie au module pour le traitement", async () => {
+  reply([
+    signal({}),
+    signal({
+      source: "WORK_ORDER", signal_id: "o1", category: "MAINTENANCE", nature: "DECLARED_INCIDENT", code: "BRAKES", reference: "OT-000012",
+      severity: "HIGH", state: "IN_PROGRESS", source_state: "AWAITING_PARTS", immobilizing: true, link: "/atelier/o1",
+      responsible: { status: "ASSIGNED", user_id: "u2", display_name: "Mécanicien Fictif" },
+    }),
+    signal({
+      source: "WHEEL_REVIEW", signal_id: "m1:LOW_PRESSURE", category: "WHEEL", code: "LOW_PRESSURE", vehicle_id: null, vehicle_fleet_number: null,
+      provenance: "PHYSICAL", source_state: "UNREVIEWED", link: "/iot", responsible: { status: "ASSIGNED", user_id: "u1", display_name: null },
+    }),
+  ]);
+  show();
+  const cards = within(await screen.findByRole("list", { name: "Signaux ouverts" })).getAllByRole("listitem");
+  expect(cards).toHaveLength(3);
+  const [gps, order, wheel] = cards.map((c) => within(c));
+  expect(gps!.getByText("Anomalie technique")).toBeTruthy();
+  expect(gps!.getByText("Criticité non attribuée")).toBeTruthy();
+  expect(gps!.getByText("Non précisée par la source")).toBeTruthy();
+  expect(gps!.getByText("Non suivi par la source")).toBeTruthy();
+  expect(gps!.getByRole("link").getAttribute("href")).toBe("/flotte-gps/alertes");
+  expect(order!.getByText("Panne : Freinage")).toBeTruthy();
+  expect(order!.getByText("Incident déclaré")).toBeTruthy();
+  expect(order!.getByText("Criticité : Haute")).toBeTruthy();
+  expect(order!.getByText("(En attente de pièces)")).toBeTruthy();
+  expect(order!.getByText("Immobilisant")).toBeTruthy();
+  expect(order!.getByText("Mécanicien Fictif")).toBeTruthy();
+  expect(order!.getByRole("link").getAttribute("href")).toBe("/atelier/o1");
+  expect(wheel!.getByText("Non rattaché")).toBeTruthy();
+  expect(wheel!.getByText("Mesure physique")).toBeTruthy();
+  expect(wheel!.getByText("Vous")).toBeTruthy();
+  expect(screen.getByText("Toutes les sources sont consultées sur votre périmètre.")).toBeTruthy();
+  // Pas de second circuit de traitement.
+  expect(screen.queryByRole("button", { name: /prendre en compte|affecter|clôturer/i })).toBeNull();
+});
+
+it("annonce les sources non lues au lieu de laisser croire à zéro signal", async () => {
+  reply([], [
+    source({ status: "NO_DATA" }),
+    source({ source: "HSE_INCIDENT", category: "HSE", nature: "DECLARED_INCIDENT", status: "NOT_AUTHORIZED" }),
+    source({ source: "WORK_ORDER", category: "MAINTENANCE", nature: "DECLARED_INCIDENT", status: "PARTIAL", covered_site_ids: ["s1"] }),
+  ]);
+  show();
+  const gaps = within(await screen.findByRole("note", { name: "Sources incomplètes" }));
+  expect(gaps.getByText(/Alertes GPS et zones : indisponible, aucune mesure reçue/)).toBeTruthy();
+  expect(gaps.getByText(/Incidents HSE : non consultée, votre rôle n'y a pas accès/)).toBeTruthy();
+  expect(gaps.getByText(/Pannes \(ordres de travail\) : consultée seulement sur FOSSE/)).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Aucun signal ouvert avec cette sélection dans les sources consultées (Pannes (ordres de travail)).");
+  fireEvent.change(screen.getByLabelText("Catégorie"), { target: { value: "HSE" } });
+  expect(await screen.findByText(/Aucune source consultable avec cette sélection/)).toBeTruthy();
+});
+
+it("transmet les filtres, bornes de jour incluses, et revient à la première page", async () => {
+  reply([signal({})], [source({})], 60);
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Suivant" }));
+  await waitFor(() => expect(lastQuery().page).toBe(2));
+  fireEvent.change(screen.getByLabelText("Criticité"), { target: { value: "NONE" } });
+  await waitFor(() => expect(lastQuery()).toMatchObject({ severity: "NONE", page: 1 }));
+  fireEvent.change(screen.getByLabelText("État"), { target: { value: "NEW" } });
+  fireEvent.change(screen.getByLabelText("Nature"), { target: { value: "TECHNICAL_ANOMALY" } });
+  fireEvent.change(screen.getByLabelText("Du"), { target: { value: "2026-12-01" } });
+  fireEvent.change(screen.getByLabelText("Au (inclus)"), { target: { value: "2026-12-31" } });
+  fireEvent.click(screen.getByLabelText("Dont je suis responsable"));
+  fireEvent.change(screen.getByLabelText("Engin (n° de parc)"), { target: { value: " cam " } });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrer" }));
+  await waitFor(() =>
+    expect(lastQuery()).toMatchObject({
+      state: "NEW", nature: "TECHNICAL_ANOMALY", responsible_user_id: "u1", fleet_number: "cam",
+      occurred_from: "2026-12-01T00:00:00.000Z", occurred_to: "2027-01-01T00:00:00.000Z",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Effacer les filtres" }));
+  await waitFor(() => expect(lastQuery()).toMatchObject({ severity: undefined, fleet_number: undefined, page: 1 }));
+});
+
+it("refuse une période inversée sans interroger le serveur", async () => {
+  reply([]);
+  show();
+  fireEvent.change(screen.getByLabelText("Du"), { target: { value: "2026-12-10" } });
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  const calls = vi.mocked(read).mock.calls.length;
+  fireEvent.change(screen.getByLabelText("Au (inclus)"), { target: { value: "2026-12-01" } });
+  expect(await screen.findByText("La date de fin précède la date de début.")).toBeTruthy();
+  expect(vi.mocked(read).mock.calls.length).toBe(calls);
+});
+
+it("affiche le chargement puis l'erreur, jamais un total à zéro", async () => {
+  vi.mocked(read).mockRejectedValue(new ApiError(500, { code: "INTERNAL_ERROR", message_fr: "Erreur interne.", details: null, request_id: null }));
+  show();
+  expect(screen.getByRole("status").textContent).toContain("Chargement");
+  expect((await screen.findByRole("alert")).textContent).toContain("Erreur interne.");
+  expect(screen.queryByText(/Aucun signal ouvert/)).toBeNull();
+  expect(screen.queryByText(/élément/)).toBeNull();
+});
+
+it("refuse la page à un rôle sans aucune source, sans appel", () => {
+  grants = [{ role_code: "HR", scope_type: "TENANT", site_id: null }];
+  show();
+  expect(screen.getByRole("alert").textContent).toContain("Vous n'avez pas accès à cette page.");
+  expect(read).not.toHaveBeenCalled();
+});
