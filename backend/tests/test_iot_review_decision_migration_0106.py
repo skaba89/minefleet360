@@ -81,8 +81,14 @@ def test_downgrade_refuses_to_destroy_reassignments_outside_test_environments(
         assignment_decision_id=assigned.json()["decision_id"],
     )
     assert moved.status_code == 200, moved.text
-    before = _state()
-    monkeypatch.setattr(Settings, "destructive_migrations_allowed", property(lambda _self: False))
-    with pytest.raises(RuntimeError, match="downgrade 0106 refusé"):
-        command.downgrade(_alembic_config(), "0105")
-    assert _state() == before == ("0106", before[1])
+    # Se placer sur 0106 : les révisions suivantes ont leur propre garde.
+    command.downgrade(_alembic_config(), "0106")
+    try:
+        before = _state()
+        with monkeypatch.context() as production:
+            production.setattr(Settings, "destructive_migrations_allowed", property(lambda _self: False))
+            with pytest.raises(RuntimeError, match="downgrade 0106 refusé"):
+                command.downgrade(_alembic_config(), "0105")
+        assert _state() == before == ("0106", before[1])
+    finally:
+        command.upgrade(_alembic_config(), "head")

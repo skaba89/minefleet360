@@ -1360,6 +1360,19 @@ export const GRANTS = {
       "SITE"
     ]
   },
+  "iot.binding.manage": {
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ],
+    "WORKSHOP_CHIEF": [
+      "TENANT",
+      "SITE"
+    ]
+  },
   "iot.credential.manage": {
     "OPS_MANAGER": [
       "TENANT",

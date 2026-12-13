@@ -277,9 +277,10 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `billing.invoice.manage` | 2a | `POST /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices/{invoice_id}`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/issue`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/void` | `PLATFORM_ADMIN` |
 | `billing.invoice.read` | 2a | `GET /tenant/invoices`<br>`GET /tenant/invoices/{invoice_id}` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
 | `supervision.quality.read` | 2a | `GET /data-quality/report` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
-| `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors`<br>`GET /iot/sensors/{sensor_id}/history`<br>`GET /iot/sensors/{sensor_id}/reviews`<br>`GET /iot/sensors/{sensor_id}/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-states` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors`<br>`GET /iot/wheel-bindings`<br>`GET /iot/sensors/{sensor_id}/history`<br>`GET /iot/sensors/{sensor_id}/reviews`<br>`GET /iot/sensors/{sensor_id}/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-states` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.manufacturer.create` | 2a | `POST /iot/manufacturers` | `TENANT_ADMIN` |
 | `iot.registry.manage` | 2a | `POST /iot/gateways`<br>`POST /iot/sensors` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `iot.binding.manage` | 2a | `POST /iot/wheel-bindings`<br>`POST /iot/wheel-bindings/{binding_id}/close` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.credential.manage` | 2a | `GET /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials/{credential_id}/revoke` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `iot.review.decide` | 2a | `POST /iot/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-assignees` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `supervision.signal.read` | 2a | `GET /control-tower/signals`<br>`GET /control-tower/sites` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
@@ -289,19 +290,19 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 78 | 160 |
-| `DIRECTION` | 48 | 122 |
-| `OPS_MANAGER` | 99 | 221 |
+| `TENANT_ADMIN` | 79 | 163 |
+| `DIRECTION` | 48 | 123 |
+| `OPS_MANAGER` | 100 | 224 |
 | `DISPATCHER` | 40 | 96 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 45 | 124 |
-| `MECHANIC` | 19 | 55 |
+| `WORKSHOP_CHIEF` | 46 | 127 |
+| `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
 | `FUEL_MANAGER` | 29 | 65 |
-| `HSE` | 40 | 102 |
+| `HSE` | 40 | 103 |
 | `FINANCE` | 33 | 74 |
-| `AUDITOR` | 48 | 124 |
+| `AUDITOR` | 48 | 125 |
 
 ## 6. Anomalies détectées mécaniquement
 

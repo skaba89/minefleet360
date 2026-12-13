@@ -74,6 +74,16 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
     },
     ("POST", "/gps/alerts/{gps_alert_id}/acknowledge"): {},
     ("POST", "/iot/gateways/{gateway_id}/credentials"): {"expires_in_days": 1},
+    ("POST", "/iot/wheel-bindings"): {
+        "sensor_id": "00000000-0000-4000-8000-0000000000ab",
+        "vehicle_id": "00000000-0000-4000-8000-0000000000ac",
+        "position_code": "AV-G",
+        "valid_from": "2026-12-01T00:00:00Z",
+    },
+    ("POST", "/iot/wheel-bindings/{binding_id}/close"): {
+        "valid_to": "2026-12-01T00:00:00Z",
+        "reason": "OTHER",
+    },
     ("POST", "/iot/review-decisions"): {
         "measurement_id": "00000000-0000-4000-8000-0000000000aa",
         "review_code": "LOW_PRESSURE",
@@ -714,6 +724,17 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         json={"expires_in_days": 1},
     )
     assert machine_credential.status_code == 201, machine_credential.text
+    binding = client.post(
+        f"{API}/iot/wheel-bindings",
+        headers=a.admin.headers,
+        json={
+            "sensor_id": sensor.json()["sensor_id"],
+            "vehicle_id": vehicle,
+            "position_code": "AV-G",
+            "valid_from": (datetime.now(UTC) - timedelta(minutes=5)).isoformat(),
+        },
+    )
+    assert binding.status_code == 201, binding.text
     extra = _p10a_objects(client, a, ops, fuel_tank.json()["fuel_tank_id"])
     objects = {
         **extra,
@@ -727,6 +748,7 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         "credential_id": uuid.UUID(machine_credential.json()["credential_id"]),
         "manufacturer_id": uuid.UUID(manufacturer_id),
         "sensor_id": uuid.UUID(sensor.json()["sensor_id"]),
+        "binding_id": uuid.UUID(binding.json()["binding_id"]),
         "subscription_id": uuid.UUID(subscription.json()["subscription_id"]),
         "invoice_id": uuid.UUID(invoice.json()["invoice_id"]),
         "template_id": uuid.UUID(template.json()["hse_checklist_template_id"]),
@@ -1277,6 +1299,7 @@ WORLD_OBJECT_KEYS = frozenset(
         "physical_gateway_id",
         "credential_id",
         "sensor_id",
+        "binding_id",
         "subscription_id",
         "invoice_id",
         "template_id",

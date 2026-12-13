@@ -107,6 +107,10 @@ CATALOG: dict[str, ErrorDef] = {
     ),
     "DUPLICATE_GEOFENCE_CODE": ErrorDef(409, "Une zone de ce site porte déjà ce code."),
     "TYRE_STATE_INVALID": ErrorDef(409, "Cette action n'est pas possible dans l'état actuel du pneu."),
+    "WHEEL_BINDING_OPEN": ErrorDef(
+        409,
+        "Un capteur de roue est encore associé : clôturez cette association avant de changer de site.",
+    ),
     "TYRE_POSITION_OCCUPIED": ErrorDef(
         409, "Cette position de l'engin porte déjà un pneu : démontez-le d'abord."
     ),
@@ -234,6 +238,9 @@ CONSTRAINT_CODES: dict[str, str] = {
     "uq_sgf_site_code": "DUPLICATE_GEOFENCE_CODE",
     "uq_mlr_scope_date": "CONFLICT",
     "uq_tyre_serial": "DUPLICATE_TYRE_SERIAL",
+    "fk_iot_binding_open_vehicle_site": "WHEEL_BINDING_OPEN",
+    "fk_iot_binding_open_sensor_site": "WHEEL_BINDING_OPEN",
+    "fk_iot_binding_open_tyre_site": "WHEEL_BINDING_OPEN",
     "uq_tyre_mounted_position": "TYRE_POSITION_OCCUPIED",
     "uq_tenant_code": "DUPLICATE_WORKSPACE_CODE",
     "uq_tenant_legal_name_norm": "DUPLICATE_TENANT_NAME",
