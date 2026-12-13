@@ -106,7 +106,10 @@ WHERE action = 'REASSIGNED' OR assignment_decision_id IS NOT NULL OR resolution_
 """
 
 # Uniquement en local/test/ci : le trigger append-only est suspendu le temps de la purge.
+# Le relâchement de FORCE RLS est répété ici pour que le script reste correct isolément
+# (garde-fou tests/test_migration_rls_dml.py).
 PURGE = r"""
+ALTER TABLE iot_wheel_review_decision NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE iot_wheel_review_decision DROP CONSTRAINT fk_iot_review_decision__assignment;
 ALTER TABLE iot_wheel_review_decision DISABLE TRIGGER tg_iot_review_decision_immutable;
 DELETE FROM iot_wheel_review_decision d
