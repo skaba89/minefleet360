@@ -30,7 +30,7 @@ from app.organization.contracts import site_in_scope
 from app.organization.models import Site
 
 # Modules qui affichent le nom du responsable à tous leurs lecteurs (atelier : déjà masqué en base si besoin).
-NAMED_SOURCES = frozenset({"WORK_ORDER", "HSE_ACTION"})
+NAMED_SOURCES = frozenset({"WORK_ORDER", "HSE_ACTION", "FUEL_PUMP_ANOMALY"})
 
 
 @dataclass(frozen=True)

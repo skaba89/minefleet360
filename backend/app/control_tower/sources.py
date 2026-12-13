@@ -41,7 +41,14 @@ from app.control_tower.schemas import SignalCategory, SignalNature, SignalSource
 from app.fleet.gps_alert_models import GpsAlert
 from app.fleet.gps_models import FleetGpsPosition, FleetGpsQuarantinedPosition
 from app.fleet.models import Vehicle, VehicleDocument
-from app.fuel.models import FuelPump, FuelPumpAnomalyCase, FuelPumpAnomalyEvent, FuelStockAlert, FuelTank
+from app.fuel.models import (
+    FuelPump,
+    FuelPumpAnomalyAssignment,
+    FuelPumpAnomalyCase,
+    FuelPumpAnomalyEvent,
+    FuelStockAlert,
+    FuelTank,
+)
 from app.hse.models import HseCorrectiveAction, HseIncident, HseInspection
 from app.hse.service import OPEN_INCIDENT
 from app.iot.models import IoTSensor, IoTWheelMeasurement
@@ -269,6 +276,18 @@ def _fuel_anomaly(auth: Authorized, scope: PermissionScope) -> Select[Any]:
         .scalar_subquery()
     )
     status = func.coalesce(latest, "OPEN")
+    assignment = FuelPumpAnomalyAssignment
+    assignee = (
+        select(assignment.assignee_user_id)
+        .where(
+            assignment.tenant_id == case_row.tenant_id,
+            assignment.fuel_pump_anomaly_case_id == case_row.fuel_pump_anomaly_case_id,
+        )
+        .order_by(assignment.assigned_at.desc(), assignment.fuel_pump_anomaly_assignment_id.desc())
+        .limit(1)
+        .correlate(case_row)
+        .scalar_subquery()
+    )
     return (
         _signal(
             "FUEL_PUMP_ANOMALY",
@@ -278,6 +297,8 @@ def _fuel_anomaly(auth: Authorized, scope: PermissionScope) -> Select[Any]:
             state=case((status == "OPEN", "NEW"), else_="IN_PROGRESS"),
             source_state=status,
             site_id=case_row.site_id,
+            responsible_status=case((assignee.is_(None), "UNASSIGNED"), else_="ASSIGNED"),
+            responsible_id=assignee,
             occurred_at=case_row.created_at,
         )
         .join(

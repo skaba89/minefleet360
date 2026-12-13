@@ -632,6 +632,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Anomaly Assignees
+         * @description Personnes pouvant traiter ce dossier : elles détiennent la même permission sur son site.
+         */
+        get: operations["list_anomaly_assignees_api_v1_fuel_anomaly_cases__fuel_pump_anomaly_case_id__assignees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Anomaly Assignments */
+        get: operations["list_anomaly_assignments_api_v1_fuel_anomaly_cases__fuel_pump_anomaly_case_id__assignments_get"];
+        put?: never;
+        /**
+         * Assign Anomaly Case
+         * @description Désigne ou remplace le responsable d'un dossier non clôturé ; un remplacement est motivé.
+         *
+         *     L'affectation ne fait pas avancer le traitement et ne retire à personne le droit de l'effectuer.
+         */
+        post: operations["assign_anomaly_case_api_v1_fuel_anomaly_cases__fuel_pump_anomaly_case_id__assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events": {
         parameters: {
             query?: never;
@@ -4753,10 +4796,55 @@ export interface components {
             /** Sms Enabled */
             sms_enabled: boolean;
         };
+        /** AnomalyAssignees */
+        AnomalyAssignees: {
+            /** Items */
+            items: components["schemas"]["PermissionHolder"][];
+        };
+        /** AnomalyAssignmentCreate */
+        AnomalyAssignmentCreate: {
+            /**
+             * Assignee User Id
+             * Format: uuid
+             */
+            assignee_user_id: string;
+            /** Current Assignment Id */
+            current_assignment_id?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** AnomalyAssignmentOut */
+        AnomalyAssignmentOut: {
+            /**
+             * Actor User Id
+             * Format: uuid
+             */
+            actor_user_id: string;
+            /**
+             * Assigned At
+             * Format: date-time
+             */
+            assigned_at: string;
+            /** Assignee Name */
+            assignee_name: string | null;
+            /**
+             * Assignee User Id
+             * Format: uuid
+             */
+            assignee_user_id: string;
+            /**
+             * Fuel Pump Anomaly Assignment Id
+             * Format: uuid
+             */
+            fuel_pump_anomaly_assignment_id: string;
+            /** Reason */
+            reason: string | null;
+        };
         /** AnomalyCaseOut */
         AnomalyCaseOut: {
             /** Approved Issue Liters */
             approved_issue_liters: string | null;
+            assignment?: components["schemas"]["AnomalyAssignmentOut"] | null;
             /**
              * Created By
              * Format: uuid
@@ -8087,6 +8175,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Page[AnomalyAssignmentOut] */
+        Page_AnomalyAssignmentOut_: {
+            /** Items */
+            items: components["schemas"]["AnomalyAssignmentOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** Page[AnomalyCaseOut] */
         Page_AnomalyCaseOut_: {
             /** Items */
@@ -8859,6 +8958,16 @@ export interface components {
             subcontractors: components["schemas"]["SubcontractorPerformance"][];
             /** Tonnage Visible */
             tonnage_visible: boolean;
+        };
+        /** PermissionHolder */
+        PermissionHolder: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * User Account Id
+             * Format: uuid
+             */
+            user_account_id: string;
         };
         /** PhonePointIn */
         PhonePointIn: {
@@ -14241,6 +14350,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AnomalyCaseOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_anomaly_assignees_api_v1_fuel_anomaly_cases__fuel_pump_anomaly_case_id__assignees_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                fuel_pump_anomaly_case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyAssignees"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_anomaly_assignments_api_v1_fuel_anomaly_cases__fuel_pump_anomaly_case_id__assignments_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                fuel_pump_anomaly_case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AnomalyAssignmentOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_anomaly_case_api_v1_fuel_anomaly_cases__fuel_pump_anomaly_case_id__assignments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                fuel_pump_anomaly_case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnomalyAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyAssignmentOut"];
                 };
             };
             /** @description Validation Error */

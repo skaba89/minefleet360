@@ -1,6 +1,8 @@
 """Traitement des dossiers d'anomalie carburant, strictement limité au tenant et au site."""
 
 import uuid
+from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, cast
 
@@ -10,15 +12,24 @@ from sqlalchemy import func, select, text
 
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized, Require
+from app.authz.holders import PermissionHolder, permission_holders
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import Page, Pagination, StrictModel
 from app.fuel import service
-from app.fuel.models import FuelPump, FuelPumpAnomalyCase, FuelPumpAnomalyEvent, FuelPumpMeterReading
+from app.fuel.models import (
+    FuelPump,
+    FuelPumpAnomalyAssignment,
+    FuelPumpAnomalyCase,
+    FuelPumpAnomalyEvent,
+    FuelPumpMeterReading,
+)
+from app.identity.contracts import display_names
 
 router = APIRouter(tags=["carburant"], route_class=SecuredRoute)
+MANAGE = "fuel.anomaly.manage"
 Read = Annotated[Authorized, Depends(Require("fuel.anomaly.read"))]
-Manage = Annotated[Authorized, Depends(Require("fuel.anomaly.manage"))]
+Manage = Annotated[Authorized, Depends(Require(MANAGE))]
 EventType = Literal["ACKNOWLEDGED", "JUSTIFIED", "CLOSED"]
 AnomalyStatus = Literal["OPEN", "ACKNOWLEDGED", "JUSTIFIED", "CLOSED"]
 QualificationReason = Literal[
@@ -53,6 +64,28 @@ class AnomalyCaseOut(BaseModel):
     qualification_reason: QualificationReason
     created_by: uuid.UUID
     status: AnomalyStatus
+    # Responsable en cours ; `null` tant que personne n'est désigné.
+    assignment: "AnomalyAssignmentOut | None" = None
+
+
+class AnomalyAssignmentCreate(StrictModel):
+    assignee_user_id: uuid.UUID
+    # Affectation que l'auteur avait sous les yeux : refuse d'écraser celle d'un collègue.
+    current_assignment_id: uuid.UUID | None = None
+    reason: str | None = Field(default=None, min_length=10, max_length=2000)
+
+
+class AnomalyAssignmentOut(BaseModel):
+    fuel_pump_anomaly_assignment_id: uuid.UUID
+    assignee_user_id: uuid.UUID
+    assignee_name: str | None
+    actor_user_id: uuid.UUID
+    reason: str | None
+    assigned_at: datetime
+
+
+class AnomalyAssignees(BaseModel):
+    items: list[PermissionHolder]
 
 
 class AnomalyEventOut(BaseModel):
@@ -63,7 +96,65 @@ class AnomalyEventOut(BaseModel):
     actor_user_id: uuid.UUID
 
 
-def _case_output(case: FuelPumpAnomalyCase, current_status: AnomalyStatus) -> AnomalyCaseOut:
+def _assignments_out(
+    auth: Authorized, rows: Sequence[FuelPumpAnomalyAssignment]
+) -> list[AnomalyAssignmentOut]:
+    names = display_names(auth.db, {row.assignee_user_id for row in rows})
+    return [
+        AnomalyAssignmentOut(
+            fuel_pump_anomaly_assignment_id=row.fuel_pump_anomaly_assignment_id,
+            assignee_user_id=row.assignee_user_id,
+            assignee_name=names.get(row.assignee_user_id),
+            actor_user_id=row.actor_user_id,
+            reason=row.reason,
+            assigned_at=row.assigned_at,
+        )
+        for row in rows
+    ]
+
+
+def _current_assignments(
+    auth: Authorized, case_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, AnomalyAssignmentOut]:
+    item = FuelPumpAnomalyAssignment
+    rows = auth.db.scalars(
+        select(item)
+        .where(item.tenant_id == auth.tenant_id, item.fuel_pump_anomaly_case_id.in_(case_ids))
+        .distinct(item.fuel_pump_anomaly_case_id)
+        .order_by(
+            item.fuel_pump_anomaly_case_id,
+            item.assigned_at.desc(),
+            item.fuel_pump_anomaly_assignment_id.desc(),
+        )
+    ).all()
+    shown = _assignments_out(auth, rows)
+    return {row.fuel_pump_anomaly_case_id: out for row, out in zip(rows, shown, strict=True)}
+
+
+def _lock_case(auth: Authorized, case: FuelPumpAnomalyCase) -> str | None:
+    """Verrou transactionnel sans UPDATE sur la table append-only ; renvoie la dernière étape relue."""
+    auth.db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:case_id, 0))"),
+        {"case_id": str(case.fuel_pump_anomaly_case_id)},
+    )
+    return auth.db.scalar(
+        select(FuelPumpAnomalyEvent.event_type)
+        .where(
+            FuelPumpAnomalyEvent.tenant_id == auth.tenant_id,
+            FuelPumpAnomalyEvent.fuel_pump_anomaly_case_id == case.fuel_pump_anomaly_case_id,
+        )
+        .order_by(
+            FuelPumpAnomalyEvent.occurred_at.desc(), FuelPumpAnomalyEvent.fuel_pump_anomaly_event_id.desc()
+        )
+        .limit(1)
+    )
+
+
+def _case_output(
+    case: FuelPumpAnomalyCase,
+    current_status: AnomalyStatus,
+    assignment: AnomalyAssignmentOut | None = None,
+) -> AnomalyCaseOut:
     return AnomalyCaseOut(
         fuel_pump_anomaly_case_id=case.fuel_pump_anomaly_case_id,
         fuel_pump_id=case.fuel_pump_id,
@@ -79,6 +170,7 @@ def _case_output(case: FuelPumpAnomalyCase, current_status: AnomalyStatus) -> An
         qualification_reason=cast(QualificationReason, case.qualification_reason),
         created_by=case.created_by,
         status=current_status,
+        assignment=assignment,
     )
 
 
@@ -236,8 +328,12 @@ def list_anomaly_cases(
     rows = auth.db.execute(
         query.order_by(FuelPumpAnomalyCase.created_at.desc()).offset(page.offset).limit(page.page_size)
     ).all()
+    assigned = _current_assignments(auth, [case.fuel_pump_anomaly_case_id for case, _ in rows])
     return Page(
-        items=[_case_output(case, cast(AnomalyStatus, row_status)) for case, row_status in rows],
+        items=[
+            _case_output(case, cast(AnomalyStatus, row_status), assigned.get(case.fuel_pump_anomaly_case_id))
+            for case, row_status in rows
+        ],
         total=count,
         page=page.page,
         page_size=page.page_size,
@@ -253,23 +349,7 @@ def record_anomaly_event(
     fuel_pump_anomaly_case_id: uuid.UUID, body: AnomalyEventCreate, auth: Manage
 ) -> AnomalyEventOut:
     case = _case(auth, fuel_pump_anomaly_case_id)
-    # Verrou transactionnel sans UPDATE sur la table append-only.
-    auth.db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:case_id, 0))"),
-        {"case_id": str(case.fuel_pump_anomaly_case_id)},
-    )
-    last = auth.db.scalar(
-        select(FuelPumpAnomalyEvent)
-        .where(
-            FuelPumpAnomalyEvent.tenant_id == auth.tenant_id,
-            FuelPumpAnomalyEvent.fuel_pump_anomaly_case_id == case.fuel_pump_anomaly_case_id,
-        )
-        .order_by(
-            FuelPumpAnomalyEvent.occurred_at.desc(), FuelPumpAnomalyEvent.fuel_pump_anomaly_event_id.desc()
-        )
-        .limit(1)
-    )
-    current = last.event_type if last else None
+    current = _lock_case(auth, case)
     allowed = {
         None: {"ACKNOWLEDGED"},
         "ACKNOWLEDGED": {"JUSTIFIED"},
@@ -325,3 +405,87 @@ def list_anomaly_events(
         page_size=page.page_size,
         total=total,
     )
+
+
+@router.get("/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignees", response_model=AnomalyAssignees)
+def list_anomaly_assignees(fuel_pump_anomaly_case_id: uuid.UUID, auth: Manage) -> AnomalyAssignees:
+    """Personnes pouvant traiter ce dossier : elles détiennent la même permission sur son site."""
+    case = _case(auth, fuel_pump_anomaly_case_id)
+    return AnomalyAssignees(items=permission_holders(auth, MANAGE, case.site_id))
+
+
+@router.post(
+    "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments",
+    response_model=AnomalyAssignmentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def assign_anomaly_case(
+    fuel_pump_anomaly_case_id: uuid.UUID, body: AnomalyAssignmentCreate, auth: Manage
+) -> AnomalyAssignmentOut:
+    """Désigne ou remplace le responsable d'un dossier non clôturé ; un remplacement est motivé.
+
+    L'affectation ne fait pas avancer le traitement et ne retire à personne le droit de l'effectuer.
+    """
+    case = _case(auth, fuel_pump_anomaly_case_id)
+    case_id = case.fuel_pump_anomaly_case_id
+    if _lock_case(auth, case) == "CLOSED":
+        raise AppError("CONFLICT")
+    current = _current_assignments(auth, [case_id]).get(case_id)
+    if (current.fuel_pump_anomaly_assignment_id if current else None) != body.current_assignment_id:
+        raise AppError("CONFLICT")
+    if current is not None and current.assignee_user_id == body.assignee_user_id:
+        raise AppError("CONFLICT")
+    reason = (body.reason or "").strip() or None
+    if current is not None and (reason is None or len(reason) < 10):
+        raise AppError("VALIDATION_ERROR", details=[{"field": "reason", "type": "missing"}])
+    if not permission_holders(auth, MANAGE, case.site_id, {body.assignee_user_id}):
+        raise AppError("REFERENCE_NOT_FOUND", details=[{"field": "assignee_user_id"}])
+    assignment = FuelPumpAnomalyAssignment(
+        tenant_id=auth.tenant_id,
+        fuel_pump_anomaly_case_id=case_id,
+        assignee_user_id=body.assignee_user_id,
+        reason=reason,
+        actor_user_id=auth.user_id,
+    )
+    auth.db.add(assignment)
+    auth.db.flush()
+    record(
+        auth.db,
+        tenant_id=auth.tenant_id,
+        actor_user_id=auth.user_id,
+        action="fuel.pump.anomaly.assign",
+        entity_type="fuel",
+        entity_id=case_id,
+        site_id=case.site_id,
+        reason=reason,
+        before={"assignee_user_id": str(current.assignee_user_id) if current else None},
+        after={"assignee_user_id": str(body.assignee_user_id)},
+        changed_fields=("assignee_user_id",),
+    )
+    output = _assignments_out(auth, [assignment])[0]
+    auth.db.commit()
+    return output
+
+
+@router.get(
+    "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments",
+    response_model=Page[AnomalyAssignmentOut],
+)
+def list_anomaly_assignments(
+    fuel_pump_anomaly_case_id: uuid.UUID, auth: Read, page: Pagination
+) -> Page[AnomalyAssignmentOut]:
+    case = _case(auth, fuel_pump_anomaly_case_id)
+    item = FuelPumpAnomalyAssignment
+    condition = (
+        item.tenant_id == auth.tenant_id,
+        item.fuel_pump_anomaly_case_id == case.fuel_pump_anomaly_case_id,
+    )
+    total = auth.db.scalar(select(func.count()).select_from(item).where(*condition)) or 0
+    rows = auth.db.scalars(
+        select(item)
+        .where(*condition)
+        .order_by(item.assigned_at.desc(), item.fuel_pump_anomaly_assignment_id.desc())
+        .offset(page.offset)
+        .limit(page.page_size)
+    ).all()
+    return Page(items=_assignments_out(auth, rows), page=page.page, page_size=page.page_size, total=total)

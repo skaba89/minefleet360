@@ -396,3 +396,85 @@ def test_simultaneous_qualification_only_opens_one_case(client: TestClient, api:
     assert listed.status_code == 200, listed.text
     matching = [item for item in listed.json()["items"] if item["fuel_pump_id"] == pump_id]
     assert len(matching) == 1
+
+
+def test_anomaly_owner_is_named_replaced_with_a_reason_and_kept_in_history(
+    client: TestClient, api: Api
+) -> None:
+    t = api.tenant(sites=("S1", "S2"))
+    other = api.tenant(sites=("S1",))
+    ops = api.user(t, "OPS_MANAGER")
+    fuel_s1, fuel_s2 = api.user(t, "FUEL_MANAGER", "SITE", "S1"), api.user(t, "FUEL_MANAGER", "SITE", "S2")
+    auditor, stranger = api.user(t, "AUDITOR"), api.user(other, "OPS_MANAGER")
+    case = _open_case(client, headers=t.admin.headers, site_id=t.sites["S1"], prefix="OWNER")
+    assert case["assignment"] is None
+    case_id = case["fuel_pump_anomaly_case_id"]
+    base = f"{API}/fuel/anomaly-cases/{case_id}"
+
+    people = client.get(f"{base}/assignees", headers=fuel_s1.headers)
+    assert people.status_code == 200, people.text
+    found = {p["user_account_id"] for p in people.json()["items"]}
+    assert {str(ops.user_id), str(fuel_s1.user_id), str(t.admin.user_id)} <= found
+    assert not found & {str(fuel_s2.user_id), str(auditor.user_id), str(stranger.user_id)}
+
+    def assign(headers: dict[str, str], who: object, current: str | None = None, reason: str | None = None):  # type: ignore[no-untyped-def]
+        body = {"assignee_user_id": str(who), "current_assignment_id": current, "reason": reason}
+        return client.post(f"{base}/assignments", headers=headers, json=body)
+
+    # Hors droits, hors site, hors société ; puis personnes qui ne pourraient pas traiter le dossier.
+    assert assign(auditor.headers, ops.user_id).status_code == 403
+    assert client.get(f"{base}/assignees", headers=auditor.headers).status_code == 403
+    assert assign(fuel_s2.headers, fuel_s2.user_id).status_code == 404
+    assert assign(stranger.headers, stranger.user_id).status_code == 404
+    for outsider in (fuel_s2, auditor, stranger):
+        assert assign(ops.headers, outsider.user_id).status_code == 422
+
+    first = assign(ops.headers, fuel_s1.user_id)
+    assert first.status_code == 201, first.text
+    first_id = first.json()["fuel_pump_anomaly_assignment_id"]
+    assert assign(ops.headers, ops.user_id).status_code == 409  # affectation d'un collègue non vue
+    assert assign(ops.headers, fuel_s1.user_id, first_id).status_code == 409  # déjà responsable
+    for reason in (None, " " * 12):
+        assert assign(ops.headers, ops.user_id, first_id, reason).status_code == 422
+    second = assign(ops.headers, ops.user_id, first_id, "Absence du responsable du site")
+    assert second.status_code == 201, second.text
+
+    listed = client.get(f"{API}/fuel/anomaly-cases", headers=auditor.headers).json()["items"][0]
+    assert listed["status"] == "OPEN"  # désigner quelqu'un ne fait pas avancer le traitement
+    assert listed["assignment"] == second.json()
+    assert listed["assignment"]["assignee_user_id"] == str(ops.user_id)
+    assert listed["assignment"]["assignee_name"]
+    history = client.get(f"{base}/assignments", headers=auditor.headers).json()
+    assert [h["assignee_user_id"] for h in history["items"]] == [str(ops.user_id), str(fuel_s1.user_id)]
+    assert client.get(f"{base}/assignments", headers=stranger.headers).status_code == 404
+
+    tower = client.get(
+        f"{API}/control-tower/signals",
+        headers=fuel_s1.headers,
+        params={"responsible_user_id": str(ops.user_id)},
+    ).json()
+    assert [s["signal_id"] for s in tower["items"]] == [case_id]
+    assert tower["items"][0]["responsible"]["status"] == "ASSIGNED"
+    assert tower["items"][0]["responsible"]["display_name"] == listed["assignment"]["assignee_name"]
+
+    for event_type in ("ACKNOWLEDGED", "JUSTIFIED", "CLOSED"):
+        body = {"event_type": event_type, "justification": f"Traitement du dossier {event_type}"}
+        assert client.post(f"{base}/events", headers=fuel_s1.headers, json=body).status_code == 201
+    second_id = second.json()["fuel_pump_anomaly_assignment_id"]
+    late = assign(ops.headers, fuel_s1.user_id, second_id, "Dossier déjà clôturé par ailleurs")
+    assert late.status_code == 409
+
+
+def test_simultaneous_assignments_keep_a_single_owner(client: TestClient, api: Api) -> None:
+    t = api.tenant(sites=("S1",))
+    people = [api.user(t, "OPS_MANAGER"), api.user(t, "FUEL_MANAGER", "SITE", "S1")]
+    case = _open_case(client, headers=t.admin.headers, site_id=t.sites["S1"], prefix="RACE")
+    path = f"{API}/fuel/anomaly-cases/{case['fuel_pump_anomaly_case_id']}/assignments"
+
+    def assign(index: int) -> int:
+        body = {"assignee_user_id": str(people[index].user_id)}
+        return client.post(path, headers=t.admin.headers, json=body).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(assign, range(2))) == [201, 409]
+    assert client.get(path, headers=t.admin.headers).json()["total"] == 1

@@ -1,3 +1,4 @@
+import { AnomalyOwnerPanel } from "../components/AnomalyOwnerPanel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -427,18 +428,21 @@ export function FuelPage() {
           <option value="ALL">Tous les statuts</option><option value="OPEN">Ouverts</option><option value="ACKNOWLEDGED">Pris en charge</option><option value="JUSTIFIED">Justifiés</option><option value="CLOSED">Clôturés</option>
         </select></label>
         <DataState loading={anomalyCases.isLoading} error={anomalyCases.error} empty={(anomalyCases.data?.items.length ?? 0) === 0} emptyText="Aucun dossier d’anomalie enregistré.">
-          <table><thead><tr><th>Pompe</th><th>Statut</th><th>Qualification</th><th>Intervalle de relevés</th><th>Créateur</th><th>Historique</th></tr></thead><tbody>
+          <table><thead><tr><th>Pompe</th><th>Statut</th><th>Qualification</th><th>Intervalle de relevés</th><th>Responsable</th><th>Créateur</th><th>Historique</th></tr></thead><tbody>
             {anomalyCases.data?.items.map((entry: AnomalyCase) => <tr key={entry.fuel_pump_anomaly_case_id}>
               <td>{pumps.data?.items.find((pump: Pump) => pump.fuel_pump_id === entry.fuel_pump_id)?.code ?? entry.fuel_pump_id.slice(0, 8)}</td>
               <td>{entry.status === "OPEN" ? "Ouvert" : entry.status === "ACKNOWLEDGED" ? "Pris en charge" : entry.status === "JUSTIFIED" ? "Justifié" : "Clôturé"}</td>
               <td>{entry.variance_liters === null ? "Dossier historique" : <><strong>{deltaLiters(entry.variance_liters)}</strong> ({number(entry.variance_percent ?? "0")} %)<br /><span className="muted small">Seuils {liters(entry.tolerance_liters ?? "0")} / {number(entry.tolerance_percent ?? "0")} %</span></>}</td>
               <td title={entry.start_reading_id + " → " + entry.end_reading_id}>{entry.start_reading_id.slice(0, 8)} → {entry.end_reading_id.slice(0, 8)}</td>
+              <td>{entry.assignment ? entry.assignment.assignee_name ?? "Compte non affiché" : "Non désigné"}</td>
               <td title={entry.created_by}>{entry.created_by.slice(0, 8)}</td>
               <td><button type="button" onClick={() => { setSelectedAnomalyCaseId(entry.fuel_pump_anomaly_case_id); setAnomalyEventPage(1); setAnomalyJustification(""); }}>Consulter</button></td>
             </tr>)}
           </tbody></table>
           <Pager page={anomalyCasePage} pageSize={PAGE_SIZE} total={anomalyCases.data?.total ?? 0} onPage={setAnomalyCasePage} />
         </DataState>
+        {anomalyCases.data?.items.filter((entry: AnomalyCase) => entry.fuel_pump_anomaly_case_id === selectedAnomalyCaseId).map((entry: AnomalyCase) =>
+          <AnomalyOwnerPanel key={entry.fuel_pump_anomaly_case_id} entry={entry} canManage={can(me.grants, "fuel.anomaly.manage", entry.site_id)} timeZone={timezoneOf(entry.site_id)} />)}
         {selectedAnomalyCaseId && <div><h3>Historique du dossier</h3>
           {canManageAnomalies && !anomalyEvents.isLoading && !anomalyEvents.error && nextAnomalyEvent &&
             !(nextAnomalyEvent === "CLOSED" && anomalyCases.data?.items.some((entry: AnomalyCase) => entry.fuel_pump_anomaly_case_id === selectedAnomalyCaseId && entry.created_by === me.user_account_id)) &&
@@ -447,7 +451,7 @@ export function FuelPage() {
               <button type="submit" disabled={anomalySaving || anomalyJustification.trim().length < 10}>{anomalySaving ? "Enregistrement…" : nextAnomalyEvent === "ACKNOWLEDGED" ? "Prendre en charge" : nextAnomalyEvent === "JUSTIFIED" ? "Justifier" : "Clôturer"}</button>
             </form>}
           <DataState loading={anomalyEvents.isLoading} error={anomalyEvents.error} empty={(anomalyEvents.data?.items.length ?? 0) === 0} emptyText="Dossier ouvert, aucun événement de traitement.">
-            <table><thead><tr><th>Étape</th><th>Justification</th><th>Responsable</th></tr></thead><tbody>
+            <table><thead><tr><th>Étape</th><th>Justification</th><th>Auteur</th></tr></thead><tbody>
               {anomalyEvents.data?.items.map((event: AnomalyEvent) => <tr key={event.fuel_pump_anomaly_event_id}>
                 <td>{event.event_type}</td><td>{event.justification}</td><td title={event.actor_user_id}>{event.actor_user_id.slice(0, 8)}</td>
               </tr>)}
