@@ -7,6 +7,7 @@ import { useMe } from "../auth/AuthContext";
 import { can, type Permission } from "../lib/permissions";
 import { DataState } from "../components/common";
 import { Icon, type IconName } from "../components/Icon";
+import { PeriodIndicators } from "../components/PeriodIndicators";
 import { gpsSignalState, type GpsSignalPoint } from "../lib/gpsSignal";
 import { label, VEHICLE_STATUS } from "../lib/labels";
 import { useSites } from "../site/SiteContext";
@@ -90,6 +91,7 @@ export function FleetDashboard() {
       {fleet.isSuccess && total === 0 && <p role="status" className="muted small">Aucun véhicule dans le périmètre : aucun taux de disponibilité ou de couverture GPS ne peut être calculé.</p>}
       {consistent && gps.isSuccess && active !== undefined && active > total && <p role="status" className="warn-text small">Couverture GPS non calculée : les signaux récents dépassent le nombre de véhicules du périmètre.</p>}
     </div>
+    <PeriodIndicators />
     {iotAllowed && !siteId && <div className="card"><h2>Équipements IoT</h2><p>Capteurs enregistrés sur les sites autorisés : <strong>{iotInventory.isSuccess ? iotInventory.data.total : "—"}</strong></p>{iotInventory.isError && <p className="error" role="alert">Inventaire IoT indisponible.</p>}<p className="muted small">Inventaire administratif, sans indication de connexion physique ni de sécurité en temps réel.</p><Link to="/iot">Consulter Smart Wheel Safety</Link></div>}
     {visibleModules.length > 0 && <section className="card"><h2>Supervision opérationnelle</h2><p className="muted small">Comptages issus des registres autorisés pour le périmètre sélectionné. Les dossiers carburant incluent tous les statuts.</p><div className="dashboard-metrics">{visibleModules.map((module, index) => <Link className="metric-card" key={module.path} to={module.to}><div><span>{module.label}</span><strong>{operationalQueries[index]?.isSuccess ? operationalQueries[index]?.data?.total : "—"}</strong><small>{operationalQueries[index]?.isError ? "Indisponible" : "Consulter le registre"}</small></div></Link>)}</div></section>}
     <div className="dashboard-panels">

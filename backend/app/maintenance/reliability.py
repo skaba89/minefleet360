@@ -36,7 +36,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, tzinfo
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime, BaseModel
@@ -117,6 +117,16 @@ class ReliabilityOut(BaseModel):
     tonnage_visible: bool = False
     totals: ReliabilityTotals
     vehicles: list[VehicleReliability]
+
+
+class _Order(NamedTuple):
+    work_order_id: uuid.UUID
+    vehicle_id: uuid.UUID
+    kind: str
+    immobilize: bool
+    reported_at: datetime
+    started_at: datetime | None
+    closed_at: datetime | None
 
 
 def _hours(delta: timedelta) -> Decimal:
@@ -304,37 +314,53 @@ def reliability(
     scope = [] if sites is None else [WorkOrder.site_id.in_(sites)]
 
     # OT utiles à la période : ouverts pendant P (signalés avant la fin, non clos avant le début).
-    orders = (
-        db.execute(
-            select(WorkOrder).where(
+    # Colonnes utiles seulement : ce calcul est aussi lu par la page d'accueil.
+    orders = [
+        _Order(*row)
+        for row in db.execute(
+            select(
+                WorkOrder.work_order_id,
+                WorkOrder.vehicle_id,
+                WorkOrder.kind,
+                WorkOrder.immobilize,
+                WorkOrder.reported_at,
+                WorkOrder.started_at,
+                WorkOrder.closed_at,
+            ).where(
                 *scope,
                 WorkOrder.status.not_in(EXCLUDED),
                 WorkOrder.reported_at < end,
                 or_(WorkOrder.closed_at.is_(None), WorkOrder.closed_at >= start),
             )
         )
-        .scalars()
-        .all()
-    )
-    by_vehicle: dict[uuid.UUID, list[WorkOrder]] = defaultdict(list)
+    ]
+    by_vehicle: dict[uuid.UUID, list[_Order]] = defaultdict(list)
     for order in orders:
         by_vehicle[order.vehicle_id].append(order)
-    closed_in_period = [
+    closed_in_period = {
         o.work_order_id for o in orders if o.closed_at is not None and start <= o.closed_at < end
+    }
+    closed_filter = [
+        *scope,
+        WorkOrder.status.not_in(EXCLUDED),
+        WorkOrder.reported_at < end,
+        WorkOrder.closed_at >= start,
+        WorkOrder.closed_at < end,
     ]
     labour = dict(
         db.execute(
             select(WorkOrderLabour.work_order_id, func.sum(WorkOrderLabour.minutes))
-            .where(WorkOrderLabour.work_order_id.in_(closed_in_period))
+            .join(WorkOrder, WorkOrder.work_order_id == WorkOrderLabour.work_order_id)
+            .where(*closed_filter)
             .group_by(WorkOrderLabour.work_order_id)
         ).all()
     )
     issues: dict[uuid.UUID, list[tuple[Decimal | None, str | None]]] = defaultdict(list)
     movement = SparePartMovement
     for work_order_id, cost, currency in db.execute(
-        select(movement.work_order_id, movement.total_cost, movement.valuation_currency).where(
-            movement.work_order_id.in_(closed_in_period), movement.movement_type == "ISSUE"
-        )
+        select(movement.work_order_id, movement.total_cost, movement.valuation_currency)
+        .join(WorkOrder, WorkOrder.work_order_id == movement.work_order_id)
+        .where(*closed_filter, movement.movement_type == "ISSUE")
     ).all():
         if work_order_id is not None:
             issues[work_order_id].append((cost, currency))
@@ -374,7 +400,6 @@ def reliability(
         if visible
         else {}
     )
-    closed_set = set(closed_in_period)
     metered: list[_Operating] = []
     rows: list[VehicleReliability] = []
     all_repairs: list[timedelta] = []
@@ -420,7 +445,7 @@ def reliability(
         if measured is not None:
             metered.append(measured)
         view = _operating_view(measured, service)
-        closed = [o.work_order_id for o in own if o.work_order_id in closed_set]
+        closed = [o.work_order_id for o in own if o.work_order_id in closed_in_period]
         costs = [amount for wo in closed for amount, _ in issues.get(wo, [])]
         total_cost += costs
         parts = aggregate_parts_cost(costs) if len(currencies) <= 1 else None
