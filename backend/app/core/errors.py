@@ -61,6 +61,9 @@ CATALOG: dict[str, ErrorDef] = {
     "SITE_HAS_ACTIVE_RESOURCES": ErrorDef(409, "Le site possède encore des ressources actives."),
     "STATE_TRANSITION_INVALID": ErrorDef(409, "Cette action n'est pas possible dans l'état actuel."),
     "CONFLICT": ErrorDef(409, "Conflit avec l'état actuel des données."),
+    "IOT_REVIEW_NOT_ACKNOWLEDGED": ErrorDef(
+        409, "La clôture exige la prise en compte préalable par l'affectataire en cours."
+    ),
     "DUPLICATE_PLAN_CODE": ErrorDef(409, "Un plan SaaS porte déjà ce code."),
     "DUPLICATE_FLEET_NUMBER": ErrorDef(
         409, "Ce numéro de parc est déjà utilisé (y compris par un véhicule réformé)."

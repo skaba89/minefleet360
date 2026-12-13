@@ -115,6 +115,9 @@ def _post(
     action: str,
     note: str,
     assignee: UUID | None = None,
+    *,
+    resolution_code: str | None = None,
+    assignment_decision_id: str | None = None,
 ) -> Response:
     body: dict[str, str] = {
         "measurement_id": str(measurement_id),
@@ -124,6 +127,10 @@ def _post(
     }
     if assignee is not None:
         body["assignee_user_id"] = str(assignee)
+    if resolution_code is not None:
+        body["resolution_code"] = resolution_code
+    if assignment_decision_id is not None:
+        body["assignment_decision_id"] = assignment_decision_id
     return client.post(f"{API}/iot/review-decisions", headers=headers, json=body)
 
 
@@ -157,7 +164,9 @@ def test_review_decision_workflow_is_ordered_and_idempotent(client: TestClient, 
         client, world.admin.headers, measurement_id, "ACKNOWLEDGED", "Prise en compte atelier"
     )
     assert acknowledged.status_code == 200, acknowledged.text
-    resolved = _post(client, local, measurement_id, "RESOLVED", "Pression rétablie")
+    resolved = _post(
+        client, local, measurement_id, "RESOLVED", "Pression rétablie", resolution_code="PRESSURE_CORRECTED"
+    )
     assert resolved.status_code == 200, resolved.text
     period = {"start": "2026-12-09T00:00:00Z", "end": "2026-12-09T00:00:01Z"}
     listed = client.get(f"{API}/iot/sensors/{world.sensor_id}/review-decisions", headers=local, params=period)
@@ -268,5 +277,12 @@ def test_review_acknowledgement_belongs_to_assignee(client: TestClient, api: Api
     acknowledged = _post(client, workshop.headers, measurement_id, "ACKNOWLEDGED", "Pris en compte")
     assert acknowledged.status_code == 200, acknowledged.text
     assert acknowledged.json()["actor_user_id"] == str(workshop.user_id)
-    resolved = _post(client, local, measurement_id, "RESOLVED", "Clôture par le responsable du site")
+    resolved = _post(
+        client,
+        local,
+        measurement_id,
+        "RESOLVED",
+        "Clôture par le responsable du site",
+        resolution_code="TYRE_REPLACED",
+    )
     assert resolved.status_code == 200, resolved.text
