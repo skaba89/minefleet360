@@ -981,6 +981,7 @@ permissions:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports", shape: collection, success: 201 }
       - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications", shape: collection, success: 201 }
       - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire", shape: item, success: 200 }
+    audit: { action: mining_readiness_report.create }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       DISPATCHER: [SITE]
@@ -990,6 +991,7 @@ permissions:
     site_bound: true
     routes:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject", shape: item, success: 201 }
+    audit: { action: mining_review_decision.reject }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       HSE: [TENANT, SITE]
@@ -1001,6 +1003,7 @@ permissions:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/approve", shape: item, success: 201 }
       - { method: POST, path: "/sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/approve", shape: item, success: 200 }
       - { method: POST, path: "/sites/{site_id}/mining/vehicles/{vehicle_id}/profiles/{profile_id}/approve", shape: item, success: 200 }
+    audit: { action: mining_review_decision.approve }
     grants:
       OPS_MANAGER: [TENANT, SITE]
       HSE: [TENANT, SITE]
@@ -1010,6 +1013,7 @@ permissions:
     site_bound: true
     routes:
       - { method: POST, path: "/sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/publish", shape: item, success: 200 }
+    audit: { action: mining_route_revision.approve }
     grants:
       DIRECTION: [TENANT]
 

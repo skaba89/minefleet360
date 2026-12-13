@@ -27,8 +27,10 @@ def load_closures(
     Draft inspection only. The caller must revalidate before any dispatch.
     """
     scope = evaluate(auth.principal, "dispatch.readiness.read")
-    if scope is None or not scope.covers_site(site_id):
+    if scope is None:
         raise AppError("PERMISSION_DENIED")
+    if not scope.covers_site(site_id):
+        raise AppError("NOT_FOUND")
     if auth.principal.mfa_enrollment_pending:
         raise AppError("MFA_ENROLLMENT_REQUIRED")
     if not 1 <= limit <= 1000:

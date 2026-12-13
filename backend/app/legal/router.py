@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.audit.contracts import record
+from app.authz.audited import record_write
 from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.config import get_settings
@@ -353,6 +354,14 @@ def create_contract_draft(body: ContractDraftInput, auth: ContractCreate) -> Con
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     result = ContractOut.model_validate(contract, from_attributes=True)
+    record_write(
+        auth,
+        "legal.contract.create",
+        "legal_contract",
+        contract.contract_id,
+        site_id=contract.site_id,
+        after={"reference": contract.reference, "contract_type": contract.contract_type, "status": "DRAFT"},
+    )
     auth.db.commit()
     return result
 
@@ -390,6 +399,18 @@ def create_insurance_policy(body: InsurancePolicyInput, auth: InsuranceCreate) -
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     result = InsuranceOut.model_validate(policy, from_attributes=True)
+    record_write(
+        auth,
+        "legal.insurance.create",
+        "insurance_policy",
+        policy.insurance_policy_id,
+        site_id=policy.site_id,
+        after={
+            "coverage_type": policy.coverage_type,
+            "coverage_start": policy.coverage_start.isoformat(),
+            "coverage_end": policy.coverage_end.isoformat(),
+        },
+    )
     auth.db.commit()
     return result
 

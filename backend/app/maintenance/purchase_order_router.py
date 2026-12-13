@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.authz.audited import record_write
 from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.db import Base
@@ -86,6 +87,14 @@ def create_purchase_draft(body: PurchaseOrderCreate, auth: Manage) -> PurchaseOr
         auth.db.rollback()
         raise AppError("CONFLICT") from None
     result = PurchaseOrderOut.model_validate(order, from_attributes=True)
+    record_write(
+        auth,
+        "parts.purchase_order.create",
+        "spare_part_purchase_order",
+        order.purchase_order_id,
+        site_id=order.site_id,
+        after={"status": order.status, "quantity": str(order.quantity)},
+    )
     auth.db.commit()
     return result
 
