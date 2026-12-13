@@ -8,6 +8,7 @@ Modèle retenu (docs/ops/V02_BINDING_TRANSFER_GATE.md) :
 - les clés étrangères par tenant (0098) et les exclusions de chevauchement (0101) sont inchangées ;
 - l'application insère seulement des associations ouvertes (droit INSERT par colonne, sans `valid_to`) ;
 - une ligne ne change qu'une fois, à sa clôture : trigger et droit UPDATE limité aux colonnes de clôture.
+  Le nom `…_transition` est la convention par laquelle `staging-reset` reconnaît une protection.
 
 Une association close avant 0107 n'a ni motif ni auteur : `ck_iot_binding_closure` reste NOT VALID plutôt
 que d'inventer une valeur.
@@ -57,7 +58,7 @@ ALTER TABLE iot_wheel_binding
   DROP CONSTRAINT fk_iot_binding_tyre_site;
 CREATE INDEX ix_iot_binding_vehicle_time ON iot_wheel_binding (tenant_id, vehicle_id, valid_from);
 
-CREATE FUNCTION app.tg_iot_binding_close_once() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION app.tg_iot_binding_transition() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'iot_wheel_binding rows are never deleted' USING ERRCODE = 'MF001';
@@ -73,8 +74,8 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
-CREATE TRIGGER tg_iot_binding_close_once BEFORE UPDATE OR DELETE ON iot_wheel_binding
-  FOR EACH ROW EXECUTE FUNCTION app.tg_iot_binding_close_once();
+CREATE TRIGGER tg_iot_binding_transition BEFORE UPDATE OR DELETE ON iot_wheel_binding
+  FOR EACH ROW EXECUTE FUNCTION app.tg_iot_binding_transition();
 
 GRANT INSERT (tenant_id, site_id, sensor_id, vehicle_id, tyre_id, position_code, valid_from, created_by)
   ON iot_wheel_binding TO mf_app;
@@ -85,8 +86,8 @@ DOWNGRADE = r"""
 REVOKE INSERT (tenant_id, site_id, sensor_id, vehicle_id, tyre_id, position_code, valid_from, created_by)
   ON iot_wheel_binding FROM mf_app;
 REVOKE UPDATE (valid_to, closed_at, closed_by, close_reason) ON iot_wheel_binding FROM mf_app;
-DROP TRIGGER tg_iot_binding_close_once ON iot_wheel_binding;
-DROP FUNCTION app.tg_iot_binding_close_once();
+DROP TRIGGER tg_iot_binding_transition ON iot_wheel_binding;
+DROP FUNCTION app.tg_iot_binding_transition();
 DROP INDEX ix_iot_binding_vehicle_time;
 ALTER TABLE iot_wheel_binding
   ADD CONSTRAINT fk_iot_binding_sensor_site FOREIGN KEY (tenant_id, sensor_id, site_id)
