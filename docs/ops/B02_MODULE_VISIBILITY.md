@@ -23,6 +23,7 @@ Présence d'une route ne signifie pas qualification fonctionnelle.
 | Pesées | /pesees | dispatch.weighing.read |
 | Revue minière | /mine | dispatch.readiness.read |
 | Indicateurs | /indicateurs | dispatch.indicators.read |
+| Qualité des données | /qualite-donnees | supervision.quality.read |
 
 Carburant, HSE, juridique et administration utilisent des conditions composites dans Layout.
 L'enrôlement MFA obligatoire masque toute la navigation au profit de SecurityPage.

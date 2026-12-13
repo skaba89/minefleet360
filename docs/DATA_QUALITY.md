@@ -1,6 +1,6 @@
 # Qualité des données (P05-B)
 
-`GET /api/v1/data-quality/report?site_id=&period_days=30` (1 à 90 jours). Lecture seule : le rapport constate, il ne corrige rien et ne calcule **aucun score**.
+Écran `/qualite-donnees`, menu « Performance & coûts ». `GET /api/v1/data-quality/report?site_id=&period_days=30` (1 à 90 jours). Lecture seule : le rapport constate, il ne corrige rien et ne calcule **aucun score**.
 
 | Contrôle | À revoir quand | Permission du module |
 |---|---|---|
@@ -23,4 +23,4 @@
 Contrôle GPS, le plus lourd : 309 ms pour 864 100 positions synthétiques sur 60 jours (PostgreSQL local, période de 30 jours). Aucun index ajouté. À remesurer avant d'interroger le rapport en continu.
 
 ## Hors lot
-Écran web, historique des résultats, seuils propres à un client, export.
+Historique des résultats, seuils propres à un client, export.
