@@ -21,6 +21,13 @@ if [[ ! -f "$archive" || ! -s "$archive" ]]; then
   echo "FAIL: archive missing or empty" >&2
   exit 1
 fi
+# Optional: content fingerprint taken on the source (database-fingerprint.sql) at the dump's state.
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+expected_fingerprint="${MF_RESTORE_EXPECTED_FINGERPRINT:-}"
+if [[ -n "$expected_fingerprint" && ! -s "$expected_fingerprint" ]]; then
+  echo "FAIL: expected fingerprint file missing or empty" >&2
+  exit 1
+fi
 command -v docker >/dev/null || { echo "FAIL: docker required" >&2; exit 1; }
 name="minefleet-restore-check-${BASHPID}-${RANDOM}"
 api_name="$name-api"
@@ -191,6 +198,65 @@ then
   echo "FAIL: restored ownership, ACL or RLS validation failed" >&2
   restore_failed=1
   exit 1
+fi
+
+# Every tenant-owned table must come back isolated, and recorded wheel decisions must stay immutable.
+if ! docker exec -i -u postgres "$name" psql -v ON_ERROR_STOP=1 -U postgres \
+  -d minefleet_restore_check >/dev/null <<'SQL'
+DO $verify$
+DECLARE
+  unprotected text;
+  refused boolean := false;
+BEGIN
+  SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO unprotected
+    FROM pg_class c
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+   WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+     AND NOT (c.relrowsecurity AND c.relforcerowsecurity);
+  IF unprotected IS NOT NULL THEN
+    RAISE EXCEPTION 'tenant tables restored without forced RLS: %', unprotected;
+  END IF;
+
+  IF to_regclass('public.iot_wheel_review_decision') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_trigger
+       WHERE tgrelid = 'public.iot_wheel_review_decision'::regclass
+         AND tgname = 'tg_iot_review_decision_immutable' AND tgenabled = 'O'
+    ) THEN
+      RAISE EXCEPTION 'append-only trigger missing on wheel decisions';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.iot_wheel_review_decision) THEN
+      BEGIN
+        UPDATE public.iot_wheel_review_decision SET note = note;
+      EXCEPTION WHEN OTHERS THEN
+        refused := true;
+      END;
+      IF NOT refused THEN
+        RAISE EXCEPTION 'restored wheel decisions can be rewritten';
+      END IF;
+    END IF;
+  END IF;
+END
+$verify$;
+SQL
+then
+  echo "FAIL: restored isolation or append-only validation failed" >&2
+  restore_failed=1
+  exit 1
+fi
+
+if [[ -n "$expected_fingerprint" ]]; then
+  if ! restored_fingerprint="$(docker exec -i -u postgres "$name" psql -XqAt -v ON_ERROR_STOP=1 \
+    -U postgres -d minefleet_restore_check < "$script_dir/database-fingerprint.sql")"; then
+    echo "FAIL: restored content fingerprint could not be computed" >&2
+    exit 1
+  fi
+  # Table names, row counts and hashes only: no business value is printed.
+  if ! diff --unified=0 -- "$expected_fingerprint" - <<<"$restored_fingerprint" >&2; then
+    echo "FAIL: restored content differs from the source fingerprint" >&2
+    exit 1
+  fi
+  echo "PASS: restored content matches the source fingerprint ($(wc -l < "$expected_fingerprint") tables)."
 fi
 
 echo "PASS: isolated restore succeeded; tables=$table_count; ownership, ACLs and tenant RLS validated."

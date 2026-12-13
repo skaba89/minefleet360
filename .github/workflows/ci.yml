@@ -82,11 +82,19 @@ jobs:
             postgis/postgis:16-3.4 \
             pg_dump --host=127.0.0.1 --port=5432 --username=postgres \
               --format=custom --file=/artifacts/minefleet-ci.dump "$MF_DB_NAME"
+          # Base au repos : empreinte et sauvegarde décrivent le même état.
+          docker run --rm -i --network host \
+            -e PGPASSWORD=ci-postgres-only \
+            postgis/postgis:16-3.4 \
+            psql -XqAt -v ON_ERROR_STOP=1 --host=127.0.0.1 --port=5432 --username=postgres "$MF_DB_NAME" \
+            < ../infra/deploy/database-fingerprint.sql > "${RUNNER_TEMP}/minefleet-ci.fingerprint"
       - name: Transmettre la sauvegarde synthétique au job isolé
         uses: actions/upload-artifact@v7
         with:
           name: minefleet-ci-dump
-          path: ${{ runner.temp }}/minefleet-ci.dump
+          path: |
+            ${{ runner.temp }}/minefleet-ci.dump
+            ${{ runner.temp }}/minefleet-ci.fingerprint
           retention-days: 1
 
   backup-restore:
@@ -150,6 +158,7 @@ jobs:
           chmod 600 "$offsite_config"
           cp "${RUNNER_TEMP}/minefleet-ci.dump" "$backup_path"
           export MF_OFFSITE_CONFIG_FILE="$offsite_config"
+          export MF_RESTORE_EXPECTED_FINGERPRINT="${RUNNER_TEMP}/minefleet-ci.fingerprint"
           export MF_OFFSITE_RESTORE_TMPDIR="$RUNNER_TEMP"
           export RCLONE_CONFIG="$rclone_config"
           bash infra/deploy/upload-offsite-backup.sh "$backup_path"

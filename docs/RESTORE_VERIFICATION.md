@@ -26,10 +26,33 @@ Ce script :
 4. restaure réellement l'archive avec ses propriétaires et ACL dans `minefleet_restore_check`, avec `--exit-on-error` ;
 5. vérifie le nombre de tables et la présence d'`alembic_version` ;
 6. vérifie que `tenant` appartient à `mf_owner`, que RLS est activée et forcée, qu'une politique cible `mf_app`, que ce rôle ne voit aucun tenant sans contexte et qu'il peut lire le tenant plateforme avec le contexte autorisé ;
-7. avec `--api-image`, place PostgreSQL et l'image backend sur un réseau Docker interne sans port publié, active temporairement `mf_app` avec un secret aléatoire, démarre l'API avec un système de fichiers en lecture seule et vérifie `/api/v1/health` et `/api/v1/ready` ;
-8. détruit les conteneurs, le réseau privé et les secrets éphémères en sortie, succès ou échec.
+7. vérifie que toute table portant `tenant_id` revient avec une RLS activée et forcée, et que les décisions humaines sur les roues refusent toujours la réécriture ;
+8. avec `MF_RESTORE_EXPECTED_FINGERPRINT`, compare le contenu de chaque table à l'empreinte prise sur la source (voir plus bas) ;
+9. avec `--api-image`, place PostgreSQL et l'image backend sur un réseau Docker interne sans port publié, active temporairement `mf_app` avec un secret aléatoire, démarre l'API avec un système de fichiers en lecture seule et vérifie `/api/v1/health` et `/api/v1/ready` ;
+10. détruit les conteneurs, le réseau privé et les secrets éphémères en sortie, succès ou échec.
 
 La restauration contient potentiellement des données sensibles **en clair dans le stockage temporaire du conteneur**. Exécuter exclusivement sur un hôte de confiance chiffré et sécurisé, jamais sur un poste partagé. N'utiliser de données réelles en recette que dans le cadre des autorisations et mesures de sécurité applicables.
+
+## Comparer le contenu restauré à la source
+
+Une restauration sans erreur ne prouve pas que les lignes sont identiques. `infra/deploy/database-fingerprint.sql` produit, en lecture seule, une ligne `table|nombre de lignes|somme de hachages` par table. Aucune valeur métier n'est affichée.
+
+```bash
+psql -XqAt -v ON_ERROR_STOP=1 -f infra/deploy/database-fingerprint.sql "$BASE" > source.fingerprint
+MF_RESTORE_EXPECTED_FINGERPRINT=source.fingerprint bash infra/deploy/verify-restore.sh /chemin/absolu/archive.dump
+```
+
+L'empreinte et l'archive doivent décrire **le même état** : base sans écriture entre les deux commandes. Sur une base active, un écart ne prouve donc pas une corruption. L'empreinte exige un rôle non soumis à la RLS. Elle détecte une perte ou une altération accidentelle ; ce n'est pas une signature contre un acteur malveillant.
+
+Exercice local du 13 décembre 2026, données synthétiques, machine partagée : 1 071 360 mesures de roue, 53 638 observations et 10 793 décisions, base d'environ 650 Mo.
+
+| Étape | Durée observée |
+|---|---:|
+| Empreinte de la source (129 tables) | 2,7 s |
+| Sauvegarde `pg_dump -Fc` (41 Mo) | 7,8 s |
+| Restauration isolée et tous les contrôles | 3 min 37 s |
+
+Contre-épreuve : une seule note de décision modifiée parmi 10 793 fait échouer la comparaison. Ces durées ne sont pas un RTO contractuel.
 
 ## Vérifier une copie hors machine chiffrée
 
