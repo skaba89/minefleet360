@@ -45,37 +45,39 @@ export function SitesOverview() {
       <DataState loading={overview.isLoading} error={overview.error} empty={data?.total === 0} emptyText="Aucun site sur votre périmètre.">
         {data && (
           <>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Site</th>
-                  {CATEGORIES.map((c) => <th key={c} scope="col">{CATEGORY[c]}</th>)}
-                  <th scope="col">Critiques (atelier, HSE)</th>
-                  <th scope="col">Dernière position GPS</th>
-                  <th scope="col">Dernière mesure de roue</th>
-                  <th scope="col">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((site) => (
-                  <tr key={site.site_id}>
-                    <th scope="row">
-                      {name(site.site_id)}
-                      {site.site_status !== "ACTIVE" && <div className="small muted">Site désactivé</div>}
-                    </th>
-                    {CATEGORIES.map((c) => <td key={c}>{categoryCount(site, c)}</td>)}
-                    <td>{criticalCount(site)}</td>
-                    <td><LastMeasure source={source(site, "GPS_ALERT")} at={data.generated_at} timeZone={timezoneOf(site.site_id)} /></td>
-                    <td><LastMeasure source={source(site, "WHEEL_REVIEW")} at={data.generated_at} timeZone={timezoneOf(site.site_id)} /></td>
-                    <td>
-                      <button type="button" aria-label={`Voir les signaux de ${name(site.site_id)}`} onClick={() => setSiteId(site.site_id)}>
-                        Voir les signaux
-                      </button>
-                    </td>
+            <div className="sites-overview" role="region" aria-label="Tableau de synthèse par site" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Site</th>
+                    {CATEGORIES.map((c) => <th key={c} scope="col">{CATEGORY[c]}</th>)}
+                    <th scope="col">Critiques (atelier, HSE)</th>
+                    <th scope="col">Dernière position GPS</th>
+                    <th scope="col">Dernière mesure de roue</th>
+                    <th scope="col">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.items.map((site) => (
+                    <tr key={site.site_id}>
+                      <th scope="row">
+                        {name(site.site_id)}
+                        {site.site_status !== "ACTIVE" && <div className="small muted">Site désactivé</div>}
+                      </th>
+                      {CATEGORIES.map((c) => <td key={c}>{categoryCount(site, c)}</td>)}
+                      <td>{criticalCount(site)}</td>
+                      <td><LastMeasure source={source(site, "GPS_ALERT")} at={data.generated_at} timeZone={timezoneOf(site.site_id)} /></td>
+                      <td><LastMeasure source={source(site, "WHEEL_REVIEW")} at={data.generated_at} timeZone={timezoneOf(site.site_id)} /></td>
+                      <td>
+                        <button type="button" aria-label={`Voir les signaux de ${name(site.site_id)}`} onClick={() => setSiteId(site.site_id)}>
+                          Voir les signaux
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             {data.total > PAGE_SIZE && <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} />}
           </>
         )}
