@@ -274,30 +274,30 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `billing.subscription.read` | 2a | `GET /tenant/subscription` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
 | `billing.invoice.manage` | 2a | `POST /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices/{invoice_id}`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/issue`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/void` | `PLATFORM_ADMIN` |
 | `billing.invoice.read` | 2a | `GET /tenant/invoices`<br>`GET /tenant/invoices/{invoice_id}` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
-| `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors`<br>`GET /iot/sensors/{sensor_id}/history`<br>`GET /iot/sensors/{sensor_id}/reviews`<br>`GET /iot/sensors/{sensor_id}/review-decisions` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors`<br>`GET /iot/sensors/{sensor_id}/history`<br>`GET /iot/sensors/{sensor_id}/reviews`<br>`GET /iot/sensors/{sensor_id}/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-states` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.manufacturer.create` | 2a | `POST /iot/manufacturers` | `TENANT_ADMIN` |
 | `iot.registry.manage` | 2a | `POST /iot/gateways`<br>`POST /iot/sensors` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.credential.manage` | 2a | `GET /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials/{credential_id}/revoke` | `OPS_MANAGER`, `TENANT_ADMIN` |
-| `iot.review.decide` | 2a | `POST /iot/review-decisions` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `iot.review.decide` | 2a | `POST /iot/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-assignees` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 
 ## 5. Couverture par rôle
 
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 76 | 155 |
-| `DIRECTION` | 46 | 118 |
-| `OPS_MANAGER` | 97 | 216 |
+| `TENANT_ADMIN` | 76 | 157 |
+| `DIRECTION` | 46 | 119 |
+| `OPS_MANAGER` | 97 | 218 |
 | `DISPATCHER` | 39 | 94 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 44 | 120 |
-| `MECHANIC` | 18 | 52 |
+| `WORKSHOP_CHIEF` | 44 | 122 |
+| `MECHANIC` | 18 | 53 |
 | `STOREKEEPER` | 17 | 50 |
 | `FUEL_MANAGER` | 28 | 63 |
-| `HSE` | 39 | 98 |
+| `HSE` | 39 | 100 |
 | `FINANCE` | 32 | 72 |
-| `AUDITOR` | 46 | 120 |
+| `AUDITOR` | 46 | 121 |
 
 ## 6. Anomalies détectées mécaniquement
 
