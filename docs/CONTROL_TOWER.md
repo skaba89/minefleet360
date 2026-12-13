@@ -12,7 +12,7 @@ signal renvoie.
 |---|---|---|---|---|---|---|
 | `GPS_ALERT` | `fleet.gps_alert.read` | Anomalie technique | non prise en compte, ou encore en cours | aucune | non suivi | oui |
 | `WHEEL_REVIEW` | `iot.registry.read` | Anomalie technique | sans décision `RESOLVED` (mesures physiques) | aucune | affectataire en cours | association valable à l'instant de la mesure, sinon non rattaché |
-| `FUEL_PUMP_ANOMALY` | `fuel.anomaly.read` | Observation statistique | dossier non `CLOSED` | aucune | non suivi | sans objet (pompe) |
+| `FUEL_PUMP_ANOMALY` | `fuel.anomaly.read` | Observation statistique | dossier non `CLOSED` | aucune | dernière personne désignée dans Carburant (0108) ; `UNASSIGNED` sinon | sans objet (pompe) |
 | `FUEL_STOCK_ALERT` | `fuel.stock.read` | Observation statistique | alerte non résolue | aucune | non suivi | sans objet (cuve) |
 | `WORK_ORDER` | `maintenance.work_order.read` | Incident déclaré | OT correctif non terminé | priorité de l'OT | mécanicien assigné | oui |
 | `VEHICLE_IMMOBILIZED` | `fleet.vehicle.read` | État déclaré | engin au statut `IMMOBILIZED` | aucune | non suivi | oui |

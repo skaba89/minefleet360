@@ -100,6 +100,9 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
         "event_type": "ACKNOWLEDGED",
         "justification": "Contrôle documentaire requis",
     },
+    ("POST", "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments"): {
+        "assignee_user_id": "00000000-0000-4000-8000-000000000013",
+    },
     ("POST", "/vehicles/{vehicle_id}/gps/tracker"): {"device_id": "gps-test"},
     ("POST", "/drivers/{driver_id}/gps-account"): {"user_account_id": None},
     ("POST", "/me/gps/shares/{share_id}/positions"): {

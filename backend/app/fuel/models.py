@@ -289,6 +289,25 @@ class FuelPumpAnomalyCase(Base):
     )
 
 
+class FuelPumpAnomalyAssignment(Base):
+    """Responsables successifs d'un dossier, en ajout seul (0108) : le dernier est en cours."""
+
+    __tablename__ = "fuel_pump_anomaly_assignment"
+    __mapper_args__ = {"eager_defaults": True}
+
+    fuel_pump_anomaly_assignment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    fuel_pump_anomaly_case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    assignee_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String)
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("clock_timestamp()")
+    )
+
+
 class FuelPumpAnomalyEvent(Base):
     """Historique append-only des décisions et justifications d'un dossier."""
 
