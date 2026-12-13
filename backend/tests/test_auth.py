@@ -224,6 +224,28 @@ def test_us110_password_reset_flow_revokes_sessions(
     assert again.json()["code"] == "TOKEN_INVALID"
 
 
+def test_password_change_voids_a_pending_reset_link(
+    client: TestClient, api: Api, outbox: MemoryEmailSender
+) -> None:
+    tenant = api.tenant()
+    account = api.user(tenant, "HSE")
+    asked = client.post(
+        f"{API}/auth/password/reset-request", json={"workspace_code": tenant.code, "email": account.email}
+    )
+    assert asked.status_code == 202
+    token = last_token(outbox, account.email)
+    changed = client.post(
+        f"{API}/me/password",
+        headers=account.headers,
+        json={"current_password": PASSWORD, "new_password": "Nouvelle-Phrase-2026!"},
+    )
+    assert changed.status_code == 204, changed.text
+    replay = client.post(
+        f"{API}/auth/password/reset-confirm", json={"token": token, "password": "Reprise-Illicite-2026!"}
+    )
+    assert replay.json()["code"] == "TOKEN_INVALID"
+
+
 def test_change_own_password_keeps_current_session_only(client: TestClient, api: Api) -> None:
     t = api.tenant()
     other_session = api.login(t.code, t.admin.email)

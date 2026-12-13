@@ -39,7 +39,7 @@ from app.core.security import (
     verify_password,
 )
 from app.core.tenancy import set_login_tenant_code, set_tenant_context
-from app.identity.contracts import issue_account_token, reset_message, revoke_sessions
+from app.identity.contracts import issue_account_token, reset_message, revoke_open_tokens, revoke_sessions
 from app.identity.models import AccountToken, AuthSession, UserAccount
 from app.organization.models import Tenant
 
@@ -562,6 +562,8 @@ def change_own_password(
     user.updated_by = user_id
     db.flush()
     revoke_sessions(db, now=now, reason="PASSWORD_CHANGED", user_id=user_id, except_session=session_id)
+    # Un lien de réinitialisation déjà envoyé permettrait de reprendre le compte après ce changement.
+    revoke_open_tokens(db, user_id=user_id, now=now)
     record(
         db,
         tenant_id=user.tenant_id,
