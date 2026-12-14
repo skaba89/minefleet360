@@ -34,7 +34,7 @@ Rôles optionnels : `AUDITOR`.
 | [Sociétés clientes](/plateforme/societes) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | [Nouvelle société](/plateforme/nouvelle-societe) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | [État des services](/plateforme/etat) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
-| [Tour de contrôle](/tour-de-controle) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Tour de contrôle](/tour-de-controle) | Flotte | — | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Véhicules](/vehicules) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Échéances documents](/vehicules/echeances) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Flotte GPS](/flotte-gps) | GPS | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -286,7 +286,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `iot.binding.manage` | 2a | `POST /iot/wheel-bindings`<br>`POST /iot/wheel-bindings/{binding_id}/close` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.credential.manage` | 2a | `GET /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials`<br>`POST /iot/gateways/{gateway_id}/credentials/{credential_id}/revoke` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `iot.review.decide` | 2a | `POST /iot/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-assignees` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
-| `supervision.signal.read` | 2a | `GET /control-tower/signals`<br>`GET /control-tower/sites` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
+| `supervision.signal.read` | 2a | `GET /control-tower/signals`<br>`GET /control-tower/sites` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HR`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 
 ## 5. Couverture par rôle
 
@@ -297,7 +297,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `DIRECTION` | 48 | 126 |
 | `OPS_MANAGER` | 100 | 230 |
 | `DISPATCHER` | 40 | 96 |
-| `HR` | 17 | 36 |
+| `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
 | `WORKSHOP_CHIEF` | 46 | 127 |
 | `MECHANIC` | 19 | 56 |

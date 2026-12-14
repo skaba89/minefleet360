@@ -31,8 +31,8 @@ jobs:
       MF_DB_PORT: "5432"
       MF_DB_NAME: minefleet
       MF_COOKIE_SECURE: "false"
-      # 4173 : build de production servi par `vite preview` pour le parcours terrain hors ligne.
-      MF_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:4173
+      # 4173 : build de production servi par `vite preview` pour le parcours terrain hors ligne. 8091, 8092 : Caddy (G03).
+      MF_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:4173,http://localhost:8091,http://localhost:8092
       MF_MFA_ENFORCEMENT: "off"
       MF_MAIL_BACKEND: capture
       MF_MAIL_CAPTURE_DIR: /tmp/minefleet-e2e-mail
@@ -172,6 +172,37 @@ jobs:
         env:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.field.config.ts
+
+      # G03 : navigateur → Caddy → API → PostgreSQL. Le Caddyfile livré (même version d'image que la production) puis
+      # un proxy qui compresse /api, devant l'API :8000 et le build de production servi en :8080.
+      - name: Test versioned writes through Caddy (delivered and compressing proxies)
+        env:
+          MF_PROXY_DELIVERED_URL: http://localhost:8091
+          MF_PROXY_COMPRESSING_URL: http://localhost:8092
+        run: |
+          set -euo pipefail
+          image="$(sed -n 's/^ *image: \(caddy:.*\)$/\1/p' infra/deploy/docker-compose.prod.yml)"
+          test -n "$image"
+          common=(--rm -d --network host --add-host api:127.0.0.1 --add-host web:127.0.0.1)
+          docker run "${common[@]}" --name g03-delivered -e MF_DOMAIN="$MF_PROXY_DELIVERED_URL" -e MF_ACME_EMAIL=ci@example.com \
+            -v "$PWD/infra/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image"
+          docker run "${common[@]}" --name g03-compressing \
+            -v "$PWD/frontend/e2e/proxy-compressing.caddy:/etc/caddy/Caddyfile:ro" "$image"
+          cd frontend
+          npm run build
+          npx vite preview --host 127.0.0.1 --port 8080 --strictPort > "${{ runner.temp }}/g03-web.log" 2>&1 &
+          for url in "$MF_PROXY_DELIVERED_URL" "$MF_PROXY_COMPRESSING_URL"; do
+            curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors "$url/api/v1/health" > /dev/null
+            curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors "$url/connexion" > /dev/null
+          done
+          npx playwright test --config=playwright.config.ts e2e/proxy-etag.spec.ts
+          # Écritures versionnées des écrans : approbation d'un OT, étapes d'une mission, action corrective HSE.
+          MF_API_URL="$MF_PROXY_COMPRESSING_URL" npx playwright test --config=playwright.config.ts \
+            e2e/atelier.spec.ts e2e/missions.spec.ts e2e/hse-corrective-actions.spec.ts
+
+      - name: Stop the G03 proxies
+        if: always()
+        run: docker rm --force g03-delivered g03-compressing > /dev/null 2>&1 || true
 
       - name: Test shared tabs at 390/768/1440 px (visibility, keyboard, focus)
         working-directory: frontend

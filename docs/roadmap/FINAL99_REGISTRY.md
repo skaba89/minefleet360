@@ -47,7 +47,7 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P02-B Migrations additives | FUSIONNÉ | Claude | `feature/final99-p02-b` | #937 | 0105 fusionnée `87a66fd` ; 0106 dans #941 |
 | P02-C Optimisation SQL | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p02-c-iot-sql`, `-p02-c-jit` | #950, #957 | observations 31 j de 497 à 27 ms ; tour de contrôle de 3,9 à 0,35 s pour 23 010 signaux fictifs (compilation JIT coupée). Réglages globaux à toute l'API. Reste : gros rapports des autres modules |
 | P02-D Préservation des données | EN TEST (partiel) | Claude | `-p02-b`, `-p01-b`, `-p11-b-restore-integrity` | #937, #941, #951 | allers-retours 0105 et 0106 ; contenu comparé après restauration dans #951. Pas encore exercé sur staging |
-| P03-A Centre d'alertes unifié | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p03-a-control-tower`, `-p03-a-more-sources` | #948, #967 | 12 sources en lecture seule, droits du module d'origine ; rejet des positions GPS refusées sur la fiche de l'engin. Reste : permis et habilitations, assurances, documents proches de l'échéance, inspections HSE non conformes |
+| P03-A Centre d'alertes unifié | PR OUVERTE (lot partiel) | Claude | `feature/final99-p03-a-control-tower`, `-p03-a-more-sources`, `-p03-a-compliance-sources` | #948, #967 (fusionnées) | 15 sources en lecture seule (permis, habilitations et inspections non conformes sans suite ajoutés, écran ouvert aux RH), droits du module d'origine ; rejet des positions GPS refusées sur la fiche de l'engin. Reste : échéances proches ; assurances, quand Juridique enregistrera le remplacement d'une police |
 | P03-B Supervision multi-sites | FUSIONNÉ | Claude | `feature/final99-p03-b-multisite`, `docs/final99-p03-b-concurrency` | #954, #966 | synthèse par site et fraîcheur des mesures ; accès simultanés mesurés (environ 8 lectures par seconde avec 3 processeurs, données fictives) |
 | P03-C Gestion des incidents | FUSIONNÉ | Claude | `feature/final99-p03-c-deadlines`, `-p03-c-pump-owner`, `-p03-c-alert-owner`, `-p03-c-reminders` | #970 à #974 | échéances des modules, filtre des retards, signaux personnels ; responsable des anomalies de pompe (migration 0108) ; alertes GPS et de stock rattachées à la personne qui les a prises en compte (#973). Rappels et escalades dans l'application (#974). Reste : délais à confirmer par un exploitant, réglage par client, envoi externe |
 | P03-D Tableau de bord d'exploitation | FUSIONNÉ | Claude | `feature/final99-p03-d-cockpit` | #969 | 9 indicateurs sur 7, 30 ou 90 jours, par les routes des écrans détaillés ; fiabilité 4 à 5 fois plus rapide. Reste : comparaison de périodes, objectifs, validation par un exploitant |
@@ -102,7 +102,7 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 
 ## Phase 3 — transmission (13 décembre 2026)
 
-Base : `main` = `961b6c32`, #936 à #984 fusionnées (dont dépendances #978 à #981 et ETag derrière un proxy qui compresse, #984). Tête Alembic 0110.
+Base : `main` = `1ef830a0`, #936 à #985 fusionnées (dont dépendances #978 à #981, ETag derrière un proxy qui compresse #984, relevé de compteur obligatoire #985). Tête Alembic 0110.
 
 La CI complète a tourné sur chaque PR avant sa fusion : 9 contrôles verts sur 9.
 

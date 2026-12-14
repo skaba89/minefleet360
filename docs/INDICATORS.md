@@ -37,6 +37,13 @@ les mêmes routes que les écrans détaillés : les chiffres ne peuvent pas dive
 exige la permission de son module ; un tiret et une raison remplacent toute donnée absente ou en échec. Les comptages
 instantanés (parc, missions, incidents, capteurs) restent au-dessus et en dessous, inchangés.
 
+**Comparaison** (case à cocher, décochée par défaut car elle double les calculs) : la période de même durée qui précède
+immédiatement, sans trou ni chevauchement. Les pourcentages s'écartent en points, les autres grandeurs en valeur et en
+pourcentage. Aucun écart n'est affiché si l'une des périodes manque de données, si un coût est un minimum ou si la
+devise change ; une référence nulle ne donne pas de pourcentage. L'écran ne dit pas si une hausse est bonne ou mauvaise.
+La qualité des données contrôle l'état présent : elle n'est pas comparée. Les mois, trimestres et années civils, de
+durées inégales, et les objectifs ne sont pas proposés. Les données sont arrêtées aux cinq dernières minutes rondes.
+
 ## Différences voulues
 
 - **Revenus** : le tonnage facturable suit la date de **pesée**, celle du ticket. Il peut différer du tonnage produit

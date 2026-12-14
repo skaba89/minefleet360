@@ -1,0 +1,9 @@
+# Essais G03 seulement, jamais déployé : proxy qui compresse aussi /api, comme un proxy commun mal réglé.
+{
+	admin off
+}
+http://localhost:8092 {
+	encode zstd gzip
+	reverse_proxy /api/* api:8000
+	reverse_proxy web:8080
+}
