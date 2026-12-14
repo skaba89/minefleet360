@@ -19,6 +19,9 @@
 - Une sortie de carburant sans compteur n'est pas contrôlée ici : l'API la refuse déjà pour les engins équipés.
 - Un constat n'est pas une faute : une pesée dégradée approuvée reste signalée.
 
+## Synthèse
+Le bouton « Rédiger une synthèse » produit un texte calculé à partir du rapport, éventuellement reformulé par la passerelle IA si elle est activée : [AI_GATEWAY.md](AI_GATEWAY.md).
+
 ## Mesure
 Contrôle GPS, le plus lourd : 309 ms pour 864 100 positions synthétiques sur 60 jours (PostgreSQL local, période de 30 jours). Aucun index ajouté. À remesurer avant d'interroger le rapport en continu.
 

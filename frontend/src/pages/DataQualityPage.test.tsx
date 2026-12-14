@@ -97,3 +97,20 @@ it("affiche l'erreur du serveur au lieu d'un rapport vide", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("Service indisponible.");
   expect(screen.queryByRole("list", { name: "Contrôles de qualité" })).toBeNull();
 });
+
+it.each([
+  [{ source: "AI", model: "qwen", fallback: null }, /Rédigé par un modèle d'intelligence artificielle \(qwen\)/],
+  [{ source: "RULES", model: null, fallback: "DISABLED" }, /sans intelligence artificielle/],
+  [{ source: "RULES", model: null, fallback: "UNAVAILABLE" }, /Assistant de rédaction indisponible/],
+  [{ source: "RULES", model: null, fallback: "UNFAITHFUL" }, /il a été écarté/],
+])("la synthèse n'est demandée qu'au clic et affiche son origine (%o)", async (origin, notice) => {
+  reply([check({})]);
+  show();
+  const button = await screen.findByRole("button", { name: "Rédiger une synthèse" });
+  expect(vi.mocked(read).mock.calls.map(([path]) => path)).toEqual(["/data-quality/report"]);
+  vi.mocked(read).mockResolvedValue({ generated_at: "2026-12-13T10:00:00Z", text: "Aucun écart constaté.", ...origin } as never);
+  fireEvent.click(button);
+  const panel = within(await screen.findByRole("region", { name: "Synthèse" }));
+  expect(await panel.findByText("Aucun écart constaté.")).toBeTruthy();
+  expect(panel.getByText(notice)).toBeTruthy();
+});

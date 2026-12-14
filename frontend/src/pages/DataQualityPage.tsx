@@ -12,6 +12,46 @@ import { useSites } from "../site/SiteContext";
 
 const PERIODS = [7, 30, 90];
 
+const FALLBACK: Record<string, string> = {
+  BUSY: "L'assistant de rédaction est occupé : texte calculé par l'application.",
+  UNFAITHFUL: "Le texte proposé par l'assistant ne respectait pas les chiffres du rapport : il a été écarté.",
+};
+
+/** Synthèse à la demande : jamais demandée d'office, et son origine est toujours affichée. */
+function Summary({ query }: { query: { site_id: string | null; period_days: number } }) {
+  const [open, setOpen] = useState(false);
+  const summary = useQuery({
+    queryKey: ["data-quality-summary", query],
+    queryFn: () => read("/data-quality/summary", { query }),
+    enabled: open,
+    refetchOnWindowFocus: false,
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!open) return <p><button type="button" onClick={() => setOpen(true)}>Rédiger une synthèse</button></p>;
+  const data = summary.data;
+  return (
+    <section className="card" aria-label="Synthèse">
+      <h2>Synthèse</h2>
+      <DataState loading={summary.isLoading} error={summary.error} empty={false}>
+        {data && (
+          <>
+            <p>{data.text}</p>
+            <p className="muted small">
+              {data.source === "AI"
+                ? `Rédigé par un modèle d'intelligence artificielle (${data.model}) à partir des totaux ci-dessous, sans nom d'engin ni de site. À relire : les totaux font foi.`
+                : data.fallback && data.fallback !== "DISABLED"
+                  ? FALLBACK[data.fallback] ?? "Assistant de rédaction indisponible : texte calculé par l'application."
+                  : "Texte calculé par l'application, sans intelligence artificielle."}
+            </p>
+          </>
+        )}
+      </DataState>
+      <button type="button" disabled={summary.isFetching} onClick={() => void summary.refetch()}>Refaire la synthèse</button>
+    </section>
+  );
+}
+
 function CheckCard({ check, siteCode }: { check: QualityCheck; siteCode: (id: string) => string }) {
   const text = CHECK[check.code];
   const others = check.to_review - check.examples.length;
@@ -88,6 +128,7 @@ export function DataQualityPage() {
                 <ul>{data.not_authorized.map((code) => <li key={code}>{CHECK[code].title}</li>)}</ul>
               </div>
             )}
+            <Summary key={`${siteId ?? ""}-${days}`} query={query} />
             <ul className="quality-list" aria-label="Contrôles de qualité">
               {data.checks.map((check) => <CheckCard key={check.code} check={check} siteCode={siteCode} />)}
             </ul>
