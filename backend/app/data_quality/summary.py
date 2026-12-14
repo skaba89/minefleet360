@@ -1,0 +1,75 @@
+"""Synthèse du rapport de qualité (P06-D). Le texte calculé fait foi ; le modèle ne fait que reformuler.
+
+Seuls des libellés fixes et des totaux partent vers la passerelle : ni société, ni site, ni engin.
+"""
+
+import re
+
+from app.core.ai_gateway import GatewayUnavailable, complete
+from app.core.config import Settings
+from app.data_quality.schemas import CheckCode, QualityReport, QualitySummary
+
+LABELS: dict[CheckCode, str] = {
+    "VEHICLE_WITHOUT_METER_READING": "engins sans aucun relevé de compteur",
+    "VEHICLE_METER_READING_STALE": "engins sans relevé de compteur sur la période",
+    "VEHICLE_WITHOUT_RATED_PAYLOAD": "engins sans charge utile renseignée",
+    "WEIGHING_ENTERED_MANUALLY": "pesées saisies à la main",
+    "GPS_CLOCK_SUSPECT": "engins dont l'horloge GPS est suspecte",
+    "PHYSICAL_SENSOR_WITHOUT_WHEEL": "capteurs physiques sans roue associée",
+}
+
+
+def facts(report: QualityReport) -> list[str]:
+    """Constats exacts, les plus fréquents d'abord ; ce qui n'a pas pu être contrôlé est toujours dit."""
+    found = sorted(
+        (c for c in report.checks if c.status == "TO_REVIEW"),
+        key=lambda c: c.to_review / c.examined,
+        reverse=True,
+    )
+    lines = [f"{LABELS[c.code]} : {c.to_review} à revoir sur {c.examined}" for c in found]
+    clear = [LABELS[c.code] for c in report.checks if c.status == "CLEAR"]
+    no_data = [LABELS[c.code] for c in report.checks if c.status == "NO_DATA"]
+    if clear:
+        lines.append(f"aucun écart constaté : {', '.join(clear)}")
+    if no_data:
+        lines.append(f"aucune donnée, sans conclusion possible : {', '.join(no_data)}")
+    if report.not_authorized:
+        names = ", ".join(LABELS[code] for code in report.not_authorized)
+        lines.append(f"contrôles non exécutés faute de droit : {names}")
+    return lines
+
+
+def _prompt(report: QualityReport, lines: list[str]) -> str:
+    return (
+        "Tu rédiges en français une synthèse de 80 mots au plus, en phrases simples, pour un responsable de "
+        "flotte minière. Utilise uniquement les constats ci-dessous. N'ajoute aucun chiffre, aucune cause, "
+        "aucun pourcentage et aucune recommandation. Dis ce qui n'a pas pu être contrôlé.\n"
+        f"Période : {report.period_days} derniers jours.\nConstats :\n"
+        + "\n".join(f"- {line}" for line in lines)
+    )
+
+
+def _numbers(text: str) -> set[int]:
+    joined = re.sub(r"(?<=\d)[\s.,  ](?=\d{3}(?!\d))", "", text)
+    return {int(n) for n in re.findall(r"[0-9]+", joined)}
+
+
+def is_faithful(text: str, prompt_facts: str) -> bool:
+    """Refuse un texte coupé ou un nombre absent des constats ; ne vérifie pas le sens des phrases."""
+    return text.endswith((".", "!", "»")) and _numbers(text) <= _numbers(prompt_facts)
+
+
+def summarize(report: QualityReport, settings: Settings) -> QualitySummary:
+    lines = facts(report)
+    computed = " ".join(f"{line[0].upper()}{line[1:]}." for line in lines)
+    try:
+        answer = complete(settings, _prompt(report, lines))
+    except GatewayUnavailable as exc:
+        return QualitySummary(
+            generated_at=report.generated_at, source="RULES", text=computed, fallback=exc.reason
+        )
+    if not is_faithful(answer.text, f"{report.period_days} " + "\n".join(lines)):
+        return QualitySummary(
+            generated_at=report.generated_at, source="RULES", text=computed, fallback="UNFAITHFUL"
+        )
+    return QualitySummary(generated_at=report.generated_at, source="AI", text=answer.text, model=answer.model)

@@ -38,3 +38,15 @@ class QualityReport(BaseModel):
     checks: list[QualityCheck]
     # Contrôles non exécutés faute de droit de lecture sur le module : jamais présentés comme conformes.
     not_authorized: list[CheckCode]
+
+
+class QualitySummary(BaseModel):
+    generated_at: AwareDatetime
+    # AI : reformulé par un modèle à partir des seuls totaux ; RULES : texte calculé, sans modèle.
+    source: Literal["RULES", "AI"]
+    text: str
+    model: str | None = None
+    # Raison du texte calculé ; absente quand le modèle a répondu.
+    fallback: (
+        Literal["DISABLED", "BUSY", "REFUSED", "UNAVAILABLE", "INVALID_RESPONSE", "UNFAITHFUL"] | None
+    ) = None

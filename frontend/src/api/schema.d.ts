@@ -366,6 +366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-quality/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Summary */
+        get: operations["read_summary_api_v1_data_quality_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dispatch-indicators": {
         parameters: {
             query?: never;
@@ -1712,6 +1729,8 @@ export interface paths {
         /**
          * Sensor Review States
          * @description État courant de chaque observation, calculé sur tout son historique de décisions.
+         *
+         *     `unresolved_only` ignore `start` : toutes les observations non clôturées, même anciennes.
          */
         get: operations["sensor_review_states_api_v1_iot_sensors__sensor_id__review_states_get"];
         put?: never;
@@ -9912,6 +9931,25 @@ export interface components {
              */
             period_start: string;
         };
+        /** QualitySummary */
+        QualitySummary: {
+            /** Fallback */
+            fallback?: ("DISABLED" | "BUSY" | "REFUSED" | "UNAVAILABLE" | "INVALID_RESPONSE" | "UNFAITHFUL") | null;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Model */
+            model?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "RULES" | "AI";
+            /** Text */
+            text: string;
+        };
         /** QuarantineDiscardIn */
         QuarantineDiscardIn: {
             /** Reason */
@@ -12940,6 +12978,8 @@ export interface components {
         WheelReviewStates: {
             /** Items */
             items: components["schemas"]["WheelReviewState"][];
+            /** Older Unresolved */
+            older_unresolved: boolean;
             /** Truncated */
             truncated: boolean;
         };
@@ -13913,6 +13953,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualityReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_summary_api_v1_data_quality_summary_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                period_days?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualitySummary"];
                 };
             };
             /** @description Validation Error */
@@ -17391,6 +17465,7 @@ export interface operations {
                 start: string;
                 end: string;
                 limit?: number;
+                unresolved_only?: boolean;
             };
             header?: {
                 authorization?: string | null;
