@@ -9,6 +9,8 @@ if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(apiUrl)) {
 
 export default defineConfig({
   testDir: "./e2e-field",
+  // Dossier propre : les suites lancées ensuite en CI vident `test-results` et effaçaient la trace d'un échec.
+  outputDir: "./test-results-field",
   fullyParallel: false,
   workers: 1,
   // Le parcours hors ligne dépend du timing du service worker (setOffline/retour réseau) :

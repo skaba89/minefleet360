@@ -28,15 +28,32 @@ Le type de carburant est limité au gazole et à l'essence ; les volumes sont en
 
 La demande de ravitaillement permet de marquer un plein complet et exige alors un relevé de compteur. Le calcul porte sur l'intervalle entre deux pleins complets approuvés du même site, carburant et type de compteur. Les sorties approuvées intermédiaires, même sans compteur, sont cumulées. L'indicateur est exprimé en L/100 km pour un compteur kilométrique et en L/h pour un compteur horaire. L'historique antérieur à l'activation de cette saisie ne permet pas de reconstituer les pleins complets.
 
-Après au moins trois périodes précédentes comparables, un taux supérieur à 1,5 fois la médiane des cinq dernières périodes au maximum est signalé « à examiner ». Ce signal est un indicateur de contrôle, pas une conclusion de fraude ; il peut aussi refléter une charge, un terrain ou une utilisation différente. Les accès limités à un site ne voient que l'historique autorisé pour ce site.
+Après au moins trois périodes précédentes comparables, un taux supérieur à 1,5 fois la médiane des cinq dernières périodes au maximum, ou inférieur à cette médiane divisée par 1,5, est signalé « à examiner », avec son sens (`direction` : `HIGH` ou `LOW`). Ce signal est un indicateur de contrôle, pas une conclusion de fraude ; il peut aussi refléter une charge, un terrain ou une utilisation différente. Les accès limités à un site ne voient que l'historique autorisé pour ce site.
 
 ### Examen de la flotte (P06-C)
 
-`GET /fuel/consumption-review` (`fuel.stock.read`, 7 à 90 jours) applique **la même règle** à tous les engins ravitaillés dans la période, sans avoir à ouvrir leurs fiches. Les écarts sont classés par surplus estimé : litres servis moins ce qu'aurait donné la référence de l'engin sur la même progression du compteur.
+`GET /fuel/consumption-review` (`fuel.stock.read`, 7 à 90 jours) applique **la même règle** à tous les engins ravitaillés dans la période, sans avoir à ouvrir leurs fiches. Les écarts sont classés par volume estimé, dans les deux sens (filtre `direction`) : litres servis moins ce qu'aurait donné la référence de l'engin sur la même progression du compteur.
 
-Chaque écart indique des faits à vérifier d'abord, tirés des relevés : ravitaillement sans compteur dans la période, période plus courte que la moitié de l'habituelle (le niveau réel du plein pèse alors beaucoup), écart déjà présent à la période précédente. Ces faits ne désignent ni une cause ni une personne ; aucun conducteur n'est affiché.
+Chaque écart indique des faits à vérifier d'abord, tirés des relevés : ravitaillement sans compteur dans la période, période plus courte que la moitié de l'habituelle (le niveau réel du plein pèse alors beaucoup), période plus longue que le double de l'habituelle, écart de même sens à la période précédente. Une consommation trop basse invite d'abord à vérifier qu'aucun ravitaillement ne manque et que le compteur est juste. Ces faits ne désignent ni une cause ni une personne ; aucun conducteur n'est affiché.
 
-La réponse compte aussi les engins **non évalués** : moins de trois périodes comparables, ou pas deux pleins complets avec un compteur en progression. Leur absence de la liste ne signifie pas que leur consommation est normale. Une consommation anormalement **basse** n'est pas signalée. Rien n'est enregistré : la suite donnée à un écart n'est pas encore tracée.
+La réponse compte aussi les engins **non évalués** : moins de trois périodes comparables, ou pas deux pleins complets avec un compteur en progression. Leur absence de la liste ne signifie pas que leur consommation est normale. Le seuil bas (1,5) est symétrique du seuil haut ; il n'a pas été validé par un exploitant. L'écart lui-même n'est pas enregistré : il est recalculé à chaque lecture.
+
+### Suite donnée à un écart
+
+Une personne ayant `fuel.anomaly.manage` sur le site classe l'écart : expliqué, erreur de saisie, contrôle mécanique à faire ou à surveiller, avec un commentaire d'au moins 10 caractères. Il n'existe **aucun classement « fraude »**. Le registre `fuel_consumption_review` (migration 0109) est en ajout seul : un nouveau classement s'ajoute au précédent, il ne le remplace pas.
+
+- Les écarts sans action restante sont masqués par défaut, leur nombre reste annoncé ; `include_reviewed=true` les affiche. Un « contrôle mécanique à faire » reste affiché tant que l'atelier n'a pas reçu la demande, ou s'il l'a rejetée ou annulée.
+- La vérification garde la consommation, la référence et le surplus vus par la personne. Si un ravitaillement approuvé plus tard change ce calcul, l'écart revient dans la liste, « à revérifier ».
+- Le classement et sa date sont visibles avec `fuel.stock.read` ; le commentaire et son auteur demandent `fuel.anomaly.read` (la finance ne les voit pas).
+- Classer ne corrige aucun relevé et n'ouvre aucun ordre de travail.
+
+### Demande de contrôle à l'atelier
+
+Après un classement « contrôle mécanique à faire », une personne ayant `maintenance.work_order.request` et `fuel.stock.read` sur le site peut créer un ordre de travail depuis l'écart. C'est la création habituelle (`POST /work-orders`, champ facultatif `fuel_gap`), suivie de l'approbation habituelle : rien n'est automatique, l'engin n'est pas immobilisé.
+
+- Le lien est gardé dans `fuel_consumption_work_order` (migration 0110, ajout seul).
+- Refus (409) si la période n'est plus un écart, si le classement est différent ou périmé, ou si un ordre de travail est déjà en cours pour cet écart.
+- Avec les droits actuels, seul le responsable d'exploitation réunit les deux permissions. Le responsable carburant classe ; il voit que l'atelier est saisi, mais ni le numéro ni l'état de l'ordre, qui demandent `maintenance.work_order.read`.
 
 ## Achats fournisseurs
 

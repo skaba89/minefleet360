@@ -211,6 +211,11 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
         "requested_at": "2026-01-01T10:00:00+00:00",
     },
     ("POST", "/fuel/issues/{fuel_issue_id}/decision"): {"decision": "APPROVED"},
+    ("POST", "/fuel/issues/{fuel_issue_id}/consumption-reviews"): {
+        "meter_kind": "HOUR_METER",
+        "outcome": "EXPLAINED",
+        "comment": "Commentaire fictif",
+    },
     ("POST", "/fuel/purchases/{fuel_purchase_order_id}/decision"): {"decision": "APPROVED"},
     ("POST", "/fuel/purchases/{fuel_purchase_order_id}/receipts"): {
         "liters": 100,

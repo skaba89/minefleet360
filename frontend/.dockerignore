@@ -1,6 +1,7 @@
 node_modules
 dist
 test-results
+test-results-field
 playwright-report
 e2e
 *.test.ts
