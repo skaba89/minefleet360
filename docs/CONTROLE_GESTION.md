@@ -54,7 +54,8 @@ l'heure, à la tonne mesurée et à la mission, totaux par site et historique (`
   plus, 30 par défaut). Aucune migration.
 - Revenu = tarif en vigueur × quantité **mesurée** :
   - `TONNE` : tonnes nettes des pesées valides des missions rattachées, tarif en vigueur à la date (UTC) de pesée ;
-    une saisie dégradée non approuvée est exclue et signalée ;
+    une saisie dégradée non approuvée est exclue et signalée ; une rotation livrée sans aucune pesée est comptée
+    et rend le revenu « partiel » (aucun tonnage n'est estimé) ;
   - `MISSION` : forfait par mission terminée, tarif en vigueur à la date (UTC) de fin ;
   - `HOUR` / `KM` (décision du 18 novembre 2026) : quantité = relevé du compteur de l'engin juste après la
     fin de mission − relevé juste avant le départ, chacun dans une fenêtre de 2 h. Sans ces deux relevés, avec
@@ -63,6 +64,9 @@ l'heure, à la tonne mesurée et à la mission, totaux par site et historique (`
   - sans tarif en vigueur : « partiel » (minimum) s'il existe d'autres montants, sinon « insuffisant ».
 - Marge du site = revenus des contrats − coût complet des engins du site, seulement dans la même devise ; les
   missions terminées sans contrat sont comptées et signalées (leur revenu n'est pas connu).
+- Fiabilité de la marge : « minimum » s'il manque du revenu, « maximum » s'il manque du coût, « provisoire » s'il
+  manque des deux. L'écran ne la montre en vert ou en rouge que si son signe est certain malgré ces manques.
+- **Marge par contrat** non calculée : elle demande une règle de répartition des coûts entre contrats, à décider.
 - **Marge opérationnelle** non calculée : les frais généraux ne sont pas saisis dans l'application.
 - Interface : section « Revenus et marges » de la page Coût complet, export CSV.
 

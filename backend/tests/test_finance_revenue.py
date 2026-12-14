@@ -3,8 +3,10 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.finance.revenue import margin_reliability
 from tests.conftest import API, Api
 from tests.test_assignment import World, w  # noqa: F401  (fixture w)
 from tests.test_contract_tariffs import _approve, _contract
@@ -176,3 +178,54 @@ def test_hour_or_km_revenue_from_meter_readings_around_the_mission(
     assert row[basis.lower() if basis == "KM" else "hours"] == delta
     assert row["status"] == "PARTIAL" and row["missions_completed"] == 2
     assert any("manquant au départ" in m for m in row["missing"])
+
+
+def test_delivered_but_unweighed_rotations_never_give_a_complete_revenue(
+    client: TestClient,
+    w: World,  # noqa: F811
+    api: Api,
+) -> None:
+    """Contrat à la tonne : une livraison sans pesée ne rapporte rien, et cela doit se voir."""
+    contract = _billable(client, w, api, {"basis": "TONNE", "unit_price": "25000.0000"})
+    _trip(client, w, contract, weigh={})
+    finance = api.user(w.t, "FINANCE").headers
+    (row,) = _report(client, finance)["contracts"]
+    assert (row["status"], row["unweighed_rotations"], row["missing"]) == ("COMPLETE", 0, [])
+
+    _trip(client, w, contract)  # livrée, jamais pesée
+    flat = _billable(client, w, api, {"basis": "MISSION", "unit_price": "500000.0000"})
+    _trip(client, w, flat)  # forfait : la pesée ne change pas le revenu
+    _trip(client, w, contract, until="LOADED")  # pas encore livrée
+    rows = {c["contract_id"]: c for c in _report(client, finance)["contracts"]}
+    assert rows[contract]["amount"] == "850000.00"  # aucun tonnage inventé
+    assert (rows[contract]["status"], rows[contract]["unweighed_rotations"]) == ("PARTIAL", 1)
+    assert rows[contract]["missing"] == ["1 rotation(s) livrée(s) sans pesée : tonnage non facturé"]
+    assert (rows[flat]["status"], rows[flat]["unweighed_rotations"]) == ("COMPLETE", 0)
+
+
+@pytest.mark.parametrize(
+    ("revenue", "cost", "without_contract", "expected"),
+    [
+        ("COMPLETE", "COMPLETE", 0, ("COMPLETE", None)),
+        ("COMPLETE", "ESTIMATED", 0, ("ESTIMATED", None)),
+        ("COMPLETE", "PARTIAL", 0, ("PARTIAL", "AT_MOST")),  # coût minimum : la vraie marge est plus basse
+        ("PARTIAL", "ESTIMATED", 0, ("PARTIAL", "AT_LEAST")),
+        ("COMPLETE", "COMPLETE", 2, ("PARTIAL", "AT_LEAST")),  # revenu des missions sans contrat inconnu
+        ("PARTIAL", "PARTIAL", 0, ("PARTIAL", "UNKNOWN")),
+    ],
+)
+def test_margin_says_how_far_it_can_be_trusted(
+    revenue: str, cost: str, without_contract: int, expected: tuple[str, str | None]
+) -> None:
+    assert margin_reliability(revenue, cost, without_contract) == expected
+
+
+def test_site_margin_carries_its_reliability(client: TestClient, w: World, api: Api) -> None:  # noqa: F811
+    contract = _billable(client, w, api, {"basis": "TONNE", "unit_price": "25000.0000"})
+    _trip(client, w, contract, weigh={})
+    finance = api.user(w.t, "FINANCE").headers
+    (site,) = [s for s in _report(client, finance)["sites"] if s["site_id"] == str(w.t.sites["S1"])]
+    assert (site["margin"], site["margin_status"], site["margin_bound"]) == ("850000.00", "COMPLETE", None)
+    _trip(client, w, None)
+    (site,) = [s for s in _report(client, finance)["sites"] if s["site_id"] == str(w.t.sites["S1"])]
+    assert (site["margin_status"], site["margin_bound"]) == ("PARTIAL", "AT_LEAST")

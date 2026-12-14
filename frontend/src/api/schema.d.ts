@@ -5761,6 +5761,8 @@ export interface components {
             status: "COMPLETE" | "PARTIAL" | "INSUFFICIENT";
             /** Tonnes */
             tonnes: string;
+            /** Unweighed Rotations */
+            unweighed_rotations: number;
         };
         /** CredentialCreate */
         CredentialCreate: {
@@ -10824,8 +10826,15 @@ export interface components {
             currency: string | null;
             /** Margin */
             margin: string | null;
+            /** Margin Bound */
+            margin_bound: ("AT_LEAST" | "AT_MOST" | "UNKNOWN") | null;
             /** Margin Percent */
             margin_percent: string | null;
+            /**
+             * Margin Status
+             * @enum {string}
+             */
+            margin_status: "COMPLETE" | "ESTIMATED" | "PARTIAL" | "INSUFFICIENT";
             /** Missions Without Contract */
             missions_without_contract: number;
             /** Not Comparable Reason */
