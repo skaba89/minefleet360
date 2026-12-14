@@ -77,7 +77,7 @@ export function ConsumptionFollowup({ gap, canManage, timeZone, onClose }: { gap
           <button type="submit" disabled={saving || outcome === "" || comment.trim().length < 10}>{saving ? "Enregistrement…" : "Enregistrer"}</button>
         </form>
       )}
-      {canManage && <p className="muted small">Classer un écart ne corrige aucun relevé et n'ouvre aucun ordre de travail. Le commentaire est conservé : décrivez les faits, sans mettre en cause une personne.</p>}
+      {canManage && <p className="muted small">Classer un écart ne corrige aucun relevé et n'ouvre aucun ordre de travail : après « Contrôle mécanique à faire », la demande à l'atelier est une action séparée. Le commentaire est conservé : décrivez les faits, sans mettre en cause une personne.</p>}
       {error !== null && <ErrorMessage error={error} />}
       <DataState loading={history.isLoading} error={history.error} empty={(history.data?.total ?? 0) === 0} emptyText="Aucune vérification enregistrée.">
         <div className="table-scroll" role="region" aria-label="Vérifications enregistrées" tabIndex={0}>

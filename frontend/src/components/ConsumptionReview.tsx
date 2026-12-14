@@ -5,6 +5,7 @@ import { read, type Schemas } from "../api/client";
 import { formatDateTime } from "../lib/time";
 import { Badge, DataState, Pager } from "./common";
 import { ConsumptionFollowup, OUTCOME } from "./ConsumptionFollowup";
+import { ConsumptionWorkOrder, WorkOrderTrace } from "./ConsumptionWorkOrder";
 
 type Gap = Schemas["ConsumptionGapOut"];
 const PAGE_SIZE = 10;
@@ -31,10 +32,12 @@ interface Props {
   /** Droits sur le site de l'écart : lire les vérifications, en enregistrer une. */
   canRead: (siteId: string) => boolean;
   canManage: (siteId: string) => boolean;
+  /** Droit existant de demander un ordre de travail sur le site. */
+  canRequest: (siteId: string) => boolean;
 }
 
 /** Écarts de consommation de toute la flotte ; la décision reste humaine, dans l'atelier ou l'exploitation. */
-export function ConsumptionReview({ siteId, timezoneOf, onOpen, canRead, canManage }: Props) {
+export function ConsumptionReview({ siteId, timezoneOf, onOpen, canRead, canManage, canRequest }: Props) {
   const [reviewed, setReviewed] = useState(false);
   const [openGap, setOpenGap] = useState<string | null>(null);
   const [days, setDays] = useState(30);
@@ -68,7 +71,7 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen, canRead, canMana
         </label>
         <label className="checkbox">
           <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-          Afficher aussi les écarts vérifiés
+          Afficher aussi les écarts traités
         </label>
       </div>
       <DataState loading={review.isLoading} error={review.error} empty={false}>
@@ -83,7 +86,7 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen, canRead, canMana
                 </>
               )}
               .
-              {data.reviewed_count > 0 && ` ${data.reviewed_count} écart(s) déjà vérifié(s)${reviewed ? "" : ", masqué(s)"}.`}
+              {data.reviewed_count > 0 && ` ${data.reviewed_count} écart(s) vérifié(s) sans action restante${reviewed ? "" : ", masqué(s)"}.`}
             </p>
             {data.total === 0 ? (
               <p className="muted" role="status">
@@ -119,6 +122,7 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen, canRead, canMana
                               <>
                                 <Badge tone={gap.review.outdated ? "warn" : "neutral"}>{gap.review.outdated ? "À revérifier" : OUTCOME[gap.review.outcome]}</Badge><br />
                                 <span className="muted small">le {formatDateTime(gap.review.reviewed_at, zone)}</span>
+                                {gap.work_order && <><br /><WorkOrderTrace gap={gap} timeZone={zone} /></>}
                               </>
                             )}
                             {canRead(gap.site_id) && (
@@ -131,6 +135,9 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen, canRead, canMana
                     })}
                   </tbody>
                 </table>
+                {followed && canRequest(followed.site_id) && (
+                  <ConsumptionWorkOrder key={`atelier-${openGap}`} gap={followed} timeZone={timezoneOf(followed.site_id)} />
+                )}
                 {followed && (
                   <ConsumptionFollowup key={openGap} gap={followed} canManage={canManage(followed.site_id)} timeZone={timezoneOf(followed.site_id)} onClose={() => setOpenGap(null)} />
                 )}

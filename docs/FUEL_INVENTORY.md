@@ -42,10 +42,18 @@ La réponse compte aussi les engins **non évalués** : moins de trois périodes
 
 Une personne ayant `fuel.anomaly.manage` sur le site classe l'écart : expliqué, erreur de saisie, contrôle mécanique à faire ou à surveiller, avec un commentaire d'au moins 10 caractères. Il n'existe **aucun classement « fraude »**. Le registre `fuel_consumption_review` (migration 0109) est en ajout seul : un nouveau classement s'ajoute au précédent, il ne le remplace pas.
 
-- Les écarts vérifiés sont masqués par défaut, leur nombre reste annoncé ; `include_reviewed=true` les affiche.
+- Les écarts sans action restante sont masqués par défaut, leur nombre reste annoncé ; `include_reviewed=true` les affiche. Un « contrôle mécanique à faire » reste affiché tant que l'atelier n'a pas reçu la demande, ou s'il l'a rejetée ou annulée.
 - La vérification garde la consommation, la référence et le surplus vus par la personne. Si un ravitaillement approuvé plus tard change ce calcul, l'écart revient dans la liste, « à revérifier ».
 - Le classement et sa date sont visibles avec `fuel.stock.read` ; le commentaire et son auteur demandent `fuel.anomaly.read` (la finance ne les voit pas).
 - Classer ne corrige aucun relevé et n'ouvre aucun ordre de travail.
+
+### Demande de contrôle à l'atelier
+
+Après un classement « contrôle mécanique à faire », une personne ayant `maintenance.work_order.request` et `fuel.stock.read` sur le site peut créer un ordre de travail depuis l'écart. C'est la création habituelle (`POST /work-orders`, champ facultatif `fuel_gap`), suivie de l'approbation habituelle : rien n'est automatique, l'engin n'est pas immobilisé.
+
+- Le lien est gardé dans `fuel_consumption_work_order` (migration 0110, ajout seul).
+- Refus (409) si la période n'est plus un écart, si le classement est différent ou périmé, ou si un ordre de travail est déjà en cours pour cet écart.
+- Avec les droits actuels, seul le responsable d'exploitation réunit les deux permissions. Le responsable carburant classe ; il voit que l'atelier est saisi, mais ni le numéro ni l'état de l'ordre, qui demandent `maintenance.work_order.read`.
 
 ## Achats fournisseurs
 

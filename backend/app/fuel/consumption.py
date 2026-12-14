@@ -13,14 +13,22 @@ from itertools import groupby
 from statistics import median
 from typing import Any, cast
 
-from sqlalchemy import Select, and_, exists, func, or_, select
+from sqlalchemy import Select, and_, exists, func, or_, select, text
 
 from app.authz.dependencies import Authorized
+from app.authz.principal import evaluate
 from app.core.errors import AppError
 from app.core.http import PageParams
 from app.fleet.models import Vehicle
-from app.fuel.models import FuelConsumptionReview, FuelIssue, FuelIssueDecision, FuelTank
+from app.fuel.models import (
+    FuelConsumptionReview,
+    FuelConsumptionWorkOrder,
+    FuelIssue,
+    FuelIssueDecision,
+    FuelTank,
+)
 from app.fuel.schemas import MeterKind
+from app.maintenance.models import WorkOrder
 from app.organization.contracts import site_in_scope
 
 ZERO = Decimal("0")
@@ -263,10 +271,23 @@ def consumption_review(
                     flagged.append(_flag(interval, vehicle_id, fleet[vehicle_id], streak))
         assessed += compared
         insufficient += found and not compared
-    reviews = latest_reviews(auth, [row["fuel_issue_id"] for row in flagged])
+    flagged_ids = [row["fuel_issue_id"] for row in flagged]
+    reviews, orders = latest_reviews(auth, flagged_ids), gap_orders(auth, flagged_ids)
+    workshop = evaluate(auth.principal, "maintenance.work_order.read")
+    pending = []
     for row in flagged:
-        row["review"] = _review_output(row, reviews.get((row["fuel_issue_id"], row["meter_kind"])))
-    pending = [row for row in flagged if row["review"] is None or row["review"]["outdated"]]
+        key = (row["fuel_issue_id"], row["meter_kind"])
+        order = orders.get(key)
+        row["review"] = _review_output(row, reviews.get(key))
+        visible = order is not None and workshop is not None and workshop.covers_site(order.site_id)
+        row["work_order"] = order and {
+            "linked_at": order.linked_at,
+            "work_order_id": order.work_order_id if visible else None,
+            "number": order.number if visible else None,
+            "status": order.status if visible else None,
+        }
+        if _needs_action(row["review"], order):
+            pending.append(row)
     reviewed_count = len(flagged) - len(pending)
     if not include_reviewed:
         flagged = pending
@@ -306,16 +327,84 @@ def latest_reviews(
     return {(row.fuel_issue_id, row.meter_kind): row for row in rows}
 
 
+def gap_orders(auth: Authorized, fuel_issue_ids: list[uuid.UUID]) -> dict[tuple[uuid.UUID, str], Any]:
+    """Dernier ordre de travail demandé pour chaque écart, par ravitaillement final et compteur."""
+    if not fuel_issue_ids:
+        return {}
+    link = FuelConsumptionWorkOrder
+    rows = auth.db.execute(
+        select(
+            link.fuel_issue_id,
+            link.meter_kind,
+            link.linked_at,
+            WorkOrder.work_order_id,
+            WorkOrder.number,
+            WorkOrder.status,
+            WorkOrder.site_id,
+        )
+        .join(
+            WorkOrder,
+            (WorkOrder.tenant_id == link.tenant_id) & (WorkOrder.work_order_id == link.work_order_id),
+        )
+        .where(link.tenant_id == auth.tenant_id, link.fuel_issue_id.in_(fuel_issue_ids))
+        .distinct(link.fuel_issue_id, link.meter_kind)
+        .order_by(link.fuel_issue_id, link.meter_kind, link.linked_at.desc(), link.work_order_id.desc())
+    )
+    return {(row.fuel_issue_id, row.meter_kind): row for row in rows}
+
+
+def _needs_action(review: dict[str, Any] | None, order: Any) -> bool:
+    """À vérifier, ou contrôle mécanique demandé que l'atelier n'a pas reçu, ou qu'il a écarté."""
+    if review is None or review["outdated"]:
+        return True
+    if review["outcome"] != "MECHANICAL_CHECK":
+        return False
+    return (
+        order is None or order.linked_at < review["reviewed_at"] or order.status in ("REJECTED", "CANCELLED")
+    )
+
+
+def lock_gap(auth: Authorized, fuel_issue_id: uuid.UUID, meter_kind: MeterKind) -> None:
+    """Sérialise classement et demande à l'atelier d'un même écart, jusqu'à la fin de la transaction."""
+    auth.db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"fuel_consumption_review:{fuel_issue_id}:{meter_kind}"},
+    )
+
+
+def current_gap(
+    auth: Authorized, vehicle_id: uuid.UUID, fuel_issue_id: uuid.UUID, meter_kind: MeterKind
+) -> Interval | None:
+    """Écart terminé par ce ravitaillement selon le calcul actuel ; None si la période n'est pas un écart."""
+    issues = auth.db.execute(approved_issues(auth).where(FuelIssue.vehicle_id == vehicle_id)).all()
+    found = next((i for i in intervals_of(issues, meter_kind) if i.end.fuel_issue_id == fuel_issue_id), None)
+    return found if found is not None and found.is_anomaly else None
+
+
+def review_outdated(
+    review: FuelConsumptionReview,
+    rate: Decimal,
+    comparison_rate: Decimal | None,
+    excess_liters: Decimal | None,
+) -> bool:
+    """Le calcul a changé depuis la vérification."""
+    return (review.rate, review.comparison_rate, review.excess_liters) != (
+        rate,
+        comparison_rate,
+        excess_liters,
+    )
+
+
 def _review_output(gap: dict[str, Any], review: FuelConsumptionReview | None) -> dict[str, Any] | None:
     if review is None:
         return None
-    seen = (review.rate, review.comparison_rate, review.excess_liters)
     return {
         "fuel_consumption_review_id": review.fuel_consumption_review_id,
         "outcome": review.outcome,
         "reviewed_at": review.reviewed_at,
-        "outdated": seen
-        != (gap["rate_liters_per_unit"], gap["comparison_median_rate"], gap["excess_liters"]),
+        "outdated": review_outdated(
+            review, gap["rate_liters_per_unit"], gap["comparison_median_rate"], gap["excess_liters"]
+        ),
     }
 
 

@@ -5421,6 +5421,23 @@ export interface components {
              */
             status: "COMPLETE" | "PARTIAL" | "ESTIMATED" | "INSUFFICIENT";
         };
+        /**
+         * ConsumptionGapOrder
+         * @description Dernière demande à l'atelier ; l'ordre lui-même demande `maintenance.work_order.read` sur son site.
+         */
+        ConsumptionGapOrder: {
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+            /** Number */
+            number: number | null;
+            /** Status */
+            status: string | null;
+            /** Work Order Id */
+            work_order_id: string | null;
+        };
         /** ConsumptionGapOut */
         ConsumptionGapOut: {
             /** Checks */
@@ -5491,6 +5508,7 @@ export interface components {
              * Format: uuid
              */
             vehicle_id: string;
+            work_order: components["schemas"]["ConsumptionGapOrder"] | null;
         };
         /**
          * ConsumptionGapReview
@@ -6256,6 +6274,22 @@ export interface components {
              * Format: uuid
              */
             vehicle_id: string;
+        };
+        /**
+         * FuelGapRef
+         * @description Écart de consommation : ravitaillement qui termine la période, et compteur utilisé.
+         */
+        FuelGapRef: {
+            /**
+             * Fuel Issue Id
+             * Format: uuid
+             */
+            fuel_issue_id: string;
+            /**
+             * Meter Kind
+             * @enum {string}
+             */
+            meter_kind: "ODOMETER" | "HOUR_METER";
         };
         /** FuelIssueOut */
         FuelIssueOut: {
@@ -12909,6 +12943,7 @@ export interface components {
         WorkOrderCreate: {
             /** Description */
             description?: string | null;
+            fuel_gap?: components["schemas"]["FuelGapRef"] | null;
             /**
              * Immobilize
              * @default false

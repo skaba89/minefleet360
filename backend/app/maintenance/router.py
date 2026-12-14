@@ -98,7 +98,10 @@ def create_work_order(
         return _tagged(service.create_work_order(auth, body), response)
     # Signalement de panne rejoué depuis l'outbox terrain : clé liée au tenant ET au compte, corps empreinté,
     # droits et périmètre revérifiés à chaque envoi.
-    payload = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    # `fuel_gap` absent reste hors empreinte : un signalement en attente sur un téléphone avant l'ajout de ce
+    # champ garde la même clé.
+    content = body.model_dump(mode="json", exclude=None if body.fuel_gap else {"fuel_gap"})
+    payload = json.dumps(content, sort_keys=True, separators=(",", ":")).encode("utf-8")
     owned = claim(
         auth.db,
         tenant_id=auth.tenant_id,

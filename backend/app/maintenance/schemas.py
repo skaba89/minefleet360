@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, Field
 
 from app.core.http import StrictModel
+from app.fuel.schemas import FuelGapRef
 
 Priority = Literal["CRITICAL", "HIGH", "NORMAL", "LOW"]
 Symptom = Literal[
@@ -61,6 +62,8 @@ class WorkOrderCreate(StrictModel):
     mission_id: uuid.UUID | None = None
     # Heure du constat (saisie hors ligne différée) ; par défaut l'heure de réception par le serveur.
     reported_at: AwareDatetime | None = None
+    # Écart de consommation à contrôler : lien gardé avec l'ordre de travail (P06-C).
+    fuel_gap: FuelGapRef | None = None
 
 
 class WorkOrderDecision(StrictModel):
