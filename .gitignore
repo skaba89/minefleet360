@@ -13,6 +13,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+test-results-field/
 # Env / secrets
 .env
 *.local.env
