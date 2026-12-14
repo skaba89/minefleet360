@@ -236,6 +236,7 @@ jobs:
           name: e2e-field-failure-evidence
           path: |
             frontend/test-results/
+            frontend/test-results-field/
             frontend/playwright-report/
           if-no-files-found: ignore
           retention-days: 14
@@ -244,7 +245,7 @@ jobs:
         if: always()
         run: |
           rm -f "$MF_E2E_ACCOUNTS" "$MF_PLATFORM_ACCOUNT"
-          rm -rf frontend/test-results frontend/playwright-report frontend/artifacts/ui-gallery
+          rm -rf frontend/test-results frontend/test-results-field frontend/playwright-report frontend/artifacts/ui-gallery
 
   # Parcours par rôle sur le jeu DEMO (profil qa) : chaque écran affiche des données réellement chargées.
   demo-journeys:
