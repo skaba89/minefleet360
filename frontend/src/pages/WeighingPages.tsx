@@ -19,6 +19,7 @@ import {
 import { can } from "../lib/permissions";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
+import { CycleStatistics } from "./CycleStatistics";
 
 type Ticket = Schemas["WeighingOut"];
 type Fields = Omit<Schemas["WeighingCreate"], "rotation_id">;
@@ -446,6 +447,7 @@ export function IndicatorsPage() {
           </tbody>
         </table>
       </DataState>
+      <CycleStatistics siteId={siteId} start={start} end={end} />
     </section>
   );
 }
