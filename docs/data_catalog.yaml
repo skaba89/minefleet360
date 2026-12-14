@@ -1,0 +1,411 @@
+# Classement des données (P05-D). Source de docs/DATA_CATALOG.md ; tests/test_data_catalog.py exige qu'il soit complet.
+# personal : identifie une personne ; free_text : texte libre pouvant nommer une personne ; location : position ;
+# secret : secret ou empreinte ; business : relu, rien de tout cela ; shared : pourquoi la table n'est pas isolée.
+domains:
+  plateforme: Plateforme, comptes et traçabilité
+  facturation: Abonnements et facturation SaaS
+  organisation: Sites, lieux et matières
+  flotte: Engins et affectations
+  personnel: Conducteurs
+  gps: GPS
+  dispatch: Missions et pesées
+  minier: Réseau minier
+  atelier: Atelier, entretien et pièces
+  carburant: Carburant
+  pneus: Pneus
+  iot: Capteurs
+  hse: Sécurité (HSE)
+  juridique: Juridique, assurance et sous-traitance
+  couts: Coûts et tarifs
+retention:
+  - 'Positions GPS (`fleet_gps_position`) : 180 jours par défaut (`MF_GPS_RETENTION_DAYS`), seulement quand `minefleet purge-gps --apply` est exécutée.'
+  - 'Positions GPS en quarantaine (`fleet_gps_quarantined_position`) et positions des alertes (`gps_alert`) : **aucune purge**. Elles survivent à la purge des positions.'
+  - 'Comptes et conducteurs : une colonne `anonymized_at` existe, mais **aucune fonction ne l''alimente** : rien n''est anonymisé aujourd''hui.'
+  - 'Journal d''audit, adresses IP comprises : aucune purge ; la modification est bloquée par conception.'
+  - 'Autres tables : aucune purge automatique. Les durées restent à fixer avec un juriste.'
+tables:
+  account_token:
+    domain: plateforme
+    secret: [token_hash]
+    business: [purpose]
+  audit_event:
+    domain: plateforme
+    personal: [ip_address, user_agent]
+    free_text: [before_data, after_data]
+    business: [action, outcome, reason, changed_fields, prev_hash, row_hash]
+  auth_session:
+    domain: plateforme
+    personal: [ip_address, user_agent]
+    secret: [refresh_hash_current, refresh_hash_previous, consumed_refresh_hashes]
+    business: [amr, revoked_reason]
+  billing_invoice:
+    domain: facturation
+    free_text: [void_reason, notes]
+    business: [number]
+  billing_invoice_line:
+    domain: facturation
+    business: [description]
+  billing_invoice_sequence:
+    domain: facturation
+    shared: "compteur de numérotation des factures"
+  contract_tariff:
+    domain: couts
+    free_text: [note]
+    business: [basis]
+  cost_budget:
+    domain: couts
+    free_text: [note]
+    business: [component]
+  driver:
+    domain: personnel
+    personal: [employee_number, last_name, first_name, phone]
+    free_text: [external_company_name, unavailability_reason]
+  driver_license:
+    domain: personnel
+    personal: [license_number, document_reference]
+    free_text: [status_note]
+    business: [issuing_authority]
+  driver_qualification:
+    domain: personnel
+    personal: [issued_by_name, reference]
+    free_text: [restrictions]
+  fleet_gps_device_binding:
+    domain: gps
+    business: [device_id]
+  fleet_gps_device_credential:
+    domain: gps
+    secret: [secret_fingerprint]
+  fleet_gps_device_sequence:
+    domain: gps
+  fleet_gps_phone_share:
+    domain: gps
+  fleet_gps_position:
+    domain: gps
+    location: [latitude, longitude]
+    business: [device_id, source, client_point_fingerprint]
+  fleet_gps_quarantined_position:
+    domain: gps
+    free_text: [discard_reason]
+    location: [latitude, longitude]
+    business: [device_id, reason]
+  fuel_consumption_review:
+    domain: carburant
+    free_text: [comment]
+    business: [outcome]
+  fuel_consumption_work_order:
+    domain: carburant
+  fuel_issue:
+    domain: carburant
+  fuel_issue_decision:
+    domain: carburant
+    business: [decision]
+  fuel_pump:
+    domain: carburant
+    business: [code, name]
+  fuel_pump_anomaly_assignment:
+    domain: carburant
+    free_text: [reason]
+  fuel_pump_anomaly_case:
+    domain: carburant
+    free_text: [qualification_reason]
+  fuel_pump_anomaly_event:
+    domain: carburant
+    free_text: [justification]
+  fuel_pump_meter_reading:
+    domain: carburant
+    business: [source, source_reference]
+  fuel_purchase_decision:
+    domain: carburant
+    business: [decision]
+  fuel_purchase_order:
+    domain: carburant
+    business: [reference]
+  fuel_purchase_receipt:
+    domain: carburant
+    business: [delivery_reference]
+  fuel_stock_alert:
+    domain: carburant
+  fuel_stock_movement:
+    domain: carburant
+    business: [reference]
+  fuel_stocktake:
+    domain: carburant
+    business: [reference]
+  fuel_supplier:
+    domain: carburant
+    free_text: [name]
+    business: [code]
+  fuel_tank:
+    domain: carburant
+    business: [code]
+  gps_alert:
+    domain: gps
+    free_text: [acknowledgement_note]
+    location: [latitude, longitude]
+    business: [kind]
+  hse_checklist_template:
+    domain: hse
+    business: [code, name, items]
+  hse_corrective_action:
+    domain: hse
+    free_text: [title, description, status_reason, completion_note]
+  hse_counter:
+    domain: hse
+  hse_evidence:
+    domain: hse
+    business: [object_key, sha256]
+  hse_incident:
+    domain: hse
+    free_text: [title, description, location_note, immediate_actions, status_reason, root_cause, investigation_summary]
+    business: [category, severity]
+  hse_incident_event:
+    domain: hse
+    free_text: [reason]
+  hse_inspection:
+    domain: hse
+    free_text: [area_note, note]
+    business: [result]
+  hse_inspection_answer:
+    domain: hse
+    free_text: [comment]
+    business: [item_key, label, result]
+  idempotency_record:
+    domain: plateforme
+    business: [idempotency_key, request_method, request_path, request_hash, state]
+  insurance_policy:
+    domain: juridique
+    business: [policy_number, insurer_name]
+  iot_credential_revocation:
+    domain: iot
+  iot_entitlement:
+    domain: iot
+  iot_gateway:
+    domain: iot
+    business: [external_id, model]
+  iot_gateway_credential:
+    domain: iot
+    secret: [verifier]
+  iot_manufacturer:
+    domain: iot
+    business: [name]
+  iot_sensor:
+    domain: iot
+    business: [external_id, model]
+  iot_wheel_binding:
+    domain: iot
+    free_text: [close_reason]
+  iot_wheel_measurement:
+    domain: iot
+    business: [external_event_id, digest]
+  iot_wheel_review_decision:
+    domain: iot
+    free_text: [note]
+    business: [action]
+  iot_wheel_review_event:
+    domain: iot
+  legal_contract:
+    domain: juridique
+    free_text: [title, counterparty_name, review_note]
+    business: [reference, document_sha256]
+  legal_contract_document:
+    domain: juridique
+    free_text: [original_filename]
+    business: [sha256, object_key]
+  license_category_ref:
+    domain: personnel
+    shared: "catégories de permis"
+    business: [code, label_fr]
+  maintenance_counter:
+    domain: atelier
+  maintenance_due:
+    domain: atelier
+    business: [trigger_key]
+  maintenance_labour_rate:
+    domain: atelier
+  maintenance_meter_reconciliation_approval:
+    domain: atelier
+    business: [reconciliation_reference]
+  maintenance_plan:
+    domain: atelier
+    free_text: [suspension_reason]
+    business: [code]
+  maintenance_service_declaration:
+    domain: atelier
+    free_text: [note, decision_note]
+    business: [knowledge]
+  maintenance_service_meter_baseline:
+    domain: atelier
+    business: [source]
+  material:
+    domain: organisation
+    business: [code, name]
+  mining_readiness_report:
+    domain: minier
+    business: [digest_version, evidence_digest, findings]
+  mining_review_decision:
+    domain: minier
+    free_text: [reason]
+    business: [stage, decision]
+  mining_road_allowed_category:
+    domain: minier
+  mining_road_restriction:
+    domain: minier
+    business: [provenance]
+  mining_route_closure:
+    domain: minier
+    free_text: [reason]
+  mining_route_node:
+    domain: minier
+    business: [position, provenance]
+  mining_route_revision:
+    domain: minier
+    business: [provenance]
+  mining_route_segment:
+    domain: minier
+    business: [path, provenance]
+  mining_tolerance_qualification:
+    domain: minier
+    free_text: [justification]
+    business: [survey_source, measurement_method, referential_version]
+  mining_vehicle_profile:
+    domain: minier
+    free_text: [justification]
+    business: [provenance]
+  mission:
+    domain: dispatch
+    free_text: [status_reason, notes]
+    business: [status_before_suspension]
+  mission_event:
+    domain: dispatch
+    free_text: [reason]
+    business: [source]
+  notification_outbox:
+    domain: plateforme
+    business: [channel]
+  role:
+    domain: plateforme
+    shared: "liste fermée des rôles"
+    business: [label_fr, description_fr]
+  role_allowed_scope:
+    domain: plateforme
+    shared: "portées autorisées par rôle"
+  rotation:
+    domain: dispatch
+  saas_plan:
+    domain: facturation
+    shared: "plans proposés par la plateforme"
+    business: [code, name, description, billing_period]
+  site:
+    domain: organisation
+    business: [code, name, timezone, location]
+  site_geofence:
+    domain: gps
+    business: [code, name, kind, area]
+  site_gps_policy:
+    domain: gps
+  site_location:
+    domain: organisation
+    business: [code, name, kind]
+  spare_part:
+    domain: atelier
+    business: [code, name, unit]
+  spare_part_balance:
+    domain: atelier
+  spare_part_movement:
+    domain: atelier
+    business: [reference]
+  spare_part_purchase_order:
+    domain: atelier
+    free_text: [supplier_name]
+    business: [supplier_reference]
+  spare_part_replenishment:
+    domain: atelier
+    free_text: [decision_note]
+    business: [reference]
+  spare_part_reservation:
+    domain: atelier
+    business: [reference]
+  spare_part_store:
+    domain: atelier
+    business: [code, name]
+  subcontractor:
+    domain: juridique
+    free_text: [legal_name, status_reason, notes]
+    business: [code, registration_number, tax_id]
+  tenant:
+    domain: plateforme
+    business: [code, kind, legal_name, legal_name_norm, display_name, default_timezone, default_locale]
+  tenant_subscription:
+    domain: facturation
+    free_text: [suspension_reason, notes]
+  tyre:
+    domain: pneus
+    free_text: [scrap_reason]
+    business: [serial_number, brand, model, size, category]
+  tyre_event:
+    domain: pneus
+    free_text: [note]
+  user_account:
+    domain: plateforme
+    personal: [email, display_name, phone]
+    secret: [password_hash, mfa_secret_encrypted, mfa_pending_secret_encrypted, mfa_recovery_hashes]
+    business: [ui_locale]
+  user_alert_notification:
+    domain: plateforme
+    personal: [phone_e164]
+  user_role_assignment:
+    domain: plateforme
+  vehicle:
+    domain: flotte
+    free_text: [notes]
+    business: [fleet_number, fleet_number_norm, registration_number, registration_norm, serial_number, serial_key, make, model]
+  vehicle_assignment:
+    domain: flotte
+    free_text: [status_reason]
+    personal: [eligibility_snapshot]
+    business: [valid_during]
+  vehicle_category:
+    domain: flotte
+    business: [code, label_fr, family]
+  vehicle_category_document:
+    domain: flotte
+  vehicle_category_document_template:
+    domain: flotte
+    shared: "documents exigés par modèle"
+  vehicle_category_license_category:
+    domain: flotte
+  vehicle_category_template:
+    domain: flotte
+    shared: "modèles de catégories d'engins"
+    business: [code, label_fr, family]
+  vehicle_category_template_license:
+    domain: flotte
+    shared: "permis exigés par modèle"
+  vehicle_document:
+    domain: flotte
+    free_text: [status_reason]
+    business: [reference, issuer]
+  vehicle_meter_reading:
+    domain: flotte
+    free_text: [reset_reason]
+    business: [source]
+  vehicle_status_history:
+    domain: flotte
+  weighing_ticket:
+    domain: dispatch
+    free_text: [degraded_reason]
+    business: [ticket_number, source]
+  weighing_ticket_decision:
+    domain: dispatch
+    free_text: [reason]
+    business: [decision]
+  work_order:
+    domain: atelier
+    free_text: [description, status_reason, diagnosis, work_done, parts_note]
+    business: [kind, priority]
+  work_order_event:
+    domain: atelier
+    free_text: [reason]
+  work_order_labour:
+    domain: atelier
+    free_text: [note]
