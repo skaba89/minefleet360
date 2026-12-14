@@ -5,18 +5,45 @@ import { Link } from "react-router";
 import { read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { can } from "../lib/permissions";
+import { formatDateTime } from "../lib/time";
 import { useSites } from "../site/SiteContext";
 
 const PERIODS = [7, 30, 90];
 // Calculs plus lourds que les comptages instantanés : jamais relancés automatiquement.
 const STALE = 5 * 60_000;
 
-/** `value` absent : donnée inconnue, `detail` dit pourquoi. Jamais remplacée par zéro. */
-interface Figure { value?: string; detail: string }
-interface Tile { label: string; to: string; query: { isPending: boolean; isError: boolean }; figure: () => Figure }
+/**
+ * `value` absent : donnée inconnue, `detail` dit pourquoi. Jamais remplacée par zéro.
+ * `raw` et `unit` : grandeur comparable d'une période à l'autre ; absents quand la comparaison tromperait.
+ */
+interface Figure { value?: string; detail: string; raw?: number; unit?: string; digits?: number }
+interface State { isPending: boolean; isError: boolean }
+interface Tile { label: string; to: string; query: State; figure: () => Figure; before?: { query: State; figure: () => Figure } }
 
 const number = (value: number | string, digits = 1) =>
   Number(value).toLocaleString("fr-FR", { maximumFractionDigits: digits });
+
+const measure = (value: number | string, unit: string, detail: string, digits = 1): Figure =>
+  ({ value: `${number(value, digits)} ${unit}`, detail, raw: Number(value), unit, digits });
+
+/** Écart entre deux périodes de même durée. Un fait, sans jugement : une hausse n'est ni bonne ni mauvaise en soi. */
+export function evolution(now: Figure, before: Figure): string {
+  if (before.value === undefined) return `Période précédente : ${before.detail.toLowerCase()}`;
+  const previous = `avant : ${before.value}`;
+  if (now.value === undefined) return `Pas de comparaison (${previous})`;
+  if (now.raw === undefined || before.raw === undefined) return `Pas de comparaison, données incomplètes (${previous})`;
+  if (now.unit !== before.unit) return `Pas de comparaison, unités différentes (${previous})`;
+  const gap = now.raw - before.raw;
+  const signed = (value: number, digits: number) => {
+    const text = number(Math.abs(value), digits);
+    return Number(Math.abs(value).toFixed(digits)) === 0 ? text : `${value > 0 ? "+" : "−"}${text}`;
+  };
+  const digits = now.digits ?? 1;
+  // Un pourcentage s'écarte en points ; une référence nulle n'a pas d'évolution relative.
+  if (now.unit === "%") return `${signed(gap, digits)} point(s) (${previous})`;
+  const relative = before.raw > 0 ? `, ${signed((gap / before.raw) * 100, 1)} %` : "";
+  return `${signed(gap, digits)} ${now.unit}${relative} (${previous})`;
+}
 
 export function costFigure(sites: Schemas["SiteCost"][]): Figure {
   const currencies = new Set(sites.flatMap((s) => (s.currency ? [s.currency] : [])));
@@ -29,6 +56,8 @@ export function costFigure(sites: Schemas["SiteCost"][]): Figure {
   const estimated = sites.some((s) => s.total_status === "ESTIMATED");
   return {
     value: `${number(total, 0)} ${currency}`,
+    // Un minimum ne se compare pas : l'écart viendrait peut-être des seules dépenses non valorisées.
+    ...(partial ? {} : { raw: total, unit: currency, digits: 0 }),
     detail: partial ? "Minimum : certaines dépenses ne sont pas valorisées" : estimated ? "Carburant et pneus estimés" : "Dépenses enregistrées",
   };
 }
@@ -38,102 +67,87 @@ export function cycleFigure(rows: Schemas["IndicatorRow"][]): Figure {
   const rotations = timed.reduce((sum, r) => sum + r.rotations_completed, 0);
   if (!rotations) return { detail: "Aucune rotation terminée" };
   const seconds = timed.reduce((sum, r) => sum + r.avg_cycle_seconds! * r.rotations_completed, 0);
-  return { value: `${number(seconds / rotations / 60, 0)} min`, detail: `Moyenne de ${number(rotations)} rotation(s) terminée(s)` };
+  return measure(seconds / rotations / 60, "min", `Moyenne de ${number(rotations)} rotation(s) terminée(s)`, 0);
 }
+
+type Reliability = Schemas["ReliabilityOut"];
+const RELIABILITY: [string, (totals: Reliability["totals"] | undefined) => Figure][] = [
+  ["Disponibilité technique", (t) => t?.availability_percent == null
+    ? { detail: "Aucun engin en service sur la période" }
+    : measure(t.availability_percent, "%", `Selon les ordres de travail, ${t.vehicles} engin(s)`)],
+  ["Temps moyen entre pannes", (t) => t?.mtbf_hours == null
+    ? { detail: "Aucune panne signalée" }
+    : measure(t.mtbf_hours, "h", `${t.failures} panne(s) signalée(s)`, 0)],
+  ["Délai de remise en service", (t) => t?.mttr_hours == null
+    ? { detail: "Aucune panne clôturée" }
+    : measure(t.mttr_hours, "h", "Du signalement à la clôture")],
+  ["Utilisation des engins", (t) => t?.utilization_percent == null
+    ? { detail: "Relevés d'horamètre insuffisants" }
+    : measure(t.utilization_percent, "%", `Horamètre relevé sur ${t.metered_vehicles} engin(s) sur ${t.vehicles}`)],
+];
+const productivity = (t: Reliability["totals"] | undefined): Figure => t?.tonnes_per_operating_hour == null
+  ? { detail: "Pesées ou relevés d'horamètre insuffisants" }
+  : measure(t.tonnes_per_operating_hour, "t/h", `${number(t.measured_tonnes ?? 0)} t pesées, par heure moteur`);
+const fuelFigure = (liters: string | undefined): Figure => Number(liters ?? 0) === 0
+  ? { detail: "Aucune sortie de cuve enregistrée" }
+  : measure(liters!, "L", "Sorties de cuve approuvées", 0);
+
+/** Les quatre lectures datées d'une période. `data-quality` n'en fait pas partie : il contrôle l'état présent. */
+function usePeriod(period: { from: string; to: string }, allowed: Record<"reliability" | "dispatch" | "fuel" | "costs", boolean>, active: boolean) {
+  const me = useMe();
+  const { siteId } = useSites();
+  const { from, to } = period;
+  const options = (name: keyof typeof allowed) => ({
+    staleTime: STALE, retry: false, enabled: active && allowed[name],
+    queryKey: ["period-indicators", name, me.workspace_code, me.user_account_id, siteId, from, to],
+  });
+  return {
+    reliability: useQuery({ ...options("reliability"), queryFn: () => read("/maintenance/reliability", { query: { site_id: siteId, from, to } }) }),
+    dispatch: useQuery({ ...options("dispatch"), queryFn: () => read("/dispatch-indicators", { query: { site_id: siteId, period_start: from, period_end: to } }) }),
+    fuel: useQuery({ ...options("fuel"), queryFn: () => read("/fuel/dashboard", { query: { site_id: siteId, from, to } }) }),
+    costs: useQuery({ ...options("costs"), queryFn: () => read("/costs/vehicles", { query: { site_id: siteId, from, to } }) }),
+  };
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
+/** Arrêté commun aux deux périodes, pour qu'elles se touchent sans se chevaucher ; arrondi pour réutiliser le cache. */
+const cutoff = () => Math.floor(Date.now() / STALE) * STALE;
 
 /** Indicateurs sur une période : mêmes calculs que les écrans détaillés (docs/INDICATORS.md), selon les droits. */
 export function PeriodIndicators() {
   const me = useMe();
   const { siteId } = useSites();
-  const [days, setDays] = useState(30);
-  const key = (name: string) => ["period-indicators", name, me.workspace_code, me.user_account_id, siteId, days];
-  const range = () => {
-    const to = new Date();
-    return { from: new Date(to.getTime() - days * 86_400_000).toISOString(), to: to.toISOString() };
-  };
-  const options = { staleTime: STALE, retry: false } as const;
+  const [{ days, end }, setPeriod] = useState(() => ({ days: 30, end: cutoff() }));
+  const [compare, setCompare] = useState(false);
   const allowed = {
     reliability: can(me.grants, "maintenance.reliability.read", siteId),
     dispatch: can(me.grants, "dispatch.indicators.read", siteId),
     fuel: can(me.grants, "fuel.stock.read", siteId),
     costs: can(me.grants, "cost.vehicle.read", siteId),
-    quality: can(me.grants, "supervision.quality.read", siteId),
   };
-  const reliability = useQuery({
-    ...options, queryKey: key("reliability"), enabled: allowed.reliability,
-    queryFn: () => read("/maintenance/reliability", { query: { site_id: siteId, ...range() } }),
-  });
-  const dispatch = useQuery({
-    ...options, queryKey: key("dispatch"), enabled: allowed.dispatch,
-    queryFn: () => {
-      const { from, to } = range();
-      return read("/dispatch-indicators", { query: { site_id: siteId, period_start: from, period_end: to } });
-    },
-  });
-  const fuel = useQuery({
-    ...options, queryKey: key("fuel"), enabled: allowed.fuel,
-    queryFn: () => read("/fuel/dashboard", { query: { site_id: siteId, ...range() } }),
-  });
-  const costs = useQuery({
-    ...options, queryKey: key("costs"), enabled: allowed.costs,
-    queryFn: () => read("/costs/vehicles", { query: { site_id: siteId, ...range() } }),
-  });
+  const canQuality = can(me.grants, "supervision.quality.read", siteId);
+  const length = days * 86_400_000;
+  const now = usePeriod({ from: iso(end - length), to: iso(end) }, allowed, true);
+  // Lue seulement à la demande : elle double le nombre de calculs.
+  const before = usePeriod({ from: iso(end - 2 * length), to: iso(end - length) }, allowed, compare);
   const quality = useQuery({
-    ...options, queryKey: key("quality"), enabled: allowed.quality,
+    staleTime: STALE, retry: false, enabled: canQuality,
+    queryKey: ["period-indicators", "quality", me.workspace_code, me.user_account_id, siteId, days],
     queryFn: () => read("/data-quality/report", { query: { site_id: siteId, period_days: days } }),
   });
 
-  const totals = reliability.data?.totals;
   const tiles: Tile[] = [];
+  const add = <K extends keyof typeof allowed>(name: K, label: string, to: string, figure: (data: (typeof now)[K]["data"]) => Figure) =>
+    tiles.push({ label, to, query: now[name], figure: () => figure(now[name].data), before: { query: before[name], figure: () => figure(before[name].data) } });
   if (allowed.reliability) {
-    const base = { to: "/atelier/fiabilite", query: reliability };
-    tiles.push(
-      {
-        ...base, label: "Disponibilité technique",
-        figure: () => totals?.availability_percent == null
-          ? { detail: "Aucun engin en service sur la période" }
-          : { value: `${number(totals.availability_percent)} %`, detail: `Selon les ordres de travail, ${totals.vehicles} engin(s)` },
-      },
-      {
-        ...base, label: "Temps moyen entre pannes",
-        figure: () => totals?.mtbf_hours == null
-          ? { detail: "Aucune panne signalée" }
-          : { value: `${number(totals.mtbf_hours, 0)} h`, detail: `${totals.failures} panne(s) signalée(s)` },
-      },
-      {
-        ...base, label: "Délai de remise en service",
-        figure: () => totals?.mttr_hours == null
-          ? { detail: "Aucune panne clôturée" }
-          : { value: `${number(totals.mttr_hours)} h`, detail: "Du signalement à la clôture" },
-      },
-      {
-        ...base, label: "Utilisation des engins",
-        figure: () => totals?.utilization_percent == null
-          ? { detail: "Relevés d'horamètre insuffisants" }
-          : { value: `${number(totals.utilization_percent)} %`, detail: `Horamètre relevé sur ${totals.metered_vehicles} engin(s) sur ${totals.vehicles}` },
-      },
-    );
+    for (const [label, figure] of RELIABILITY) add("reliability", label, "/atelier/fiabilite", (data) => figure(data?.totals));
     // Le serveur ne livre le tonnage qu'aux comptes autorisés à lire les indicateurs dispatch.
-    if (reliability.data?.tonnage_visible) {
-      tiles.push({
-        ...base, label: "Productivité",
-        figure: () => totals?.tonnes_per_operating_hour == null
-          ? { detail: "Pesées ou relevés d'horamètre insuffisants" }
-          : { value: `${number(totals.tonnes_per_operating_hour)} t/h`, detail: `${number(totals.measured_tonnes ?? 0)} t pesées, par heure moteur` },
-      });
-    }
+    if (now.reliability.data?.tonnage_visible) add("reliability", "Productivité", "/atelier/fiabilite", (data) => productivity(data?.totals));
   }
-  if (allowed.dispatch) tiles.push({ label: "Temps de rotation", to: "/indicateurs", query: dispatch, figure: () => cycleFigure(dispatch.data?.rows ?? []) });
-  if (allowed.fuel) {
-    tiles.push({
-      label: "Carburant distribué", to: "/carburant", query: fuel,
-      figure: () => Number(fuel.data?.distributed_liters ?? 0) === 0
-        ? { detail: "Aucune sortie de cuve enregistrée" }
-        : { value: `${number(fuel.data!.distributed_liters, 0)} L`, detail: "Sorties de cuve approuvées" },
-    });
-  }
-  if (allowed.costs) tiles.push({ label: "Coût d'exploitation", to: "/couts", query: costs, figure: () => costFigure(costs.data?.sites ?? []) });
-  if (allowed.quality) {
+  if (allowed.dispatch) add("dispatch", "Temps de rotation", "/indicateurs", (data) => cycleFigure(data?.rows ?? []));
+  if (allowed.fuel) add("fuel", "Carburant distribué", "/carburant", (data) => fuelFigure(data?.distributed_liters));
+  if (allowed.costs) add("costs", "Coût d'exploitation", "/couts", (data) => costFigure(data?.sites ?? []));
+  if (canQuality) {
     tiles.push({
       label: "Données à vérifier", to: "/qualite-donnees", query: quality,
       figure: () => {
@@ -152,20 +166,29 @@ export function PeriodIndicators() {
         <div>
           <h2>Indicateurs sur la période</h2>
           <p className="muted small">Mêmes calculs que les écrans détaillés. Un tiret signale une donnée absente, pas un zéro.</p>
+          <p className="muted small">
+            Du {formatDateTime(iso(end - length), me.timezone)} au {formatDateTime(iso(end), me.timezone)}
+            {compare && `, comparé aux ${days} jours précédents`}.
+          </p>
         </div>
         <label>
           Période
-          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          <select value={days} onChange={(e) => setPeriod({ days: Number(e.target.value), end: cutoff() })}>
             {PERIODS.map((d) => <option key={d} value={d}>{d} derniers jours</option>)}
           </select>
         </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Comparer à la période précédente
+        </label>
       </div>
       <div className="dashboard-metrics">
-        {tiles.map(({ label, to, query, figure }) => {
+        {tiles.map(({ label, to, query, figure, before: past }) => {
           const shown: Figure = query.isPending ? { detail: "Chargement…" } : query.isError ? { detail: "Indisponible : lecture en échec" } : figure();
           return (
             <Link className="metric-card" key={label} to={to}>
-              <div><span>{label}</span><strong>{shown.value ?? "—"}</strong><small>{shown.detail}</small></div>
+              <div><span>{label}</span><strong>{shown.value ?? "—"}</strong><small>{shown.detail}</small>
+                {compare && !query.isPending && !query.isError && <small className="evolution">{!past ? "Constat actuel, sans comparaison" : past.query.isPending ? "Comparaison en cours…" : past.query.isError ? "Période précédente indisponible" : evolution(figure(), past.figure())}</small>}
+              </div>
             </Link>
           );
         })}

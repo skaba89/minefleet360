@@ -294,3 +294,5 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 .signal-item > a { display:inline-flex; align-items:center; min-height:44px; }
 @media (max-width:1180px) { .signal-item { grid-template-columns:minmax(0,1fr); gap:.7rem; } }
 @media (max-width:700px) { .signal-item { padding:.9rem; }.signal-item dl { grid-template-columns:repeat(2,minmax(0,1fr)); }.signal-item .badge { white-space:normal; } }
+/* Écart avec la période précédente : sans couleur, une hausse n'est ni bonne ni mauvaise en soi. */
+.metric-card .evolution { color:var(--text); font-weight:550; }
