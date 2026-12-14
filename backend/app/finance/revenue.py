@@ -8,9 +8,11 @@ Décision du 17 novembre 2026 : revenu = tarif en vigueur × quantité MESURÉE,
   moins relevé juste avant le départ, chacun dans une fenêtre de 2 h ; sans ces deux relevés, avec une remise
   à zéro entre les deux ou une mission réaffectée (autre engin) : quantité non mesurée, « insuffisant » ;
 - pas de tarif en vigueur à la date d'un fait mesuré : revenu « partiel » (minimum) ou « insuffisant » ;
-- pesée dégradée en attente d'approbation : exclue et signalée (revenu « partiel »).
+- pesée dégradée en attente d'approbation : exclue et signalée (revenu « partiel ») ;
+- rotation livrée sans aucune pesée, sous un tarif à la tonne : comptée et signalée (revenu « partiel »).
 Marge du site = revenus des contrats − coût complet des engins du site (`vehicle_costs`), seulement dans une
 même devise. Les missions terminées sans contrat rendent la marge « partielle » : leur revenu n'est pas connu.
+Une marge « partielle » dit dans quel sens elle peut bouger (`margin_bound`), sans jamais estimer l'écart.
 """
 
 import uuid
@@ -25,12 +27,15 @@ from sqlalchemy import and_, exists, func, select
 
 from app.authz.dependencies import Authorized
 from app.costs.service import CENT, SEVERITY, site_totals, vehicle_costs
-from app.dispatch.models import Mission, MissionEvent, WeighingTicket, WeighingTicketDecision
+from app.dispatch.models import Mission, MissionEvent, Rotation, WeighingTicket, WeighingTicketDecision
 from app.finance.models import ContractTariff
 from app.fleet.models import VehicleMeterReading
 from app.legal.contracts import contract_references
 
 Status = Literal["COMPLETE", "PARTIAL", "INSUFFICIENT"]
+MarginStatus = Literal["COMPLETE", "ESTIMATED", "PARTIAL", "INSUFFICIENT"]
+# AT_LEAST : il manque du revenu ; AT_MOST : il manque du coût ; UNKNOWN : il manque des deux.
+MarginBound = Literal["AT_LEAST", "AT_MOST", "UNKNOWN"]
 TONNE = Decimal("1000")
 
 
@@ -45,6 +50,7 @@ class ContractRevenue(BaseModel):
     hours: Decimal = Decimal("0")  # heures moteur mesurées (début/fin de mission) et valorisées
     km: Decimal = Decimal("0")  # km mesurés (début/fin de mission) et valorisés
     missions_completed: int
+    unweighed_rotations: int  # livrées sans pesée sous un tarif à la tonne : tonnage non facturé
     missing: list[str]
 
 
@@ -57,6 +63,8 @@ class SiteMargin(BaseModel):
     currency: str | None
     margin: Decimal | None
     margin_percent: Decimal | None
+    margin_status: MarginStatus
+    margin_bound: MarginBound | None
     missions_without_contract: int
     not_comparable_reason: str | None
 
@@ -69,6 +77,7 @@ class _Acc:
     hours: Decimal = Decimal("0")
     km: Decimal = Decimal("0")
     missions: int = 0
+    unweighed: int = 0
     missing: set[str] = field(default_factory=set)
     valued: bool = False
 
@@ -213,7 +222,22 @@ def contract_revenues(
         )
         .group_by(Mission.mission_id, Mission.contract_id, Mission.site_id, Mission.vehicle_id)
     ).all()
-    contract_ids = {r[0] for r in tickets if r[0]} | {r[0] for r in completed if r[0]}
+    unweighed = db.execute(
+        select(Mission.contract_id, Mission.site_id, Rotation.unloaded_at)
+        .join(Rotation, Rotation.mission_id == Mission.mission_id)
+        .where(
+            *scope,
+            Rotation.status == "COMPLETED",
+            Rotation.unloaded_at >= start,
+            Rotation.unloaded_at < end,
+            ~exists().where(
+                WeighingTicket.tenant_id == Rotation.tenant_id,
+                WeighingTicket.rotation_id == Rotation.rotation_id,
+                ~_decided("VOIDED"),
+            ),
+        )
+    ).all()
+    contract_ids = {r[0] for rows in (tickets, completed, unweighed) for r in rows if r[0]}
     versions = _tariffs(auth, contract_ids)
     acc: dict[uuid.UUID, _Acc] = {}
     for contract_id, site_id, weighed_at, net_kg, pending in tickets:
@@ -246,10 +270,17 @@ def contract_revenues(
                     a.hours += quantity
                 else:
                     a.km += quantity
+    for contract_id, site_id, unloaded_at in unweighed:
+        assert contract_id is not None and unloaded_at is not None  # filtrés par la requête
+        tariff = _in_force(versions[contract_id], unloaded_at.date())
+        if tariff is not None and tariff.basis == "TONNE":
+            acc.setdefault(contract_id, _Acc(site_id)).unweighed += 1
     references = contract_references(db, set(acc))
     out = []
     for contract_id, a in acc.items():
         single = len(a.amounts) == 1
+        if a.unweighed:
+            a.missing.add(f"{a.unweighed} rotation(s) livrée(s) sans pesée : tonnage non facturé")
         if len(a.amounts) > 1:
             a.missing.add("plusieurs devises : aucune conversion")
         currency, amount = next(iter(a.amounts.items())) if single else (None, None)
@@ -265,6 +296,7 @@ def contract_revenues(
                 hours=a.hours.quantize(Decimal("0.1")),
                 km=a.km.quantize(Decimal("0.1")),
                 missions_completed=a.missions,
+                unweighed_rotations=a.unweighed,
                 missing=sorted(a.missing),
             )
         )
@@ -288,6 +320,21 @@ def _uncontracted(
     if sites is not None:
         stmt = stmt.where(Mission.site_id.in_(sites))
     return {site: int(count) for site, count in auth.db.execute(stmt).all()}
+
+
+def margin_reliability(
+    revenue_status: str, cost_status: str, missions_without_contract: int
+) -> tuple[MarginStatus, MarginBound | None]:
+    """Fiabilité d'une marge calculée, et sens dans lequel la vraie valeur peut s'en écarter."""
+    revenue_missing = revenue_status != "COMPLETE" or missions_without_contract > 0
+    cost_missing = SEVERITY[cost_status] >= SEVERITY["PARTIAL"]
+    if revenue_missing and cost_missing:
+        return "PARTIAL", "UNKNOWN"
+    if revenue_missing:
+        return "PARTIAL", "AT_LEAST"
+    if cost_missing:
+        return "PARTIAL", "AT_MOST"
+    return ("ESTIMATED" if cost_status == "ESTIMATED" else "COMPLETE"), None
 
 
 def site_margins(
@@ -323,6 +370,8 @@ def site_margins(
         currency = rev_currency or cost_currency
         margin = percent = None
         reason = None
+        margin_status: MarginStatus = "INSUFFICIENT"
+        bound: MarginBound | None = None
         if revenue is None:
             reason = "revenu indisponible (tarif manquant, quantité non mesurée ou devises multiples)"
         elif cost_amount is None:
@@ -331,6 +380,7 @@ def site_margins(
             reason, currency = "devises différentes : aucune conversion", None
         else:
             margin = (revenue - cost_amount).quantize(CENT)
+            margin_status, bound = margin_reliability(status, cost_status, missing_contract)
             percent = (margin * 100 / revenue).quantize(CENT) if revenue else None
             if missing_contract:
                 reason = f"{missing_contract} mission(s) terminée(s) sans contrat : revenu non comptabilisé"
@@ -344,6 +394,8 @@ def site_margins(
                 currency=currency,
                 margin=margin,
                 margin_percent=percent,
+                margin_status=margin_status,
+                margin_bound=bound,
                 missions_without_contract=missing_contract,
                 not_comparable_reason=reason,
             )

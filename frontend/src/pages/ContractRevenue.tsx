@@ -14,11 +14,27 @@ const STATUS_LABEL: Record<Status, string> = {
   PARTIAL: "Partiel (minimum)",
   INSUFFICIENT: "Données insuffisantes",
 };
+const COST_LABEL: Record<string, string> = { ...STATUS_LABEL, ESTIMATED: "En partie estimé" };
 const STATUS_TONE: Record<Status, "ok" | "warn" | "bad"> = { COMPLETE: "ok", PARTIAL: "warn", INSUFFICIENT: "bad" };
 
 function amount(value: string | null | undefined, currency: string | null | undefined): string {
   if (value == null) return "—";
   return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(value))}${currency ? ` ${currency}` : ""}`;
+}
+
+type Margin = Schemas["SiteMargin"];
+const BOUND_TEXT: Record<NonNullable<Margin["margin_bound"]>, string> = {
+  AT_LEAST: "Minimum : une partie du revenu manque.",
+  AT_MOST: "Maximum : une partie du coût manque, la vraie marge est plus basse.",
+  UNKNOWN: "Provisoire : il manque du revenu et du coût.",
+};
+
+/** Vert ou rouge seulement si le signe de la marge est certain malgré les données manquantes. */
+function marginTone(s: Margin): "ok" | "warn" | "bad" {
+  const positive = Number(s.margin) >= 0;
+  if (s.margin_bound == null) return positive ? "ok" : "bad";
+  if (s.margin_bound === "AT_LEAST" && positive) return "ok";
+  return s.margin_bound === "AT_MOST" && !positive ? "bad" : "warn";
 }
 
 /**
@@ -44,7 +60,7 @@ export function ContractRevenueSection({ days }: { days: string }) {
         <h2>Revenus et marges</h2>
         <ExportButton
           run={async () => {
-            const header = ["Contrat", "Site", "Revenu", "Devise", "Statut", "Tonnes mesurées", "Heures mesurées", "Km mesurés", "Missions terminées", "Manques"];
+            const header = ["Contrat", "Site", "Revenu", "Devise", "Statut", "Tonnes mesurées", "Heures mesurées", "Km mesurés", "Missions terminées", "Rotations non pesées", "Manques"];
             const data = contracts.map((c) => [
               c.contract_reference,
               siteCode.get(c.site_id) ?? c.site_id,
@@ -55,6 +71,7 @@ export function ContractRevenueSection({ days }: { days: string }) {
               c.hours ?? "",
               c.km ?? "",
               c.missions_completed,
+              c.unweighed_rotations,
               c.missing.join(" | "),
             ]);
             downloadCsv(`revenus-${stamp()}.csv`, toCsv(header, data));
@@ -80,14 +97,19 @@ export function ContractRevenueSection({ days }: { days: string }) {
                   {amount(s.revenue, s.currency)}
                   <div className="small muted">{STATUS_LABEL[s.revenue_status]}</div>
                 </td>
-                <td>{amount(s.cost, s.currency)}</td>
+                <td>
+                  {amount(s.cost, s.currency)}
+                  <div className="small muted">{COST_LABEL[s.cost_status] ?? s.cost_status}</div>
+                </td>
                 <td>
                   {s.margin != null && (
-                    <Badge tone={Number(s.margin) >= 0 ? "ok" : "bad"}>
+                    <Badge tone={marginTone(s)}>
                       {amount(s.margin, s.currency)}
                       {s.margin_percent != null && ` (${s.margin_percent} %)`}
                     </Badge>
                   )}
+                  {s.margin_bound != null && <div className="small warn-text">{BOUND_TEXT[s.margin_bound]}</div>}
+                  {s.margin_status === "ESTIMATED" && <div className="small muted">Coût en partie estimé.</div>}
                   {s.not_comparable_reason && <div className="small muted">{s.not_comparable_reason}</div>}
                 </td>
               </tr>
@@ -127,6 +149,7 @@ export function ContractRevenueSection({ days }: { days: string }) {
         Revenu = tarif en vigueur × quantité mesurée (pesées valides, missions terminées, compteur relevé avant le départ
         et après la fin de mission, à 2 h près). Marge = revenus − coût complet des
         engins du site, sans conversion de devises ; les missions sans contrat ne sont pas valorisées.
+        Sous un tarif à la tonne, une rotation livrée sans pesée ne rapporte rien tant que sa pesée n'est pas saisie.
       </p>
     </section>
   );
