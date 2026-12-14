@@ -11,7 +11,9 @@ from app.core.errors import AppError
 
 T = TypeVar("T")
 
-_ETAG = re.compile(r'^(?:W/)?"(\d{1,9})"$')
+# Un proxy qui compresse la réponse suffixe l'ETag (Caddy : "7-zstd", Apache : "7-gzip") et le navigateur le
+# renvoie tel quel dans If-Match : la version reste la même, seul l'encodage du transport change.
+_ETAG = re.compile(r'^(?:W/)?"(\d{1,9})(?:-(?:gzip|zstd|br))?"$')
 
 
 class StrictModel(BaseModel):

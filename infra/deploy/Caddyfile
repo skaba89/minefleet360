@@ -3,7 +3,9 @@
 }
 
 {$MF_DOMAIN} {
-	encode gzip
+	# Pas de compression sur /api : elle suffixe les ETag ("7-zstd") que l'application renvoie dans If-Match.
+	@hors_api not path /api/*
+	encode @hors_api gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
