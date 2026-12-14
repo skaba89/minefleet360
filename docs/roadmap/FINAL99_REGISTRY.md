@@ -41,28 +41,30 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 |---|---|---|---|---|---|
 | P01-A Sécurité des affectations | FUSIONNÉ | Claude | `feature/final99-p01-a` | #936 | affectataire habilité sur le site ; prise en compte par l'affectataire seul. Fusionné `b2c44e5` |
 | P01-B Workflow industriel | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p01-b`, `-p01-c-completion` | #941, #945 | réaffectation, clôture justifiée, migration 0106, réaffectation à autrui depuis l'interface. Reste : échéances et escalade (délais à arbitrer), notifications (aucun canal) |
-| P01-C Concurrence et historique | FUSIONNÉ | Claude (agent) | `feature/final99-p01-c-completion` | #945 | état courant calculé sur tout l'historique, troncature annoncée, rejeu après révocation corrigé. Fusionné `0244a6e6` par le propriétaire. Reste : une anomalie ouverte depuis plus longtemps que la période affichée sort de l'écran IoT |
+| P01-C Concurrence et historique | FUSIONNÉ | Claude (agent) | `feature/final99-p01-c-completion` | #945, #993 | état courant calculé sur tout l'historique, troncature annoncée, rejeu après révocation corrigé. Fusionné `0244a6e6` par le propriétaire. Les anomalies ouvertes plus anciennes que la période affichée sont signalées et accessibles (#993) |
 | P01-D Qualification E2E | FUSIONNÉ | Claude | — | #956 | parcours navigateur d'une anomalie de roue, de la réception à la clôture |
 | P02-A Audit migration 0104 | FAIT (analyse) | Claude | — | — | 2 écarts : site de décision non lié à l'événement ; affectataire/acteur sans FK tenant vers `user_account`. RLS SELECT/INSERT et trigger append-only présents |
 | P02-B Migrations additives | FUSIONNÉ | Claude | `feature/final99-p02-b` | #937 | 0105 fusionnée `87a66fd` ; 0106 dans #941 |
 | P02-C Optimisation SQL | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p02-c-iot-sql`, `-p02-c-jit` | #950, #957 | observations 31 j de 497 à 27 ms ; tour de contrôle de 3,9 à 0,35 s pour 23 010 signaux fictifs (compilation JIT coupée). Réglages globaux à toute l'API. Reste : gros rapports des autres modules |
 | P02-D Préservation des données | EN TEST (partiel) | Claude | `-p02-b`, `-p01-b`, `-p11-b-restore-integrity` | #937, #941, #951 | allers-retours 0105 et 0106 ; contenu comparé après restauration dans #951. Pas encore exercé sur staging |
-| P03-A Centre d'alertes unifié | PR OUVERTE (lot partiel) | Claude | `feature/final99-p03-a-control-tower`, `-p03-a-more-sources`, `-p03-a-compliance-sources` | #948, #967 (fusionnées) | 15 sources en lecture seule (permis, habilitations et inspections non conformes sans suite ajoutés, écran ouvert aux RH), droits du module d'origine ; rejet des positions GPS refusées sur la fiche de l'engin. Reste : échéances proches ; assurances, quand Juridique enregistrera le remplacement d'une police |
+| P03-A Centre d'alertes unifié | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p03-a-control-tower`, `-p03-a-more-sources`, `-p03-a-compliance-sources` | #948, #967, #986 | 15 sources en lecture seule (permis, habilitations et inspections non conformes sans suite ajoutés, écran ouvert aux RH), droits du module d'origine ; rejet des positions GPS refusées sur la fiche de l'engin. Reste : échéances proches ; assurances, quand Juridique enregistrera le remplacement d'une police |
 | P03-B Supervision multi-sites | FUSIONNÉ | Claude | `feature/final99-p03-b-multisite`, `docs/final99-p03-b-concurrency` | #954, #966 | synthèse par site et fraîcheur des mesures ; accès simultanés mesurés (environ 8 lectures par seconde avec 3 processeurs, données fictives) |
 | P03-C Gestion des incidents | FUSIONNÉ | Claude | `feature/final99-p03-c-deadlines`, `-p03-c-pump-owner`, `-p03-c-alert-owner`, `-p03-c-reminders` | #970 à #974 | échéances des modules, filtre des retards, signaux personnels ; responsable des anomalies de pompe (migration 0108) ; alertes GPS et de stock rattachées à la personne qui les a prises en compte (#973). Rappels et escalades dans l'application (#974). Reste : délais à confirmer par un exploitant, réglage par client, envoi externe |
-| P03-D Tableau de bord d'exploitation | FUSIONNÉ | Claude | `feature/final99-p03-d-cockpit` | #969 | 9 indicateurs sur 7, 30 ou 90 jours, par les routes des écrans détaillés ; fiabilité 4 à 5 fois plus rapide. Reste : comparaison de périodes, objectifs, validation par un exploitant |
+| P03-D Tableau de bord d'exploitation | FUSIONNÉ | Claude | `feature/final99-p03-d-cockpit`, `-p03-d-compare` | #969, #988 | 9 indicateurs sur 7, 30 ou 90 jours, par les routes des écrans détaillés ; fiabilité 4 à 5 fois plus rapide. Comparaison à la période précédente (#988). Reste : objectifs, validation par un exploitant |
 | P04-A Ingestion complète | FUSIONNÉ | Claude | `feature/final99-p04-a-http-ingestion` | #946 | `POST /iot/telemetry/tpms`, désactivée par défaut, seuils obligatoires à l'activation. Reste : TPMS seulement ; aucun matériel physique |
 | P04-B Associations temporelles | FUSIONNÉ | Claude | `feature/final99-p04-b-wheel-bindings`, `-p04-b-bindings-ui` | #959, #962 | ouverture, clôture et remplacement ; historique conservé lors d'un transfert ; migration 0107 ; écran dans le registre IoT. Reste : pose antidatée de 7 jours à confirmer, aucun matériel physique |
-| P04-C Sécurité machine | FUSIONNÉ | Claude | `feature/final99-p04-c`, `-p04-a-http-ingestion` | #943, #946 | émission, rotation et révocation des identifiants. Reste : écran d'administration, arbitrage HSE sur les sociétés suspendues |
+| P04-C Sécurité machine | FUSIONNÉ | Claude | `feature/final99-p04-c`, `-p04-a-http-ingestion`, `-p04-c-credentials-ui` | #943, #946, #987 | émission, rotation et révocation des identifiants, avec leur écran (#987). Reste : arbitrage HSE sur les sociétés suspendues |
 | P04-D Adaptateurs industriels | BLOQUÉ (partiel) | — | — | — | qualification physique sans équipement ni spécification constructeur |
 | P05-B Qualité des données | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p05-b-data-quality`, `-p05-b-ui` | #952, #958 | 6 contrôles en lecture seule, sans score, et écran `/qualite-donnees`. Reste : historique, export, seuils par client |
 | P05-C Indicateurs industriels | FUSIONNÉ | Claude | `feature/final99-p05-c-indicators` | #968 | définitions dans `docs/INDICATORS.md` ; heures, tonnage et tonnes par heure identiques dans tous les modules. Reste : visibilité du tonnage dans les coûts (décision), validation par un exploitant |
-| P05-A, P05-D | NON COMMENCÉ | — | — | — | — |
+| P05-A Architecture des données | NON COMMENCÉ | — | — | — | — |
+| P05-D Catalogue des données | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p05-d-data-catalog` | #996 | 118 tables classées, données personnelles repérées, document vérifié contre la base en CI (`docs/DATA_CATALOG.md`). Reste : durées de conservation, purge des positions en quarantaine et des alertes, anonymisation (avis juridique et décision) |
 | P06-A Analyse statistique | NON COMMENCÉ | — | — | — | réutiliser `persisted_sensor_deviation` |
 | P06-B Maintenance prédictive | BLOQUÉ | — | — | — | critères de sortie (jeu physique représentatif, labels approuvés) tous `NOT_RUN` dans `docs/ops/C1_PREDICTIVE_DATA_READINESS.md` |
 | P06-C Intelligence carburant | FUSIONNÉE (lot partiel) | Claude | `feature/final99-p06-c-fuel-intelligence`, `-p06-c-gap-followup`, `-p06-c-workshop-link`, `-p06-c-low-consumption` | #975, #976, #982, #983 (fusionnées) | écarts de consommation de la flotte expliqués, engins non évalués annoncés ; suite donnée à un écart (migration 0109), demande de contrôle à l'atelier (migration 0110), consommations trop basses. Reste : validation par un exploitant |
-| P06-D | NON COMMENCÉ | — | — | — | aucune décision automatique de sécurité physique |
-| P07-A à P07-C | NON COMMENCÉ | — | — | — | — |
+| P06-D Passerelle IA DSIG | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p06-d-ai-gateway-client` | #992 | client coupé par défaut et synthèse de la qualité des données, avec texte calculé en secours (`docs/AI_GATEWAY.md`). Aucune décision automatique. Reste : accord d'activation, clé dédiée, échange réel en recette |
+| P07-A, P07-B Hors connexion et conflits | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p07-b-offline-conflicts` | #990 | saisies refusées conservées et relisibles, envoi depuis toutes les pages, page `/mes-saisies`, aucun écrasement automatique. Reste : tablettes partagées (décision), aucun téléphone physique |
+| P07-C | NON COMMENCÉ | — | — | — | — |
 | P07-D Résilience réseau | BLOQUÉ (partiel) | — | — | — | Android physique absent |
 | P08-A à P08-D | NON COMMENCÉ | — | — | — | — |
 | P09-A, P09-B Audit et design system | FUSIONNÉ | Claude (agent) | `feature/final99-p09-b-premium-ui` | #947 | onglets entiers à 390/768/1440 px, états vides et d'erreur homogènes |
@@ -70,26 +72,16 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P09-D Responsive et galerie | FUSIONNÉ | Claude (agent) | `feature/final99-p09-d`, `-p09-b-premium-ui` | #940, #947 | 16 écrans en CI, 24 avec #947. Panneau de revue des roues vide : aucune mesure physique fictive n'est créée |
 | P10-A Isolation RBAC/RLS | FUSIONNÉ | Claude | `feature/final99-p10-a`, `-p10-a-residuals` | #942, #949 | #949 : 404 hors portée dans le module minier, fuite d'existence d'un engin corrigée, audit de 15 écritures |
 | P10-B Sécurité applicative | FUSIONNÉ (lot partiel) | Claude | `feature/final99-p10-b-uploads`, `-p10-b-mfa-audit`, `-p10-b-upload-rate` | #955, #961, #963, #964 | téléversements hors de la boucle d'événements et bornés à 120 s ; liens de réinitialisation périmés au changement de mot de passe ; échecs du second facteur audités ; plafond de photos tenu. Sessions, MFA et échappement CSV relus. 30 envois par minute et par compte. Reste : test d'intrusion externe |
-| P10-C Protection GitHub | BLOQUÉ (lecture partielle) | Claude | — | — | constats ci-dessous ; modification = décision du propriétaire |
+| P10-C Protection GitHub | BLOQUÉ (lecture faite) | Claude | — | — | constats ci-dessous ; modification = décision du propriétaire |
 | P10-D Confidentialité | BLOQUÉ (partiel) | — | — | — | revue juridique guinéenne absente |
 | P11-B Restauration | FUSIONNÉ (partie locale) | Claude | `feature/final99-p11-b-restore-integrity` | #951 | contenu restauré comparé à la source ; altération d'une seule ligne détectée. Reste : coffre distant réel, second serveur, RPO/RTO |
 | P11-A, P11-C, P11-D | BLOQUÉ | — | — | — | accès et autorisation staging/OVH non fournis |
 | P12-A, P12-B | NON COMMENCÉ | — | — | — | tarifs non approuvés |
 | P12-C, P12-D | BLOQUÉ | — | — | — | 8 conditions GO pilote non levées |
 
-## P10-C — constats en lecture (13 décembre 2026)
+## P10-C — constats en lecture
 
-Avec le jeton de la session (`gh api`) :
-
-- dépôt **public** ;
-- `allow_auto_merge` : activé ; `delete_branch_on_merge` : désactivé ;
-- rulesets : aucun ;
-- protection de `main` : non lisible (403 « Resource not accessible by integration ») ;
-- alertes Dependabot : **désactivées** (403 explicite) ; mises à jour Dependabot configurées (`.github/dependabot.yml`) ;
-- secret scanning / code scanning : non lisibles avec ce jeton ;
-- un scan Gitleaks de l'historique tourne en CI (`Secret scanning (Git history)`, vert sur #936).
-
-Décisions à prendre par le propriétaire : visibilité du dépôt, activation des alertes Dependabot, protection de `main` (checks requis, interdiction du force-push), révocation des identifiants signalés antérieurement. Aucun paramètre n'a été modifié.
+Constats du 14 décembre 2026, protection de `main` comprise, et recommandations : `docs/audit/TRANSMISSION_CLAUDE_2026-12-14.md`. Aucun réglage n'a été modifié.
 
 ## Fichiers réservés
 
@@ -100,9 +92,9 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 | Migration 0111 | personne : numéro libre, révise 0110 | — |
 | `docs/roadmap/FINAL99_REGISTRY.md` | coordinateur | permanent |
 
-## Phase 3 — transmission (13 décembre 2026)
+## Transmission (phases 3 à 6, 14 décembre 2026)
 
-Base : `main` = `1ef830a0`, #936 à #985 fusionnées (dont dépendances #978 à #981, ETag derrière un proxy qui compresse #984, relevé de compteur obligatoire #985). Tête Alembic 0110.
+Base : `main` = `2a5d5ace`, #936 à #990 et #992 à #996 fusionnées (#996 juste après ce commit ; #991 fermée, remplacée par #992). Tête Alembic 0110. Rien n'est déployé.
 
 La CI complète a tourné sur chaque PR avant sa fusion : 9 contrôles verts sur 9.
 
@@ -119,13 +111,6 @@ python ../scripts/export_openapi.py --output /tmp/openapi.json
 
 **Piège des tests** : réinitialiser la base `*_test` avant une suite. Une révision minière `APPROVED` restante fait refuser le downgrade de la fixture et produit des centaines d'erreurs sans rapport avec le code.
 
-**Décisions du propriétaire**
-1. Durée maximale d'une pose de capteur antidatée (7 jours retenus).
-2. Réception des mesures IoT quand une société est suspendue (avis HSE).
-3. Seuils de roue approuvés, nécessaires pour activer la route IoT.
-4. Délais d'échéance et d'escalade des anomalies.
-5. Réglages GitHub du chapitre P10-C.
-
-**Prochaine action** : décider de la visibilité du tonnage dans les coûts.
+**Décisions du propriétaire** : 12 décisions, avec recommandation, dans `docs/audit/TRANSMISSION_CLAUDE_2026-12-14.md`. La réévaluation à 87/100 qui s'y trouve est une proposition.
 
 Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**, les 8 conditions terrain n'étant pas exécutées.
