@@ -13,6 +13,7 @@ from app.core.idempotency import claim, optional_idempotency_key
 from app.fuel import dashboard, service
 from app.fuel.consumption import consumption_review, vehicle_consumption
 from app.fuel.schemas import (
+    ConsumptionDirection,
     ConsumptionReviewOut,
     DecisionCreate,
     FuelConsumptionOut,
@@ -294,8 +295,19 @@ def review_consumption(
     page: Pagination,
     site_id: uuid.UUID | None = None,
     days: Annotated[int, Query(ge=7, le=90)] = 30,
+    include_reviewed: bool = False,
+    direction: ConsumptionDirection | None = None,
 ) -> ConsumptionReviewOut:
-    return ConsumptionReviewOut.model_validate(consumption_review(auth, page, site_id=site_id, days=days))
+    return ConsumptionReviewOut.model_validate(
+        consumption_review(
+            auth,
+            page,
+            site_id=site_id,
+            days=days,
+            include_reviewed=include_reviewed,
+            direction=direction,
+        )
+    )
 
 
 @router.post("/fuel/issues", response_model=FuelIssueOut, status_code=status.HTTP_201_CREATED)

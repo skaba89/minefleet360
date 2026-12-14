@@ -1106,6 +1106,7 @@ permissions:
       - { method: GET, path: /fuel/anomaly-cases, shape: collection, success: 200 }
       - { method: GET, path: "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events", shape: collection, success: 200 }
       - { method: GET, path: "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments", shape: collection, success: 200 }
+      - { method: GET, path: "/fuel/issues/{fuel_issue_id}/consumption-reviews", shape: collection, success: 200 }
     grants:
       TENANT_ADMIN: [TENANT]
       DIRECTION: [TENANT]
@@ -1120,6 +1121,7 @@ permissions:
       - { method: POST, path: "/fuel/pumps/{fuel_pump_id}/anomaly-cases", shape: item, success: 201 }
       - { method: POST, path: "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events", shape: item, success: 201 }
       - { method: POST, path: "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments", shape: item, success: 201 }
+      - { method: POST, path: "/fuel/issues/{fuel_issue_id}/consumption-reviews", shape: item, success: 201 }
       - { method: GET, path: "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignees", shape: item, success: 200 }
     audit: { action: fuel.pump.anomaly.event }
     grants:

@@ -297,6 +297,9 @@ class FuelStockAlertOut(BaseModel):
     resolution_balance_liters: Decimal | None
 
 
+ConsumptionDirection = Literal["HIGH", "LOW"]
+
+
 class FuelConsumptionOut(BaseModel):
     fuel_issue_id: uuid.UUID
     vehicle_id: uuid.UUID
@@ -314,18 +317,51 @@ class FuelConsumptionOut(BaseModel):
     comparison_median_rate: Decimal | None
     comparison_interval_count: int
     is_anomaly: bool
+    # Sens de l'écart ; None : dans la référence, ou non évaluable (référence absente).
+    direction: ConsumptionDirection | None
 
 
 # Points factuels à vérifier d'abord ; aucun ne désigne une cause ni une personne.
 ConsumptionCheck = Literal[
     "UNMETERED_FILL",  # au moins un ravitaillement sans relevé de compteur dans la période
     "SHORT_INTERVAL",  # progression du compteur inférieure à la moitié de l'habituelle : taux peu fiable
-    "REPEATED",  # la période précédente du même engin dépassait déjà sa référence
+    "LONG_INTERVAL",  # progression supérieure au double : compteur ou plein manquant à vérifier
+    "REPEATED",  # la période précédente du même engin était déjà en écart dans le même sens
 ]
 
 
+# Aucun classement n'accuse : l'outil constate, une personne vérifie.
+ConsumptionOutcome = Literal["EXPLAINED", "DATA_ERROR", "MECHANICAL_CHECK", "MONITOR"]
+
+
+class ConsumptionGapReview(BaseModel):
+    """Dernière vérification ; son commentaire et son auteur sont dans l'historique (`fuel.anomaly.read`)."""
+
+    fuel_consumption_review_id: uuid.UUID
+    outcome: ConsumptionOutcome
+    reviewed_at: datetime
+    # Le calcul a changé depuis : l'écart est à vérifier de nouveau.
+    outdated: bool
+
+
+class FuelGapRef(StrictModel):
+    """Écart de consommation : ravitaillement qui termine la période, et compteur utilisé."""
+
+    fuel_issue_id: uuid.UUID
+    meter_kind: MeterKind
+
+
+class ConsumptionGapOrder(BaseModel):
+    """Dernière demande à l'atelier ; l'ordre lui-même demande `maintenance.work_order.read` sur son site."""
+
+    linked_at: datetime
+    work_order_id: uuid.UUID | None
+    number: int | None
+    status: str | None
+
+
 class ConsumptionGapOut(FuelConsumptionOut):
-    # Litres au-delà de la consommation de référence sur la même progression du compteur.
+    # Litres servis moins ceux de la référence sur la même progression : négatif si trop bas.
     excess_liters: Decimal
     excess_percent: Decimal
     usual_meter_delta: Decimal
@@ -333,6 +369,8 @@ class ConsumptionGapOut(FuelConsumptionOut):
     unmetered_fill_count: int
     consecutive_count: int
     checks: list[ConsumptionCheck]
+    review: ConsumptionGapReview | None
+    work_order: ConsumptionGapOrder | None
 
 
 class ConsumptionReviewOut(Page[ConsumptionGapOut]):
@@ -340,6 +378,8 @@ class ConsumptionReviewOut(Page[ConsumptionGapOut]):
 
     period_start_at: datetime
     period_end_at: datetime
+    # Écarts sans action restante dans la période, masqués sauf demande contraire.
+    reviewed_count: int
     vehicles_assessed: int
     # Au moins une période calculée, mais moins de trois périodes précédentes comparables.
     vehicles_insufficient_history: int

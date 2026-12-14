@@ -519,7 +519,7 @@ export function FuelPage() {
         </DataState>
       </div>
 
-      {canRead && <ConsumptionReview siteId={siteId} timezoneOf={timezoneOf} onOpen={(id) => { setVehicleId(id); setConsumptionMeter(""); setConsumptionPage(1); consumptionRef.current?.focus(); }} />}
+      {canRead && <ConsumptionReview siteId={siteId} timezoneOf={timezoneOf} canRead={(site) => can(me.grants, "fuel.anomaly.read", site)} canManage={(site) => can(me.grants, "fuel.anomaly.manage", site)} canRequest={(site) => can(me.grants, "maintenance.work_order.request", site)} onOpen={(id) => { setVehicleId(id); setConsumptionMeter(""); setConsumptionPage(1); consumptionRef.current?.focus(); }} />}
 
       <div className="card" ref={consumptionRef} tabIndex={-1}>
         <div className="page-head"><div><h2>Consommation des véhicules</h2><p className="muted">Calculée entre deux pleins complets approuvés ; les ravitaillements intermédiaires sont additionnés.</p></div>
@@ -534,11 +534,11 @@ export function FuelPage() {
                 <td>{FUEL_TYPES[row.fuel_type]}</td><td>{number(row.meter_delta)} {row.meter_kind === "ODOMETER" ? "km" : "h"}</td><td>{liters(row.fuel_liters)}</td>
                 <td>{number(row.rate_liters_per_unit)} {row.meter_kind === "ODOMETER" ? "L/100 km" : "L/h"}</td>
                 <td>{row.comparison_median_rate === null ? "Historique insuffisant" : `${number(row.comparison_median_rate)} ${row.meter_kind === "ODOMETER" ? "L/100 km" : "L/h"} · ${row.comparison_interval_count} périodes`}</td>
-                <td><Badge tone={row.is_anomaly ? "warn" : row.comparison_median_rate === null ? "neutral" : "ok"}>{row.is_anomaly ? "À examiner" : row.comparison_median_rate === null ? "Non évaluable" : "Dans la référence"}</Badge></td>
+                <td><Badge tone={row.is_anomaly ? "warn" : row.comparison_median_rate === null ? "neutral" : "ok"}>{row.is_anomaly ? `À examiner : trop ${row.direction === "LOW" ? "basse" : "haute"}` : row.comparison_median_rate === null ? "Non évaluable" : "Dans la référence"}</Badge></td>
               </tr>)}</tbody>
             </table><Pager page={consumptionPage} pageSize={PAGE_SIZE} total={consumption.data?.total ?? 0} onPage={setConsumptionPage} />
           </DataState>
-          <p className="muted small">Un écart supérieur à 1,5× la médiane des périodes comparables précédentes (au moins 3) est signalé « à examiner ». C'est un indicateur de contrôle, pas une conclusion de fraude.</p>
+          <p className="muted small">Une consommation plus de 1,5 fois au-dessus ou en dessous de la médiane des périodes comparables précédentes (au moins 3) est signalée « à examiner ». C'est un indicateur de contrôle, pas une conclusion de fraude.</p>
         </>}
       </div>
 
