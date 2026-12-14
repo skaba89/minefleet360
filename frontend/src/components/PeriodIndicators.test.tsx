@@ -4,11 +4,11 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ApiError, read, type Schemas } from "../api/client";
-import { costFigure, cycleFigure, PeriodIndicators } from "./PeriodIndicators";
+import { costFigure, cycleFigure, evolution, PeriodIndicators } from "./PeriodIndicators";
 
 let role = "OPS_MANAGER";
 vi.mock("../auth/AuthContext", () => ({
-  useMe: () => ({ workspace_code: "t", user_account_id: "u1", grants: [{ role_code: role, scope_type: "TENANT", site_id: null }] }),
+  useMe: () => ({ workspace_code: "t", user_account_id: "u1", timezone: "Africa/Conakry", grants: [{ role_code: role, scope_type: "TENANT", site_id: null }] }),
 }));
 vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: null, sites: [] }) }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), read: vi.fn() }));
@@ -98,7 +98,50 @@ it("ne mélange pas les devises et signale un coût incomplet", () => {
   expect(costFigure([none])).toEqual({ detail: "Aucune dépense enregistrée" });
   expect(costFigure([unvalued, none]).value).toBeUndefined();
   expect(costFigure([site({}), site({ currency: "EUR" })]).value).toBeUndefined();
-  expect(costFigure([site({}), none])).toEqual({ value: "100 GNF", detail: "Dépenses enregistrées" });
+  expect(costFigure([site({}), none])).toEqual({ value: "100 GNF", detail: "Dépenses enregistrées", raw: 100, unit: "GNF", digits: 0 });
+  expect(costFigure([site({}), unvalued]).raw).toBeUndefined();
   expect(costFigure([site({}), unvalued]).detail).toContain("Minimum");
   expect(cycleFigure([])).toEqual({ detail: "Aucune rotation terminée" });
+});
+
+it("compare à la période précédente, contiguë et de même durée, seulement à la demande", async () => {
+  const earlier = { ...totals, availability_percent: "93.00", mtbf_hours: null, failures: 0, tonnes_per_operating_hour: "40.00" };
+  const asked: Record<string, [string, string][]> = {};
+  vi.mocked(read).mockImplementation((async (path: string, options: { query: Record<string, string> }) => {
+    const { from, to, period_start, period_end } = options.query;
+    const range: [string, string] = [(from ?? period_start)!, (to ?? period_end)!];
+    const nth = (asked[path] ??= []).push(range);
+    if (nth === 2 && path === "/maintenance/reliability") return { tonnage_visible: true, totals: earlier };
+    if (nth === 2 && path === "/fuel/dashboard") return { distributed_liters: "1000" };
+    if (nth === 2 && path === "/dispatch-indicators") throw new Error("indisponible");
+    return replies[path];
+  }) as never);
+  show();
+  await waitFor(() => expect(tile("Coût d'exploitation").textContent).toMatch(/GNF/));
+  expect(paths()).toHaveLength(5);
+  fireEvent.click(screen.getByLabelText("Comparer à la période précédente"));
+  await waitFor(() => expect(tile("Disponibilité technique").textContent).toContain("+2 point(s) (avant : 93 %)"));
+  expect(tile("Temps moyen entre pannes").textContent).toContain("Période précédente : aucune panne signalée");
+  expect(tile("Productivité").textContent).toContain("−5,8 t/h, −14,5 % (avant : 40 t/h)");
+  await waitFor(() => expect(tile("Carburant distribué").textContent).toContain("+500 L, +50 %"));
+  await waitFor(() => expect(tile("Temps de rotation").textContent).toContain("Période précédente indisponible"));
+  // La qualité des données contrôle l'état présent : elle n'est pas relue pour le passé.
+  expect(asked["/data-quality/report"]).toHaveLength(1);
+  expect(tile("Données à vérifier").textContent).toContain("Constat actuel, sans comparaison");
+  for (const path of ["/maintenance/reliability", "/dispatch-indicators", "/fuel/dashboard", "/costs/vehicles"]) {
+    const [current, previous] = asked[path]!;
+    expect(previous![1]).toBe(current![0]);
+    expect(Date.parse(previous![1]) - Date.parse(previous![0])).toBe(Date.parse(current![1]) - Date.parse(current![0]));
+  }
+});
+
+it("n'invente pas d'évolution sans référence valide", () => {
+  const liters = (raw: number) => ({ value: `${raw} L`, raw, unit: "L", digits: 0, detail: "" });
+  expect(evolution(liters(5), { detail: "Aucune sortie" })).toBe("Période précédente : aucune sortie");
+  expect(evolution({ detail: "Aucune sortie" }, liters(5))).toBe("Pas de comparaison (avant : 5 L)");
+  expect(evolution({ value: "9 GNF", detail: "Minimum" }, { value: "5 GNF", raw: 5, unit: "GNF", detail: "" })).toContain("données incomplètes");
+  expect(evolution({ value: "9 EUR", raw: 9, unit: "EUR", detail: "" }, { value: "5 GNF", raw: 5, unit: "GNF", detail: "" })).toContain("unités différentes");
+  // Référence nulle : écart absolu seulement. Écart nul : sans signe.
+  expect(evolution(liters(5), liters(0))).toBe("+5 L (avant : 0 L)");
+  expect(evolution(liters(5), liters(5))).toBe("0 L, 0 % (avant : 5 L)");
 });
