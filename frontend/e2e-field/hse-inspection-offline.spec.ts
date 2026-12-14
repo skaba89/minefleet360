@@ -129,7 +129,8 @@ async function waitForOfflineInspectionReady(page: Page, templateName: string): 
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
-  await page.waitForFunction(
+  // `waitForFunction` n'attend pas une condition asynchrone (voir hse-offline.spec.ts).
+  await expect.poll(() => page.evaluate(
     async (expectedTemplate) => {
       if (!navigator.serviceWorker.controller) return false;
       const shell = await caches.match("/index.html");
@@ -147,8 +148,7 @@ async function waitForOfflineInspectionReady(page: Page, templateName: string): 
         && age >= 0 && age <= 7 * 24 * 3600 * 1000;
     },
     templateName,
-    { timeout: 20_000 },
-  );
+  ), { timeout: 20_000 }).toBe(true);
 }
 
 test("ouverture de l'application sans réseau : inspection depuis le kit puis synchronisation unique", async ({
