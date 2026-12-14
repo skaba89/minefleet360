@@ -96,6 +96,27 @@ it("nomme les échéances, pneus, documents, actions HSE et positions refusées"
   expect(within(cards[1]!).getByRole("link").textContent).toBe("Ouvrir la fiche du pneu");
 });
 
+it("nomme les titres de conducteurs échus et les inspections sans suite", async () => {
+  const driver = { category: "DRIVER", nature: "DEADLINE", state: "UNTRACKED", source_state: "EXPIRED", vehicle_id: null, vehicle_fleet_number: null, reference: "MAT-0007", due_at: "2026-12-11T00:00:00Z", link: "/conducteurs/d1" } as const;
+  reply([
+    signal({ ...driver, source: "DRIVER_LICENSE", signal_id: "l1", code: "C" }),
+    signal({ ...driver, source: "DRIVER_QUALIFICATION", signal_id: "q1", code: "DRIVING_AUTHORIZATION" }),
+    signal({ source: "HSE_INSPECTION", signal_id: "i1", category: "HSE", nature: "DECLARED_STATUS", code: "INSPECTION_FAILED", reference: "INS-000003", source_state: "FAIL", link: "/hse/inspections/i1", responsible: { status: "UNASSIGNED", user_id: null, display_name: null } }),
+  ]);
+  show();
+  const cards = within(await screen.findByRole("list", { name: "Signaux ouverts" })).getAllByRole("listitem");
+  expect(cards.map((c) => within(c).getByRole("heading").textContent)).toEqual([
+    "Permis échu : catégorie C",
+    "Habilitation échue : Habilitation de conduite",
+    "Inspection non conforme (critique), sans suite enregistrée",
+  ]);
+  expect(cards[0]!.textContent).toContain("MAT-0007");
+  expect(cards[0]!.textContent).toContain("Échéance (site)10/12/2026É");
+  expect(within(cards[1]!).getByRole("link").getAttribute("href")).toBe("/conducteurs/d1");
+  expect(within(cards[2]!).getByText("(Non conforme (critique))")).toBeTruthy();
+  expect(within(cards[2]!).getByText("Aucun responsable désigné")).toBeTruthy();
+});
+
 it("montre l'échéance du module et filtre les retards", async () => {
   reply([
     signal({ source: "WORK_ORDER", signal_id: "o1", category: "MAINTENANCE", nature: "DECLARED_INCIDENT", code: "BRAKES", due_at: "2026-12-12T16:30:00Z", overdue: true }),
@@ -187,7 +208,7 @@ it("affiche le chargement puis l'erreur, jamais un total à zéro", async () => 
 });
 
 it("refuse la page à un rôle sans aucune source, sans appel", () => {
-  grants = [{ role_code: "HR", scope_type: "TENANT", site_id: null }];
+  grants = [{ role_code: "DRIVER", scope_type: "SITE", site_id: "s1" }];
   show();
   expect(screen.getByRole("alert").textContent).toContain("Vous n'avez pas accès à cette page.");
   expect(read).not.toHaveBeenCalled();

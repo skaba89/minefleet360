@@ -7,7 +7,9 @@ import {
   HSE_CATEGORY,
   HSE_SEVERITY,
   HSE_STATUS,
+  HSE_RESULT,
   label,
+  QUALIFICATION_TYPES,
   SYMPTOMS,
   TYRE_ALERTS,
   TYRE_STATUS,
@@ -34,6 +36,9 @@ export const SOURCE: Record<Signal["source"], string> = {
   VEHICLE_DOCUMENT: "Documents d'engins échus",
   HSE_ACTION: "Actions HSE en retard",
   GPS_QUARANTINE: "Positions GPS en quarantaine",
+  DRIVER_LICENSE: "Permis échus",
+  DRIVER_QUALIFICATION: "Habilitations échues",
+  HSE_INSPECTION: "Inspections non conformes sans suite",
 };
 
 export const CATEGORY: Record<Signal["category"], string> = {
@@ -43,6 +48,7 @@ export const CATEGORY: Record<Signal["category"], string> = {
   MAINTENANCE: "Maintenance et immobilisation",
   HSE: "Sécurité (HSE)",
   DOCUMENT: "Documents",
+  DRIVER: "Conducteurs",
 };
 
 export const NATURE: Record<Signal["nature"], string> = {
@@ -78,6 +84,7 @@ const CODE: Record<string, string> = {
   APPROVED_ISSUES_EXCEED_METER_VOLUME: "Sorties approuvées supérieures au compteur de pompe",
   LOW_STOCK: "Stock sous le seuil",
   ACTION_OVERDUE: "Action corrective en retard",
+  INSPECTION_FAILED: "Inspection non conforme (critique), sans suite enregistrée",
   FUTURE_TIMESTAMP: "Positions refusées : horloge du traceur en avance",
 };
 
@@ -110,6 +117,9 @@ const LINK: Record<Signal["source"], string> = {
   VEHICLE_DOCUMENT: "Ouvrir la fiche de l'engin",
   HSE_ACTION: "Ouvrir le dossier HSE",
   GPS_QUARANTINE: "Ouvrir la fiche de l'engin",
+  DRIVER_LICENSE: "Ouvrir la fiche du conducteur",
+  DRIVER_QUALIFICATION: "Ouvrir la fiche du conducteur",
+  HSE_INSPECTION: "Ouvrir l'inspection",
 };
 
 /** Signal que personne n'a pris en compte dans les délais (docs/CONTROL_TOWER.md). */
@@ -128,8 +138,7 @@ const DUE_TRIGGER: Record<string, string> = {
 /** Échéance du module : une date limite (document, entretien, action HSE) est échue le lendemain à 0 h, heure du site. */
 export function dueText(s: Signal, timeZone: string): string {
   if (!s.due_at) return "Aucune date enregistrée";
-  const dated = s.source === "VEHICLE_DOCUMENT" || s.source === "MAINTENANCE_DUE" || s.source === "HSE_ACTION";
-  if (!dated) return formatDateTime(s.due_at, timeZone);
+  if (s.nature !== "DEADLINE") return formatDateTime(s.due_at, timeZone);
   return formatDateTime(new Date(Date.parse(s.due_at) - 1).toISOString(), timeZone).split(" ")[0]!;
 }
 
@@ -149,6 +158,10 @@ export function signalTitle(s: Signal): string {
       return `Pneu : ${label(TYRE_ALERTS, s.code)}`;
     case "VEHICLE_DOCUMENT":
       return `Document échu : ${label(DOCUMENT_TYPES, s.code)}`;
+    case "DRIVER_LICENSE":
+      return `Permis échu : catégorie ${s.code}`;
+    case "DRIVER_QUALIFICATION":
+      return `Habilitation échue : ${label(QUALIFICATION_TYPES, s.code)}`;
     default:
       return label(CODE, s.code);
   }
@@ -169,6 +182,7 @@ export function signalState(s: Signal): string {
   if (s.source === "HSE_INCIDENT") return label(HSE_STATUS, s.source_state);
   if (s.source === "VEHICLE_IMMOBILIZED") return label(VEHICLE_STATUS, s.source_state);
   if (s.source === "TYRE_ALERT") return label(TYRE_STATUS, s.source_state);
+  if (s.source === "HSE_INSPECTION") return label(HSE_RESULT, s.source_state);
   return label(SOURCE_STATE, s.source_state);
 }
 

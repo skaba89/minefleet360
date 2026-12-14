@@ -22,8 +22,21 @@ signal renvoie.
 | `VEHICLE_DOCUMENT` | `fleet.document.read` | Échéance | document échu d'un engin en service, sans document du même type en vigueur | aucune | non suivi | oui |
 | `HSE_ACTION` | `hse.incident.read` | Échéance | action corrective `OPEN` dont l'échéance est dépassée | aucune | porteur de l'action | celui de l'incident ou de l'inspection |
 | `GPS_QUARANTINE` | `fleet.gps.manage` | Anomalie technique | positions refusées encore `PENDING`, **un signal par traceur** | aucune | non suivi | oui |
+| `DRIVER_LICENSE` | `workforce.driver_license.read` | Échéance | permis échu d'un conducteur en poste, non renouvelé dans sa catégorie | aucune | non suivi | sans objet (matricule du conducteur) |
+| `DRIVER_QUALIFICATION` | `workforce.driver_qualification.read` | Échéance | habilitation échue d'un conducteur en poste, non reconduite | aucune | non suivi | sans objet (matricule du conducteur) |
+| `HSE_INSPECTION` | `hse.inspection.read` | État déclaré | inspection en échec critique **restée sans suite** (voir ci-dessous) | aucune | aucun désigné | si l'inspection porte sur un engin |
 
-Échéances des documents et des actions : jour local du site, comme dans leurs modules. L'alerte de pneu est recalculée
+**Conducteurs** : la tour n'affiche que le matricule, jamais le nom ni le numéro de permis. Le renouvellement suit la
+règle de l'écran des échéances du module Conducteurs : seule l'échéance la plus lointaine d'une même lignée compte ; une
+habilitation reconduite sans date de fin solde aussi l'ancienne. Les
+conducteurs inactifs sont écartés. Un titre suspendu ou retiré n'est pas une échéance : il n'apparaît pas.
+
+**Inspections** : une inspection est en ajout seul, elle ne peut donc pas être « clôturée ». Elle quitte la tour quand une
+action corrective non annulée lui est rattachée (son retard est alors suivi par `HSE_ACTION`), ou quand une inspection
+ultérieure du même engin avec la même checklist est conforme. Une zone de travail n'a pas d'identifiant : seule une action
+corrective solde son inspection. Cet affichage n'autorise ni n'interdit l'usage de l'engin.
+
+Échéances des documents, des titres de conducteurs et des actions : jour local du site, comme dans leurs modules. L'alerte de pneu est recalculée
 à la lecture avec les seuils du module ; un test vérifie que les deux calculs donnent le même résultat.
 
 La quarantaine se traite sur la fiche de l'engin : les positions en attente y sont listées et rejetées avec un motif.
@@ -34,7 +47,8 @@ La quarantaine se traite sur la fiche de l'engin : les positions en attente y so
 - **Anomalie technique** : règle automatique déclenchée par la mesure d'un équipement, à examiner par une personne.
 - **Incident déclaré** : panne ou événement déclaré par une personne.
 - **Échéance** : date ou compteur atteint ou dépassé. Elle ne prouve pas une panne.
-- **État déclaré** : statut saisi sur l'engin. Son motif peut être un entretien prévu : le classer en incident serait faux.
+- **État déclaré** : statut d'un engin ou constat d'inspection saisi par une personne. Le motif peut être un entretien
+  prévu : le classer en incident serait faux.
 
 **Aucun signal n'est une alarme certifiée.** Les criticités sont celles des modules, jamais converties ni
 complétées : « Haute » (atelier) et « Élevée » (HSE) partagent le code `HIGH` sans être déclarées équivalentes.
@@ -67,11 +81,11 @@ Le champ `sources` de la réponse décrit la couverture réelle :
 |---|---|
 | Atelier | remise en service prévue, saisie à l'approbation ou à l'affectation |
 | Entretien | date de l'échéance ; aucune si elle porte sur un compteur |
-| Action HSE, document | date limite, échue le lendemain à 0 h, heure du site |
+| Action HSE, document, permis, habilitation | date limite, échue le lendemain à 0 h, heure du site |
 | Pneu | contrôle périodique dépassé seulement |
 
 `overdue` compare cette échéance à l'instant de lecture ; `overdue_only=true` ne garde que les retards. Les alertes
-GPS, revues de roue, anomalies et stocks de carburant et incidents HSE n'enregistrent aucune échéance : l'écran le dit
+GPS, revues de roue, anomalies et stocks de carburant, incidents et inspections HSE n'enregistrent aucune échéance : l'écran le dit
 (« Aucune date enregistrée ») et **ils n'apparaissent pas dans le filtre des retards, même anciens**. Les rappels
 ci-dessous s'en chargent, sans leur inventer d'échéance.
 
@@ -126,8 +140,9 @@ le GPS et les roues, date de la dernière mesure encore conservée.
 
 ## Limites
 
-- Non couverts : documents proches de l'échéance, permis et habilitations des conducteurs, polices d'assurance,
-  actions HSE réalisées en attente de vérification, inspections HSE non conformes.
+- Non couverts : échéances proches (documents, permis, habilitations), actions HSE réalisées en attente de vérification.
+- Polices d'assurance non couvertes : le module n'enregistre pas quelle police en remplace une autre. La tour devrait
+  soit garder à jamais les anciennes polices, soit masquer un vrai défaut de couverture. À traiter d'abord dans Juridique.
 - Une échéance d'entretien n'apparaît qu'une fois enregistrée par l'évaluation de l'atelier ; la tour ne la calcule pas.
 - Un ancien document échu reste listé tant qu'il n'est ni remplacé ni retiré, comme dans l'écran des échéances.
 - Un document renouvelé par un document encore valable disparaît ici, même si ce dernier échoit bientôt.

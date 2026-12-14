@@ -1749,6 +1749,8 @@ permissions:
       DIRECTION: [TENANT]
       OPS_MANAGER: [TENANT, SITE]
       DISPATCHER: [SITE]
+      # Permis et habilitations échus seulement : données qu'il lit déjà dans Conducteurs.
+      HR: [TENANT, SITE]
       WORKSHOP_CHIEF: [TENANT, SITE]
       MECHANIC: [TENANT, SITE]
       STOREKEEPER: [TENANT, SITE]
