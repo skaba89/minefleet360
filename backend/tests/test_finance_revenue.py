@@ -229,3 +229,4 @@ def test_site_margin_carries_its_reliability(client: TestClient, w: World, api: 
     _trip(client, w, None)
     (site,) = [s for s in _report(client, finance)["sites"] if s["site_id"] == str(w.t.sites["S1"])]
     assert (site["margin_status"], site["margin_bound"]) == ("PARTIAL", "AT_LEAST")
+    assert site["revenue_status"] == "PARTIAL"  # jamais « complet » quand une mission n'a pas de contrat

@@ -13,6 +13,8 @@ class SiteSpec:
     code: str
     name: str
     site_type: str  # MINE, PORT, DEPOT, WORKSHOP… (contrainte de la table site)
+    # Tarif FICTIF du contrat de transport du site (GNF par tonne pesée), choisi pour une marge lisible.
+    tonne_price_gnf: int
 
 
 @dataclass(frozen=True)
@@ -43,8 +45,8 @@ TENANTS: tuple[TenantSpec, ...] = (
         code="demo-bauxite",
         legal_name="DEMO — Bauxite Guinée Operations",
         sites=(
-            SiteSpec("BOKE-MINE", "Mine fictive de Boké (DEMO)", "MINE"),
-            SiteSpec("BOFFA-PORT", "Terminal fictif de Boffa (DEMO)", "PORT"),
+            SiteSpec("BOKE-MINE", "Mine fictive de Boké (DEMO)", "MINE", 45_000),
+            SiteSpec("BOFFA-PORT", "Terminal fictif de Boffa (DEMO)", "PORT", 16_000),
         ),
         material=("BAUX", "Bauxite"),
         waste=("STER", "Stérile"),
@@ -60,7 +62,7 @@ TENANTS: tuple[TenantSpec, ...] = (
     TenantSpec(
         code="demo-or-hg",
         legal_name="DEMO — Mines Aurifères de Haute-Guinée",
-        sites=(SiteSpec("SIGUIRI-MINE", "Mine fictive de Siguiri (DEMO)", "MINE"),),
+        sites=(SiteSpec("SIGUIRI-MINE", "Mine fictive de Siguiri (DEMO)", "MINE", 42_000),),
         material=("MIN-OR", "Minerai aurifère"),
         waste=("STER", "Stérile"),
         fleet=(
@@ -76,8 +78,8 @@ TENANTS: tuple[TenantSpec, ...] = (
         code="demo-tlm",
         legal_name="DEMO — Transport & Logistique Minière",
         sites=(
-            SiteSpec("KAMSAR-DEPOT", "Dépôt fictif de Kamsar (DEMO)", "DEPOT"),
-            SiteSpec("CONAKRY-ATELIER", "Atelier fictif de Conakry (DEMO)", "WORKSHOP"),
+            SiteSpec("KAMSAR-DEPOT", "Dépôt fictif de Kamsar (DEMO)", "DEPOT", 30_000),
+            SiteSpec("CONAKRY-ATELIER", "Atelier fictif de Conakry (DEMO)", "WORKSHOP", 30_000),
         ),
         material=("BAUX", "Bauxite"),
         waste=("REMB", "Remblai"),

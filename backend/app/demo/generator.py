@@ -2,7 +2,8 @@
 
 Principes (docs/DEMO_DATA_ARCHITECTURE.md) :
 - chaque objet est créé par le SERVICE applicatif, sous l'identité du compte DEMO qui porte la permission
-  (matrice d'autorisations réelle) : aucun INSERT direct, aucune désactivation de RLS ;
+  (matrice d'autorisations réelle) : aucun INSERT direct, aucune désactivation de RLS
+  (seule exception, documentée : l'approbation SIMULÉE des contrats fictifs, `app.demo.contracts`) ;
 - l'historique est simulé avec une horloge figée que l'on avance (FrozenClock) : les contrôles d'antidatage,
   d'échéance et d'éligibilité s'appliquent comme en exploitation ;
 - déterministe : même graine + même date d'ancrage = mêmes objets, mêmes valeurs, même chronologie ;
@@ -30,6 +31,7 @@ from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
 from app.demo.catalog import FIRST_NAMES, LAST_NAMES, PROFILES, SITE_ROLES, TENANT_ROLES, Profile, TenantSpec
 from app.demo.catalog import TENANTS as CATALOG
+from app.demo.contracts import ContractsMixin
 from app.demo.gps import GpsMixin
 from app.demo.guards import ensure_demo_database
 from app.demo.runtime import as_actor, call
@@ -134,7 +136,7 @@ _as = as_actor
 _call = call
 
 
-class _TenantBuilder(ValuationMixin, GpsMixin):
+class _TenantBuilder(ValuationMixin, GpsMixin, ContractsMixin):
     """Construit UNE société DEMO et son historique simulé."""
 
     def __init__(
@@ -216,6 +218,7 @@ class _TenantBuilder(ValuationMixin, GpsMixin):
                 self._invite(admin, role, site.code)
 
         self._references()
+        self.contracts_setup()
         self._fleet()
         self._workforce_and_assignments()
         self._fuel_setup()
@@ -510,6 +513,7 @@ class _TenantBuilder(ValuationMixin, GpsMixin):
                 origin_location_id=points["load"],
                 destination_location_id=points["dump"],
                 material_id=self.materials[self.spec.material[0]],
+                contract_id=self.contracts[site],
                 planned_start=begin,
                 due_at=begin + timedelta(hours=10),
                 planned_rotations=self.rng.randint(*self.profile.rotations_per_mission),
@@ -551,6 +555,7 @@ class _TenantBuilder(ValuationMixin, GpsMixin):
                 origin_location_id=points["load"],
                 destination_location_id=points["dump"],
                 material_id=self.materials[self.spec.material[0]],
+                contract_id=self.contracts[site],
                 planned_start=begin,
                 due_at=begin + timedelta(hours=10),
                 planned_rotations=rotations,

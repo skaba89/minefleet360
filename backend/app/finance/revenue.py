@@ -367,6 +367,8 @@ def site_margins(
         cost_currency = cost.currency if cost else None
         cost_status = cost.total_status if cost else "COMPLETE"
         missing_contract = int(uncontracted.get(site_id, 0))
+        if missing_contract and status == "COMPLETE":
+            status = "PARTIAL"  # le revenu des missions sans contrat n'est pas connu : c'est un minimum
         currency = rev_currency or cost_currency
         margin = percent = None
         reason = None

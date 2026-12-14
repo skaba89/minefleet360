@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 
 from app.core.clock import SystemClock
 from app.core.db import new_session
@@ -18,7 +18,9 @@ from app.costs import service as costs
 from app.costs.models import LabourRate
 from app.demo.catalog import TENANTS
 from app.dispatch import weighing
-from app.dispatch.models import Rotation, WeighingTicket, WeighingTicketDecision
+from app.dispatch.models import Mission, Rotation, WeighingTicket, WeighingTicketDecision
+from app.finance import revenue
+from app.finance.models import ContractTariff
 from app.fleet import gps_history
 from app.fleet.gps_models import FleetGpsPosition
 from app.fleet.models import Vehicle
@@ -80,9 +82,23 @@ def verify_demo(anchor: date | None = None) -> list[Check]:
         checks.extend(_fuel_balances(spec.code, tenant.tenant_id))
         checks.extend(_breakdowns_immobilize(spec.code, tenant.tenant_id))
         checks.extend(_costs_recomputed(spec.code, tenant.tenant_id, anchor))
+        checks.extend(_revenue_recomputed(spec.code, tenant.tenant_id, anchor))
         checks.extend(_tyres_consistent(spec.code, tenant.tenant_id))
         checks.extend(_gps_matches_rotations(spec.code, tenant.tenant_id, anchor))
     return checks
+
+
+def _decided(kind: str) -> Select[uuid.UUID]:
+    return select(WeighingTicketDecision.weighing_ticket_id).where(WeighingTicketDecision.decision == kind)
+
+
+def _measured() -> ColumnElement[bool]:
+    """Pesée comptée comme mesurée : pont-bascule, ou saisie manuelle approuvée ; jamais une pesée annulée."""
+    ticket = WeighingTicket.weighing_ticket_id
+    return and_(
+        or_(WeighingTicket.source == "WEIGHBRIDGE", ticket.in_(_decided("APPROVED"))),
+        ticket.not_in(_decided("VOIDED")),
+    )
 
 
 def _isolation(code: str, tenant_id: uuid.UUID, others: dict[str, uuid.UUID]) -> list[Check]:
@@ -119,13 +135,10 @@ def _rotations_weighed(code: str, tenant_id: uuid.UUID) -> list[Check]:
     db = new_session()
     try:
         set_tenant_context(db, tenant_id)
-        voided = select(WeighingTicketDecision.weighing_ticket_id).where(
-            WeighingTicketDecision.decision == "VOID"
-        )
         live_ticket = exists().where(
             and_(
                 WeighingTicket.rotation_id == Rotation.rotation_id,
-                WeighingTicket.weighing_ticket_id.not_in(voided),
+                WeighingTicket.weighing_ticket_id.not_in(_decided("VOIDED")),
             )
         )
         completed = db.scalar(
@@ -156,7 +169,7 @@ def _tonnage_matches_indicators(code: str, tenant_id: uuid.UUID, anchor: date | 
             select(func.coalesce(func.sum(WeighingTicket.net_kg), 0))
             .join(Rotation, Rotation.rotation_id == WeighingTicket.rotation_id)
             .where(
-                WeighingTicket.source == "WEIGHBRIDGE",
+                _measured(),
                 Rotation.status == "COMPLETED",
                 Rotation.unloaded_at >= start,
                 Rotation.unloaded_at < end,
@@ -303,6 +316,41 @@ def _costs_recomputed(code: str, tenant_id: uuid.UUID, anchor: date | None) -> l
             bool(with_parts) and all(r.parts.status == "COMPLETE" for r in with_parts),
             f"engins avec pièces={len(with_parts)}",
         ),
+    ]
+
+
+def _revenue_recomputed(code: str, tenant_id: uuid.UUID, anchor: date | None) -> list[Check]:
+    """Revenu des contrats fictifs servi par le service vs somme directe des pesées × tarif du contrat."""
+    end = datetime.combine(anchor or SystemClock().now().date(), time(0, 0), UTC)
+    start = end - timedelta(days=30)
+    db = new_session()
+    try:
+        set_tenant_context(db, tenant_id)
+        # Un seul tarif par contrat DEMO : une jointure simple suffit.
+        direct = db.scalar(
+            select(func.coalesce(func.sum(WeighingTicket.net_kg * ContractTariff.unit_price), 0) / 1000)
+            .join(Mission, Mission.mission_id == WeighingTicket.mission_id)
+            .join(ContractTariff, ContractTariff.contract_id == Mission.contract_id)
+            .where(_measured(), WeighingTicket.weighed_at >= start, WeighingTicket.weighed_at < end)
+        )
+        orphans = db.scalar(select(func.count()).select_from(Mission).where(Mission.contract_id.is_(None)))
+    finally:
+        db.close()
+    finance = _Actor(tenant_id, _user_id(tenant_id, f"finance@{code}.example.com"), "CUSTOMER", SystemClock())
+    auth = finance.auth("finance.revenue.read")
+    try:
+        rows = revenue.contract_revenues(auth, start=start, end=end, sites=None)
+    finally:
+        auth.db.close()
+    served = sum((r.amount or Decimal("0") for r in rows), Decimal("0"))
+    expected = Decimal(direct or 0).quantize(Decimal("0.01"))
+    return [
+        Check(
+            code,
+            "revenu des contrats fictifs = tonnes mesurées × tarif, aucune mission sans contrat",
+            served > 0 and served == expected and orphans == 0,
+            f"contrats={len(rows)}, pesées × tarif={expected}, servi={served} GNF, sans contrat={orphans}",
+        )
     ]
 
 

@@ -2,6 +2,7 @@
 
 import os
 import stat
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
@@ -10,11 +11,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.cli import main
+from app.core.clock import SystemClock
 from app.core.config import get_settings
 from app.demo import credentials, generator, guards
 from app.demo.catalog import SITE_ROLES, TENANT_ROLES, TENANTS
+from app.demo.contracts import simulate_approval
 from app.demo.guards import DemoRefused
 from app.demo.verify import verify_demo
+from app.seed import _Actor
 from tests.conftest import API, Api
 
 ANCHOR = date(2026, 10, 1)
@@ -85,6 +89,8 @@ def test_qa_profile_covers_every_role_and_module(demo: generator.DemoReport) -> 
     assert c["hse_inspections_non_compliant"] == 3 and "fuel_receipts" not in c
     # Jour J : des missions en cours et planifiées (la liste « en cours » n'est pas vide à l'ouverture).
     assert c["missions_live"] > 0 and c["missions_planned"] == 3
+    # Un contrat de transport fictif et son tarif par site.
+    assert c["contracts"] == c["sites"]
     # Les mots de passe ne dérivent pas de la graine (jamais reproductibles) et sont tous distincts.
     passwords = [cred.password for cred in demo.credentials]
     assert len(set(passwords)) == len(passwords)
@@ -133,6 +139,53 @@ def test_demo_accounts_use_real_api_and_real_permissions(
         f"{API}/auth/login", json={"workspace_code": "demo-tlm", "email": ops.email, "password": ops.password}
     )
     assert refused.status_code == 401
+
+
+def test_fictitious_contracts_give_a_margin_and_say_they_are_simulated(
+    demo: generator.DemoReport, client: TestClient
+) -> None:
+    api = Api(client, None)  # type: ignore[arg-type]
+    creds = {(c.role, c.site): c for c in demo.credentials if c.tenant == "demo-bauxite"}
+    headers = {
+        role: api.login("demo-bauxite", creds[(role, None)].email, creds[(role, None)].password)
+        for role in ("DIRECTION", "FINANCE")
+    }
+    contracts = client.get(f"{API}/legal-contracts", headers=headers["DIRECTION"]).json()["items"]
+    assert {c["reference"] for c in contracts} == {"DEMO-CT-BOKE-MINE", "DEMO-CT-BOFFA-PORT"}
+    for c in contracts:
+        assert c["status"] == "APPROVED"
+        assert "fictif" in c["counterparty_name"] and "approbation simulée" in c["title"]
+        # Aucun document n'est prétendu : ni déposé, ni vérifié.
+        documents = client.get(
+            f"{API}/legal-contracts/{c['contract_id']}/documents", headers=headers["DIRECTION"]
+        )
+        assert documents.status_code == 200 and documents.json() == []
+    report = client.get(
+        f"{API}/finance/revenue",
+        headers=headers["FINANCE"],
+        params={"from": "2026-09-15T00:00:00Z", "to": f"{ANCHOR.isoformat()}T00:00:00Z"},
+    ).json()
+    assert {c["contract_reference"] for c in report["contracts"]} == {c["reference"] for c in contracts}
+    assert all(s["missions_without_contract"] == 0 and float(s["revenue"]) > 0 for s in report["sites"])
+
+
+def test_simulated_approval_is_refused_outside_demo(api: Api) -> None:
+    t = api.tenant(sites=("S1",))
+    draft = {
+        "site_id": str(t.sites["S1"]),
+        "reference": "CT-REEL",
+        "title": "Contrat",
+        "contract_type": "TRANSPORT",
+        "counterparty_name": "Client",
+        "document_sha256": "a" * 64,
+    }
+    created = api.client.post(f"{API}/legal-contracts", headers=t.admin.headers, json=draft)
+    assert created.status_code == 201, created.text
+    reviewer = _Actor(t.tenant_id, api.user(t, "DIRECTION").user_id, "CUSTOMER", SystemClock())
+    with pytest.raises(DemoRefused, match="non DEMO"):
+        simulate_approval(reviewer, uuid.UUID(created.json()["contract_id"]))
+    rows = api.client.get(f"{API}/legal-contracts", headers=t.admin.headers).json()["items"]
+    assert [r["status"] for r in rows] == ["DRAFT"]
 
 
 def test_reset_credentials_rotates_demo_passwords_only(

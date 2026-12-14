@@ -63,7 +63,8 @@ l'heure, à la tonne mesurée et à la mission, totaux par site et historique (`
     estimation ;
   - sans tarif en vigueur : « partiel » (minimum) s'il existe d'autres montants, sinon « insuffisant ».
 - Marge du site = revenus des contrats − coût complet des engins du site, seulement dans la même devise ; les
-  missions terminées sans contrat sont comptées et signalées (leur revenu n'est pas connu).
+  missions terminées sans contrat sont comptées et signalées (leur revenu n'est pas connu) ; le revenu du site
+  est alors « partiel », jamais « complet ».
 - Fiabilité de la marge : « minimum » s'il manque du revenu, « maximum » s'il manque du coût, « provisoire » s'il
   manque des deux. L'écran ne la montre en vert ou en rouge que si son signe est certain malgré ces manques.
 - **Marge par contrat** non calculée : elle demande une règle de répartition des coûts entre contrats, à décider.
