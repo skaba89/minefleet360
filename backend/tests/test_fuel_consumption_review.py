@@ -387,3 +387,56 @@ def test_offline_breakdown_keeps_its_key_after_the_new_field(client: TestClient,
             )
         )
         assert kept == request_fingerprint("POST", "/work-orders", payload)
+
+
+def test_review_also_flags_consumption_that_is_too_low(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    tank, driver = _tank(client, t, "S1"), _driver(t, "S1")
+    low, edge, mixed = (_vehicle(client, t, "S1") for _ in range(3))
+    # 4 L/h sur 250 h au lieu de 10 L/h sur 100 h, puis encore 5 L/h.
+    _fill(
+        t,
+        "S1",
+        tank,
+        driver,
+        low,
+        [*USUAL, (21, 100, None, False), (20, 900, 650, True), (10, 500, 750, True)],
+    )
+    # 6,667 L/h : juste au-dessus de 10 / 1,5, donc dans la référence.
+    _fill(t, "S1", tank, driver, edge, [*USUAL, (20, 2000, 700, True)])
+    _fill(t, "S1", tank, driver, mixed, [*USUAL, (20, 3000, 500, True), (10, 300, 600, True)])
+
+    page = _review(client, ops.headers)
+    shown = [
+        (i["vehicle_id"], i["direction"], D(i["excess_liters"]), D(i["excess_percent"]), i["checks"])
+        for i in page["items"]
+    ]
+    assert shown == [  # les plus gros volumes d'abord, dans les deux sens
+        (mixed, "HIGH", D(2000), D(200), []),
+        (low, "LOW", D(-1500), D(-60), ["LONG_INTERVAL"]),
+        (mixed, "LOW", D(-700), D(-70), []),  # sens opposé à la période précédente : pas une répétition
+        (low, "LOW", D(-500), D(-50), ["REPEATED"]),
+    ]
+    assert [i["vehicle_id"] for i in _review(client, ops.headers, direction="LOW")["items"]] == [
+        low,
+        mixed,
+        low,
+    ]
+    assert _review(client, ops.headers, direction="HIGH")["total"] == 1
+    assert client.get(URL, headers=ops.headers, params={"direction": "FRAUD"}).status_code == 422
+    sheet = _ok(client.get(f"{API}/fuel/vehicles/{edge}/consumption", headers=ops.headers), 200)["items"]
+    assert {i["direction"] for i in sheet} == {None} and not any(i["is_anomaly"] for i in sheet)
+
+    # Même suivi que pour un excès : classement, puis contrôle demandé à l'atelier.
+    gap = page["items"][1]
+    body = {"meter_kind": "HOUR_METER", "outcome": "MECHANICAL_CHECK", "comment": "Compteur à contrôler"}
+    url = f"{API}/fuel/issues/{gap['fuel_issue_id']}/consumption-reviews"
+    assert D(_ok(client.post(url, headers=ops.headers, json=body))["excess_liters"]) == D(-1500)
+    order = {
+        "vehicle_id": low,
+        "symptom_code": "ELECTRICAL",
+        "fuel_gap": {"fuel_issue_id": gap["fuel_issue_id"], "meter_kind": "HOUR_METER"},
+    }
+    _ok(client.post(f"{API}/work-orders", headers=ops.headers, json=order))
+    assert _review(client, ops.headers)["reviewed_count"] == 1

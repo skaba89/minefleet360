@@ -17,7 +17,7 @@ function draft(gap: Gap, timeZone: string): string {
   return (
     `Consommation à contrôler : ${number(gap.rate_liters_per_unit)} ${unit} du ${formatDateTime(gap.interval_start_at, timeZone)} ` +
     `au ${formatDateTime(gap.interval_end_at, timeZone)}, pour une référence de ${number(gap.comparison_median_rate ?? "0")} ${unit}. ` +
-    `Surplus estimé : ${number(gap.excess_liters)} L. Observation tirée des relevés, cause non établie.`
+    `${gap.direction === "LOW" ? "Manque" : "Surplus"} estimé : ${number(gap.excess_liters.replace("-", ""))} L. Observation tirée des relevés, cause non établie.`
   );
 }
 

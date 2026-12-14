@@ -5,7 +5,7 @@ Branche principale examinée à `f2009230` après les fusions #592, #591 et #593
 
 > Document de continuité : réutiliser en début de chaque session pour éviter doublons et pertes de contexte. Méthode : chaque affirmation est classée **Vérifié** (exécuté/constaté ici), **Présent non validé** (dans main mais non exécuté ici), **Partiel**, **Absent** — complété par un cinquième état **Bloqué** (prêt, en attente d'une autorisation humaine) ; classification complète dans `docs/audit/AUDIT_PHASE_ZERO_2026-11-26.md`.
 
-> **14 décembre 2026** : FINAL99 phase 3, `main` à `f51f6483`. #936 à #977 fusionnées ; #982 (écarts de consommation transmis à l'atelier) en brouillon. État par lot et transmission dans `docs/roadmap/FINAL99_REGISTRY.md` (score 86/100 et verdict inchangés).
+> **14 décembre 2026** : FINAL99 phase 3, `main` à `dee8f66d`. #936 à #977 et #982 fusionnées ; #983 (consommations trop basses) en brouillon. État par lot et transmission dans `docs/roadmap/FINAL99_REGISTRY.md` (score 86/100 et verdict inchangés).
 
 > **1er décembre 2026** : réconciliation sur `19b3cd21` et matrice d'audit dans `docs/audit/RECONCILIATION_2026-12-01.md` (score et verdict inchangés).
 

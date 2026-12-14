@@ -297,6 +297,9 @@ class FuelStockAlertOut(BaseModel):
     resolution_balance_liters: Decimal | None
 
 
+ConsumptionDirection = Literal["HIGH", "LOW"]
+
+
 class FuelConsumptionOut(BaseModel):
     fuel_issue_id: uuid.UUID
     vehicle_id: uuid.UUID
@@ -314,13 +317,16 @@ class FuelConsumptionOut(BaseModel):
     comparison_median_rate: Decimal | None
     comparison_interval_count: int
     is_anomaly: bool
+    # Sens de l'écart ; None : dans la référence, ou non évaluable (référence absente).
+    direction: ConsumptionDirection | None
 
 
 # Points factuels à vérifier d'abord ; aucun ne désigne une cause ni une personne.
 ConsumptionCheck = Literal[
     "UNMETERED_FILL",  # au moins un ravitaillement sans relevé de compteur dans la période
     "SHORT_INTERVAL",  # progression du compteur inférieure à la moitié de l'habituelle : taux peu fiable
-    "REPEATED",  # la période précédente du même engin dépassait déjà sa référence
+    "LONG_INTERVAL",  # progression supérieure au double : compteur ou plein manquant à vérifier
+    "REPEATED",  # la période précédente du même engin était déjà en écart dans le même sens
 ]
 
 
@@ -355,7 +361,7 @@ class ConsumptionGapOrder(BaseModel):
 
 
 class ConsumptionGapOut(FuelConsumptionOut):
-    # Litres au-delà de la consommation de référence sur la même progression du compteur.
+    # Litres servis moins ceux de la référence sur la même progression : négatif si trop bas.
     excess_liters: Decimal
     excess_percent: Decimal
     usual_meter_delta: Decimal

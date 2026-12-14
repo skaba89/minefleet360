@@ -12,7 +12,7 @@ const gap = (extra: Partial<Schemas["ConsumptionGapOut"]> = {}): Schemas["Consum
   fuel_issue_id: "f1", vehicle_id: "v1", vehicle_fleet_number: "CAM-1", site_id: "s1", fuel_type: "DIESEL", meter_kind: "HOUR_METER",
   interval_start_at: "2026-12-01T08:00:00Z", interval_end_at: "2026-12-03T08:00:00Z", start_meter_value: "400", end_meter_value: "420",
   meter_delta: "20", fuel_liters: "400", rate_liters_per_unit: "20.000", comparison_median_rate: "10.000", comparison_interval_count: 4,
-  is_anomaly: true, excess_liters: "200.000", excess_percent: "100.0", usual_meter_delta: "100", fill_count: 2, unmetered_fill_count: 1,
+  is_anomaly: true, direction: "HIGH", excess_liters: "200.000", excess_percent: "100.0", usual_meter_delta: "100", fill_count: 2, unmetered_fill_count: 1,
   consecutive_count: 2, checks: ["UNMETERED_FILL", "SHORT_INTERVAL", "REPEATED"], review: null, work_order: null, ...extra,
 });
 const entry: Schemas["ConsumptionReviewEntry"] = {
@@ -44,7 +44,7 @@ it("explique un écart avec ses chiffres, et ouvre l'historique de l'engin", asy
   const row = (await screen.findByText("CAM-1")).closest("tr")!.textContent!;
   expect(row).toContain("20 L/h (+100 %)");
   expect(row).toContain("Référence 10 L/h sur 4 périodes");
-  expect(row).toContain("200 Lsur 400 L servis");
+  expect(row).toContain("+200 Lsur 400 L servis");
   expect(row).toContain("1 ravitaillement(s) sans relevé de compteur sur 2");
   expect(row).toContain("Période courte (20 h, contre 100 h d'habitude)");
   expect(row).toContain("2e période de suite");
@@ -154,4 +154,19 @@ it("montre où en est l'atelier, et seulement la date à qui ne lit pas les ordr
   show();
   expect(await screen.findByText(/Transmis à l'atelier le/)).toBeTruthy();
   expect(screen.queryByRole("link")).toBeNull();
+});
+
+it("distingue une consommation trop basse et filtre par sens", async () => {
+  reply([gap({ direction: "LOW", excess_liters: "-1500.000", excess_percent: "-60.0", rate_liters_per_unit: "4", meter_delta: "250", checks: ["LONG_INTERVAL", "REPEATED"], review: check })], [1, 0, 0]);
+  show(true, true, true);
+  const row = (await screen.findByText("CAM-1")).closest("tr")!.textContent!.replace(/\s/g, " ");
+  expect(row).toContain("4 L/h (-60 %)");
+  expect(row).toContain("-1 500 L");
+  expect(row).toContain("Vérifier qu'aucun ravitaillement ne manque");
+  expect(row).toContain("Période longue (250 h, contre 100 h d'habitude)");
+  expect(row).toContain("2e période de suite en dessous");
+  fireEvent.click(screen.getByRole("button", { name: "Classer l'écart de CAM-1" }));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Demande à l'atelier").value.replace(/\s/g, " ")).toContain("Manque estimé : 1 500 L.");
+  fireEvent.change(screen.getByLabelText("Consommations"), { target: { value: "LOW" } });
+  await waitFor(() => expect(vi.mocked(read).mock.calls.some(([, o]) => (o as { query: Record<string, unknown> }).query.direction === "LOW")).toBe(true));
 });

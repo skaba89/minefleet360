@@ -27,19 +27,22 @@ from app.fuel.models import (
     FuelIssueDecision,
     FuelTank,
 )
-from app.fuel.schemas import MeterKind
+from app.fuel.schemas import ConsumptionDirection, MeterKind
 from app.maintenance.models import WorkOrder
 from app.organization.contracts import site_in_scope
 
 ZERO = Decimal("0")
 ONE_HUNDRED = Decimal("100")
 RATE_PRECISION = Decimal("0.001")
+# Écart signalé au-delà de 1,5 fois la référence, ou en dessous de la référence divisée par 1,5.
 ANOMALY_MULTIPLIER = Decimal("1.5")
 BASELINE_INTERVALS = 5
 MINIMUM_COMPARISONS = 3
 METERS: tuple[MeterKind, ...] = ("ODOMETER", "HOUR_METER")
 # Période jugée courte : sous cette part de la progression médiane des périodes de comparaison.
 SHORT_SHARE = Decimal("0.5")
+# Période jugée longue : compteur à vérifier, ou plein non enregistré entre les deux.
+LONG_SHARE = Decimal("2")
 # Pleins complets relus avant la période examinée. La référence en demande 6 ; la marge couvre les pleins
 # sans progression du compteur et le décompte des écarts consécutifs.
 HISTORY_FULL_TANKS = 20
@@ -62,12 +65,20 @@ class Interval:
     unmetered_fill_count: int
 
     @property
+    def direction(self) -> ConsumptionDirection | None:
+        if self.comparison_rate is None:
+            return None
+        if self.rate > self.comparison_rate * ANOMALY_MULTIPLIER:
+            return "HIGH"
+        return "LOW" if self.rate * ANOMALY_MULTIPLIER < self.comparison_rate else None
+
+    @property
     def is_anomaly(self) -> bool:
-        return self.comparison_rate is not None and self.rate > self.comparison_rate * ANOMALY_MULTIPLIER
+        return self.direction is not None
 
     @property
     def excess_liters(self) -> Decimal | None:
-        """Litres au-delà de ce que donnerait la consommation de référence sur la même progression."""
+        """Litres servis moins ce que donnerait la référence sur la même progression ; négatif si trop bas."""
         if self.comparison_rate is None:
             return None
         return (self.liters - liters_for(self.kind, self.comparison_rate, self.meter_delta)).quantize(
@@ -181,6 +192,7 @@ def interval_output(interval: Interval, vehicle_id: uuid.UUID, fleet_number: str
         "comparison_median_rate": interval.comparison_rate,
         "comparison_interval_count": interval.comparison_count,
         "is_anomaly": interval.is_anomaly,
+        "direction": interval.direction,
     }
 
 
@@ -215,6 +227,7 @@ def consumption_review(
     site_id: uuid.UUID | None,
     days: int,
     include_reviewed: bool = False,
+    direction: ConsumptionDirection | None = None,
 ) -> dict[str, Any]:
     """Écarts de consommation de la flotte terminés dans la période, et ce qui n'a pas pu être évalué.
 
@@ -260,14 +273,16 @@ def consumption_review(
         issues = list(group)
         found, compared = False, False
         for kind in METERS:
-            streak = 0
+            streak, previous = 0, None
             for interval in intervals_of(issues, kind):
-                streak = streak + 1 if interval.is_anomaly else 0
+                # Périodes consécutives dans le même sens.
+                streak = (streak if interval.direction == previous else 0) + 1 if interval.is_anomaly else 0
+                previous = interval.direction
                 if not (since < interval.end.requested_at <= now and in_scope(interval.end.site_id)):
                     continue
                 found = True
                 compared = compared or interval.comparison_rate is not None
-                if interval.is_anomaly:
+                if interval.is_anomaly and direction in (None, interval.direction):
                     flagged.append(_flag(interval, vehicle_id, fleet[vehicle_id], streak))
         assessed += compared
         insufficient += found and not compared
@@ -291,7 +306,7 @@ def consumption_review(
     reviewed_count = len(flagged) - len(pending)
     if not include_reviewed:
         flagged = pending
-    flagged.sort(key=lambda row: (-row["excess_liters"], row["interval_end_at"], row["fuel_issue_id"]))
+    flagged.sort(key=lambda row: (-abs(row["excess_liters"]), row["interval_end_at"], row["fuel_issue_id"]))
     return {
         "items": flagged[page.offset : page.offset + page.page_size],
         "total": len(flagged),
@@ -447,10 +462,13 @@ def _flag(interval: Interval, vehicle_id: uuid.UUID, fleet_number: str, streak: 
     reference, usual = interval.comparison_rate, interval.comparison_delta
     assert reference is not None and usual is not None  # garanti par `is_anomaly`
     checks = []
-    if interval.unmetered_fill_count:
+    # Un ravitaillement de trop n'explique pas une consommation trop basse.
+    if interval.unmetered_fill_count and interval.direction == "HIGH":
         checks.append("UNMETERED_FILL")
     if interval.meter_delta < usual * SHORT_SHARE:
         checks.append("SHORT_INTERVAL")
+    if interval.meter_delta > usual * LONG_SHARE:
+        checks.append("LONG_INTERVAL")
     if streak > 1:
         checks.append("REPEATED")
     return {

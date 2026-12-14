@@ -28,15 +28,15 @@ Le type de carburant est limité au gazole et à l'essence ; les volumes sont en
 
 La demande de ravitaillement permet de marquer un plein complet et exige alors un relevé de compteur. Le calcul porte sur l'intervalle entre deux pleins complets approuvés du même site, carburant et type de compteur. Les sorties approuvées intermédiaires, même sans compteur, sont cumulées. L'indicateur est exprimé en L/100 km pour un compteur kilométrique et en L/h pour un compteur horaire. L'historique antérieur à l'activation de cette saisie ne permet pas de reconstituer les pleins complets.
 
-Après au moins trois périodes précédentes comparables, un taux supérieur à 1,5 fois la médiane des cinq dernières périodes au maximum est signalé « à examiner ». Ce signal est un indicateur de contrôle, pas une conclusion de fraude ; il peut aussi refléter une charge, un terrain ou une utilisation différente. Les accès limités à un site ne voient que l'historique autorisé pour ce site.
+Après au moins trois périodes précédentes comparables, un taux supérieur à 1,5 fois la médiane des cinq dernières périodes au maximum, ou inférieur à cette médiane divisée par 1,5, est signalé « à examiner », avec son sens (`direction` : `HIGH` ou `LOW`). Ce signal est un indicateur de contrôle, pas une conclusion de fraude ; il peut aussi refléter une charge, un terrain ou une utilisation différente. Les accès limités à un site ne voient que l'historique autorisé pour ce site.
 
 ### Examen de la flotte (P06-C)
 
-`GET /fuel/consumption-review` (`fuel.stock.read`, 7 à 90 jours) applique **la même règle** à tous les engins ravitaillés dans la période, sans avoir à ouvrir leurs fiches. Les écarts sont classés par surplus estimé : litres servis moins ce qu'aurait donné la référence de l'engin sur la même progression du compteur.
+`GET /fuel/consumption-review` (`fuel.stock.read`, 7 à 90 jours) applique **la même règle** à tous les engins ravitaillés dans la période, sans avoir à ouvrir leurs fiches. Les écarts sont classés par volume estimé, dans les deux sens (filtre `direction`) : litres servis moins ce qu'aurait donné la référence de l'engin sur la même progression du compteur.
 
-Chaque écart indique des faits à vérifier d'abord, tirés des relevés : ravitaillement sans compteur dans la période, période plus courte que la moitié de l'habituelle (le niveau réel du plein pèse alors beaucoup), écart déjà présent à la période précédente. Ces faits ne désignent ni une cause ni une personne ; aucun conducteur n'est affiché.
+Chaque écart indique des faits à vérifier d'abord, tirés des relevés : ravitaillement sans compteur dans la période, période plus courte que la moitié de l'habituelle (le niveau réel du plein pèse alors beaucoup), période plus longue que le double de l'habituelle, écart de même sens à la période précédente. Une consommation trop basse invite d'abord à vérifier qu'aucun ravitaillement ne manque et que le compteur est juste. Ces faits ne désignent ni une cause ni une personne ; aucun conducteur n'est affiché.
 
-La réponse compte aussi les engins **non évalués** : moins de trois périodes comparables, ou pas deux pleins complets avec un compteur en progression. Leur absence de la liste ne signifie pas que leur consommation est normale. Une consommation anormalement **basse** n'est pas signalée. L'écart lui-même n'est pas enregistré : il est recalculé à chaque lecture.
+La réponse compte aussi les engins **non évalués** : moins de trois périodes comparables, ou pas deux pleins complets avec un compteur en progression. Leur absence de la liste ne signifie pas que leur consommation est normale. Le seuil bas (1,5) est symétrique du seuil haut ; il n'a pas été validé par un exploitant. L'écart lui-même n'est pas enregistré : il est recalculé à chaque lecture.
 
 ### Suite donnée à un écart
 
