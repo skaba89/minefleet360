@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import { useAuth } from "../auth/AuthContext";
+import { useAuth, useMe } from "../auth/AuthContext";
 import { Badge, ErrorMessage } from "../components/common";
 import { ActionForm, Options, orNull } from "../components/forms";
 import { accountOf, queueIncident, syncAccount, type Account, type IncidentDraft } from "../lib/hseOfflineSync";
-import { HSE_CATEGORY, HSE_SEVERITY, label } from "../lib/labels";
-import {
-  HSE_INSPECTION_ENDPOINT,
-  listForAccount,
-  METER_READING_ENDPOINT,
-  removeEntry,
-  WORK_ORDER_ENDPOINT,
-  type OutboxEntry,
-} from "../lib/offline-outbox";
+import { HSE_CATEGORY, HSE_SEVERITY } from "../lib/labels";
+import { listForAccount, removeEntry, type OutboxEntry } from "../lib/offline-outbox";
+import { entryDetails, entryLink, entryTitle, erasedAfter, registerQueue } from "../lib/offlineEntryInfo";
 import { useConnectivity } from "../lib/connectivity";
 import { loadInspectionKit } from "../lib/offlineInspectionKit";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
@@ -29,15 +23,16 @@ const SYNC_INTERVAL_MS = 30_000;
 /** Après un échec transitoire (réseau instable, réponse perdue), nouvelle tentative rapide au lieu d'attendre la cadence. */
 const RETRY_FAST_MS = 5_000;
 
+/** Motifs reformulés pour l'agent ; sinon, le message du serveur, déjà rédigé en français. */
 const REJECTION_TEXT: Record<string, string> = {
-  PERMISSION_DENIED: "Vous n'avez plus le droit de déclarer sur ce site.",
-  forbidden: "Vous n'avez plus le droit de déclarer sur ce site.",
-  REFERENCE_NOT_FOUND: "Site ou engin introuvable ou hors de votre périmètre.",
-  NOT_FOUND: "Site introuvable ou hors de votre périmètre.",
-  VALIDATION_ERROR: "Déclaration refusée : données invalides.",
-  IDEMPOTENCY_KEY_REUSED: "Conflit : cette opération a déjà été utilisée pour une autre déclaration.",
-  CONFLICT: "Conflit avec l'état du serveur.",
+  PERMISSION_DENIED: "Vous n'avez plus le droit d'enregistrer cette saisie sur ce site.",
+  forbidden: "Vous n'avez plus le droit d'enregistrer cette saisie sur ce site.",
+  REFERENCE_NOT_FOUND: "Un élément de la saisie (site, engin…) est introuvable ou hors de votre périmètre.",
+  NOT_FOUND: "Élément introuvable ou hors de votre périmètre.",
+  IDEMPOTENCY_KEY_REUSED: "Conflit : cette opération a déjà été utilisée pour une autre saisie.",
 };
+const rejectionText = (e: OutboxEntry) =>
+  REJECTION_TEXT[e.errorCode ?? ""] ?? e.errorMessage ?? `Refus définitif (${e.errorCode ?? "motif inconnu"}).`;
 
 /** Champs d'une déclaration, utilisables avec ou sans réseau (aucune donnée chargée à la demande). */
 export function IncidentFields({
@@ -177,6 +172,7 @@ export function OfflineIncidentQueue({
   timeZone,
   refreshKey = 0,
   onSynchronized,
+  emptyText,
 }: {
   account: Account;
   canSync: boolean;
@@ -184,6 +180,8 @@ export function OfflineIncidentQueue({
   timeZone: string;
   refreshKey?: number;
   onSynchronized?: () => void;
+  /** Affiché quand la file est vide ; sans lui, le bloc disparaît. */
+  emptyText?: string;
 }) {
   const online = useConnectivity();
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
@@ -232,6 +230,8 @@ export function OfflineIncidentQueue({
     void reload();
   }, [reload, refreshKey]);
 
+  useEffect(() => (canSync ? registerQueue() : undefined), [canSync]);
+
   const pending = entries.some((e) => e.status === "pending" || e.status === "syncing");
   useEffect(() => {
     if (!online || !canSync || !pending) return;
@@ -249,7 +249,7 @@ export function OfflineIncidentQueue({
     return () => window.clearTimeout(timer);
   }, [online, canSync, pending, sync]);
 
-  if (entries.length === 0 && !error) return null;
+  if (entries.length === 0 && !error) return emptyText ? <p className="empty-state">{emptyText}</p> : null;
   return (
     <section aria-label="Déclarations saisies sur cet appareil" className="card">
       <h2>Déclarations saisies sur cet appareil</h2>
@@ -258,50 +258,31 @@ export function OfflineIncidentQueue({
       {error !== null && <ErrorMessage error={error} />}
       <ul>
         {entries.map((e) => {
-          const inspection = e.endpoint === HSE_INSPECTION_ENDPOINT;
-          const meter = e.endpoint === METER_READING_ENDPOINT;
-          const breakdown = e.endpoint === WORK_ORDER_ENDPOINT;
-          const payload = e.payload as Partial<IncidentDraft>;
-          const vehicleId = meter ? String(e.payload.vehicle_id ?? "") : "";
+          const link = canOpen && e.status === "synchronized" ? entryLink(e) : null;
+          const recorded = e.status === "synchronized";
           return (
             <li key={e.operationId}>
-              {meter ? (
-                <strong>Relevé de compteur{e.summary ? ` — ${e.summary}` : ""}</strong>
-              ) : breakdown ? (
-                <strong>Signalement de panne{e.summary ? ` — ${e.summary}` : ""}</strong>
-              ) : inspection ? (
-                <strong>Inspection{e.summary ? ` — ${e.summary}` : ""}</strong>
-              ) : (
-                <>
-                  <strong>{payload.title}</strong> — {label(HSE_CATEGORY, payload.category)}
-                </>
-              )}{" "}
-              — saisi le {formatDateTime(e.createdAt, timeZone)} {statusBadge(e)}
-              {e.status === "synchronized" && e.serverId && canOpen && (
-                <>
-                  {" "}
-                  <Link
-                    to={
-                      meter
-                        ? `/vehicules/${vehicleId}`
-                        : breakdown
-                          ? `/atelier/${e.serverId}`
-                          : inspection
-                            ? `/hse/inspections/${e.serverId}`
-                            : `/hse/${e.serverId}`
-                    }
-                  >
-                    Ouvrir
-                  </Link>
-                </>
-              )}
+              <strong>{entryTitle(e)}</strong> — saisi le {formatDateTime(e.createdAt, timeZone)} {statusBadge(e)}
+              {link && <> <Link to={link}>Ouvrir</Link></>}
               {e.status === "rejected" && (
-                <div className="error small">{REJECTION_TEXT[e.errorCode ?? ""] ?? `Refus définitif (${e.errorCode ?? "inconnu"}).`} Ressaisissez la déclaration si nécessaire.</div>
+                <div className="error small">{rejectionText(e)} Rien n'a été enregistré : relisez votre saisie et refaites-la si nécessaire.</div>
+              )}
+              {!recorded && (
+                <details open={e.status === "rejected"}>
+                  <summary>Contenu saisi</summary>
+                  <dl className="facts">
+                    {entryDetails(e, timeZone).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+                  </dl>
+                  <p className="muted small">
+                    Effacé à la déconnexion, ou si la session expire après le {formatDateTime(erasedAfter(e), timeZone)}.
+                  </p>
+                </details>
               )}
               {(e.status === "synchronized" || e.status === "rejected") && (
                 <button
                   type="button"
                   onClick={() => {
+                    if (e.status === "rejected" && !window.confirm("Cette saisie n'a pas été enregistrée par le serveur. L'effacer définitivement de cet appareil ?")) return;
                     removeEntry(account, e.operationId).then(reload, setError);
                   }}
                 >
@@ -317,6 +298,21 @@ export function OfflineIncidentQueue({
           Synchroniser maintenant
         </button>
       )}
+    </section>
+  );
+}
+
+/** Toutes les saisies de ce compte sur cet appareil, quel que soit le module. */
+export function MyEntriesPage() {
+  const me = useMe();
+  return (
+    <section>
+      <h1>Mes saisies sur cet appareil</h1>
+      <p className="muted">
+        Saisies faites sans réseau ou dont la réponse s'est perdue. Elles partent automatiquement au retour du réseau ; un
+        refus reste affiché jusqu'à ce que vous le retiriez.
+      </p>
+      <OfflineIncidentQueue account={accountOf(me)} canSync canOpen timeZone={me.timezone} emptyText="Aucune saisie en attente sur cet appareil." />
     </section>
   );
 }

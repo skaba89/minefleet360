@@ -26,7 +26,7 @@ import { TenantInvoicesPage } from "./pages/TenantInvoicesPage";
 import { TenantOnboardingPage } from "./pages/TenantOnboardingPage";
 import { TenantSubscriptionPage } from "./pages/TenantSubscriptionPage";
 import { ChecklistTemplatesPage, HseInspectionPage, HseInspectionsPage } from "./pages/HseInspectionsPages";
-import { OfflineFieldPage } from "./pages/HseOffline";
+import { MyEntriesPage, OfflineFieldPage } from "./pages/HseOffline";
 import { HseIncidentPage, HsePage } from "./pages/HsePages";
 import { IoTRegistryPage } from "./pages/IoTRegistryPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -116,6 +116,7 @@ export function App() {
           <Route path="mine" element={<MiningReadinessPage />} />
           <Route path="indicateurs" element={<IndicatorsPage />} />
           <Route path="qualite-donnees" element={<DataQualityPage />} />
+          <Route path="mes-saisies" element={<MyEntriesPage />} />
           <Route path="mon-compte/securite" element={<SecurityPage />} />
           <Route path="mon-compte/sessions" element={<SessionsPage />} />
           <Route path="administration" element={<AdminLayout />}>

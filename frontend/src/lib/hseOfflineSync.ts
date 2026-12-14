@@ -219,8 +219,23 @@ export async function queueWeighingTicket(
   return entry;
 }
 
-export async function countUnsynchronized(account: Account): Promise<number> {
-  return (await listForAccount(account)).filter((e) => e.status === "pending" || e.status === "syncing").length;
+/** Saisies que le serveur n'a pas enregistrées : à envoyer, ou refusées et encore à relire par leur auteur. */
+export async function countUnrecorded(account: Account): Promise<{ waiting: number; rejected: number }> {
+  const entries = await listForAccount(account);
+  const rejected = entries.filter((e) => e.status === "rejected").length;
+  return { waiting: entries.filter((e) => e.status === "pending" || e.status === "syncing").length, rejected };
+}
+
+/** Essais accordés à une étape de mission dont la version change entre la relecture et l'envoi. */
+const MAX_VERSION_RETRIES = 5;
+
+/**
+ * Étape de mission : la version est relue juste avant chaque envoi, donc `VERSION_CONFLICT` dit seulement qu'une
+ * autre personne a écrit entre les deux requêtes. L'étape n'a pas été jugée : elle est représentée, jamais forcée.
+ */
+function lostVersionRace(entry: OutboxEntry, error: unknown): boolean {
+  return entry.endpoint === MISSION_EVENT_ENDPOINT && error instanceof ApiError && error.code === "VERSION_CONFLICT" &&
+    entry.attempts < MAX_VERSION_RETRIES;
 }
 
 async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: string }> {
@@ -350,10 +365,18 @@ export async function syncAccount(account: Account, deps: SyncDeps = defaultSync
         });
         synchronized += 1;
       } catch (error) {
-        const outcome = transitionAfterResponse(entry.attempts, statusOf(error), deps.now());
+        const outcome = transitionAfterResponse(
+          entry.attempts,
+          lostVersionRace(entry, error) ? null : statusOf(error),
+          deps.now(),
+          error instanceof ApiError ? error.retryAfterSeconds ?? undefined : undefined,
+        );
         if (outcome.state === "rejected") {
           const code = error instanceof ApiError ? error.code : outcome.errorCode ?? "REJECTED";
-          await deps.update({ ...entry, status: "rejected", attempts: outcome.attempts, retryAt: null, errorCode: code });
+          await deps.update({
+            ...entry, status: "rejected", attempts: outcome.attempts, retryAt: null, errorCode: code,
+            errorMessage: error instanceof ApiError ? error.message : undefined,
+          });
           rejected += 1;
           continue;
         }
