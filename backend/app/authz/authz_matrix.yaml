@@ -1658,7 +1658,9 @@ permissions:
     tranche: 2a
     kind: read
     site_bound: true
-    routes: [{ method: GET, path: /data-quality/report, shape: collection, success: 200 }]
+    routes:
+      - { method: GET, path: /data-quality/report, shape: collection, success: 200 }
+      - { method: GET, path: /data-quality/summary, shape: collection, success: 200 }
     grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
 
   # Industrial IoT registry: manufacturer labels are tenant-wide reference data.
