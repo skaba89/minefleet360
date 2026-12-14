@@ -1729,6 +1729,8 @@ export interface paths {
         /**
          * Sensor Review States
          * @description État courant de chaque observation, calculé sur tout son historique de décisions.
+         *
+         *     `unresolved_only` ignore `start` : toutes les observations non clôturées, même anciennes.
          */
         get: operations["sensor_review_states_api_v1_iot_sensors__sensor_id__review_states_get"];
         put?: never;
@@ -12976,6 +12978,8 @@ export interface components {
         WheelReviewStates: {
             /** Items */
             items: components["schemas"]["WheelReviewState"][];
+            /** Older Unresolved */
+            older_unresolved: boolean;
             /** Truncated */
             truncated: boolean;
         };
@@ -17461,6 +17465,7 @@ export interface operations {
                 start: string;
                 end: string;
                 limit?: number;
+                unresolved_only?: boolean;
             };
             header?: {
                 authorization?: string | null;

@@ -380,3 +380,48 @@ def test_assignee_directory_access_is_scoped(client: TestClient, api: Api) -> No
     unknown = f"{API}/iot/sensors/{uuid4()}/review-assignees"
     assert client.get(unknown, headers=world.local.headers).status_code == 404
     assert _directory(client, ctx, world.local, limit=501).status_code == 422
+
+
+def test_open_observation_older_than_the_period_is_announced_and_reachable(
+    client: TestClient, api: Api
+) -> None:
+    ctx = _assigned(client, api)
+    url = f"{API}/iot/sensors/{ctx.world.sensor_id}/review-states"
+    later = {"start": "2026-12-10T00:00:00Z", "end": "2026-12-11T00:00:00Z"}
+
+    def read(**extra: object) -> dict:
+        response = client.get(url, headers=ctx.world.local.headers, params={**later, **extra})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    hidden = read()
+    assert (hidden["items"], hidden["older_unresolved"]) == ([], True)
+    assert _states(client, ctx)["older_unresolved"] is False  # dans la période : déjà affichée
+    second = _second_observation(ctx)
+    found = read(unresolved_only=True)
+    assert [item["measurement_id"] for item in found["items"]] == [str(second), str(ctx.world.measurement_id)]
+    assert (found["items"][1]["status"], found["older_unresolved"]) == ("ASSIGNED", False)
+    assert read(unresolved_only=True, limit=1)["truncated"] is True
+    # La fin de période reste respectée.
+    assert (
+        client.get(
+            url,
+            headers=ctx.world.local.headers,
+            params={"start": "2026-12-01T00:00:00Z", "end": "2026-12-02T00:00:00Z", "unresolved_only": True},
+        ).json()["items"]
+        == []
+    )
+
+    measurement_id = ctx.world.measurement_id
+    assert _post(client, ctx.workshop.headers, measurement_id, "ACKNOWLEDGED", "Vu").status_code == 200
+    closed = _post(
+        client,
+        ctx.world.local.headers,
+        measurement_id,
+        "RESOLVED",
+        "Regonflé",
+        resolution_code="PRESSURE_CORRECTED",
+    )
+    assert closed.status_code == 200, closed.text
+    assert [item["measurement_id"] for item in read(unresolved_only=True)["items"]] == [str(second)]
+    assert read()["older_unresolved"] is True

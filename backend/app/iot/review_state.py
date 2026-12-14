@@ -41,10 +41,24 @@ class WheelReviewStates(BaseModel):
     items: list[WheelReviewState]
     # Vrai s'il existe, dans la période, des observations plus anciennes non renvoyées.
     truncated: bool
+    # Vrai s'il reste, avant la période, des observations non clôturées : sortir de la période affichée
+    # ne doit jamais faire oublier une anomalie ouverte.
+    older_unresolved: bool
 
 
+_UNRESOLVED = (
+    "NOT EXISTS (SELECT 1 FROM iot_wheel_review_decision z WHERE z.tenant_id = e.tenant_id "
+    "AND z.measurement_id = e.measurement_id AND z.review_code = e.review_code AND z.action = 'RESOLVED')"
+)
+_OLDER_UNRESOLVED = text(
+    "SELECT EXISTS (SELECT 1 FROM iot_wheel_review_event e JOIN iot_wheel_measurement m "  # noqa: S608
+    "ON m.tenant_id = e.tenant_id AND m.measurement_id = e.measurement_id AND m.site_id = e.site_id "
+    "WHERE e.tenant_id = :tenant AND e.site_id = :site AND m.sensor_id = :sensor "
+    f"AND m.source_kind = 'PHYSICAL' AND e.evaluated_at < :start AND {_UNRESOLVED})"
+)
 _STATES = text(
-    "SELECT e.measurement_id, e.site_id, m.sensor_id, m.source_kind, m.measured_at, e.evaluated_at, "
+    "SELECT e.measurement_id, e.site_id, m.sensor_id, m.source_kind, "  # noqa: S608 - texte constant
+    "m.measured_at, e.evaluated_at, "
     "e.review_code, h.version, h.last_decision_at, h.resolution_code, "
     "a.decision_id AS assignment_decision_id, a.assignee_user_id, COALESCE(k.acknowledged, false) "
     "AS acknowledged, CASE WHEN h.resolved THEN 'RESOLVED' WHEN k.acknowledged THEN 'ACKNOWLEDGED' "
@@ -52,7 +66,9 @@ _STATES = text(
     "FROM (SELECT e.* FROM iot_wheel_review_event e JOIN iot_wheel_measurement m "
     "  ON m.tenant_id = e.tenant_id AND m.measurement_id = e.measurement_id AND m.site_id = e.site_id "
     "  WHERE e.tenant_id = :tenant AND e.site_id = :site AND m.sensor_id = :sensor "
-    "  AND m.source_kind = 'PHYSICAL' AND e.evaluated_at >= :start AND e.evaluated_at < :end "
+    "  AND m.source_kind = 'PHYSICAL' AND e.evaluated_at < :end "
+    "  AND (:unresolved_only OR e.evaluated_at >= :start) "
+    f"  AND (NOT :unresolved_only OR {_UNRESOLVED}) "
     "  ORDER BY e.evaluated_at DESC, e.measurement_id, e.review_code LIMIT :fetched) e "
     "JOIN iot_wheel_measurement m ON m.tenant_id = e.tenant_id AND m.measurement_id = e.measurement_id "
     "AND m.site_id = e.site_id "
@@ -79,28 +95,29 @@ _STATES = text(
 
 
 def list_sensor_review_states(
-    auth: Authorized, *, sensor_id: UUID, start: datetime, end: datetime, limit: int = 100
+    auth: Authorized,
+    *,
+    sensor_id: UUID,
+    start: datetime,
+    end: datetime,
+    limit: int = 100,
+    unresolved_only: bool = False,
 ) -> WheelReviewStates:
+    """`unresolved_only` : toutes les observations non clôturées jusqu'à `end`, sans borne de début."""
     if auth.scope.permission != "iot.registry.read":
         raise AppError("PERMISSION_DENIED")
     check_window(start, end, limit)
     site_id = sensor_site_in_scope(auth, sensor_id)
+    params = {"tenant": auth.tenant_id, "site": site_id, "sensor": sensor_id, "start": start}
     rows = auth.db.execute(
-        _STATES,
-        {
-            "tenant": auth.tenant_id,
-            "site": site_id,
-            "sensor": sensor_id,
-            "start": start,
-            "end": end,
-            "fetched": limit + 1,
-        },
+        _STATES, {**params, "end": end, "fetched": limit + 1, "unresolved_only": unresolved_only}
     ).mappings()
     states = [WheelReviewState.model_validate(dict(row)) for row in rows]
     truncated = len(states) > limit
     del states[limit:]
     _describe_assignees(auth, site_id, states)
-    return WheelReviewStates(items=states, truncated=truncated)
+    older = not unresolved_only and bool(auth.db.execute(_OLDER_UNRESOLVED, params).scalar_one())
+    return WheelReviewStates(items=states, truncated=truncated, older_unresolved=older)
 
 
 def _describe_assignees(auth: Authorized, site_id: UUID, states: list[WheelReviewState]) -> None:
