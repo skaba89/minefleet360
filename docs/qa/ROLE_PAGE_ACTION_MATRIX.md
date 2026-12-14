@@ -231,8 +231,8 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `fuel.stock.read` | 1c | `GET /fuel/dashboard`<br>`GET /fuel/tanks`<br>`GET /fuel/pumps`<br>`GET /fuel/pumps/{fuel_pump_id}/meter-readings`<br>`GET /fuel/pumps/{fuel_pump_id}/reconciliations`<br>`GET /fuel/issues`<br>`GET /fuel/stocktakes`<br>`GET /fuel/alerts`<br>`GET /fuel/vehicles/{vehicle_id}/consumption`<br>`GET /fuel/consumption-review` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.stock.manage` | 1c | `POST /fuel/tanks` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.pump.manage` | 1c | `POST /fuel/pumps`<br>`PUT /fuel/pumps/{fuel_pump_id}/anomaly-tolerance` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
-| `fuel.anomaly.read` | 1c | `GET /fuel/anomaly-cases`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments` | `AUDITOR`, `DIRECTION`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
-| `fuel.anomaly.manage` | 1c | `POST /fuel/pumps/{fuel_pump_id}/anomaly-cases`<br>`POST /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events`<br>`POST /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignees` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `fuel.anomaly.read` | 1c | `GET /fuel/anomaly-cases`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments`<br>`GET /fuel/issues/{fuel_issue_id}/consumption-reviews` | `AUDITOR`, `DIRECTION`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `fuel.anomaly.manage` | 1c | `POST /fuel/pumps/{fuel_pump_id}/anomaly-cases`<br>`POST /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events`<br>`POST /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments`<br>`POST /fuel/issues/{fuel_issue_id}/consumption-reviews`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignees` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.meter.record` | 1c | `POST /fuel/pumps/{fuel_pump_id}/meter-readings` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.stock.threshold` | 1c | `POST /fuel/tanks/{fuel_tank_id}/threshold` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.alert.acknowledge` | 1c | `POST /fuel/alerts/{fuel_stock_alert_id}/acknowledge` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
@@ -292,19 +292,19 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 79 | 167 |
-| `DIRECTION` | 48 | 125 |
-| `OPS_MANAGER` | 100 | 228 |
+| `TENANT_ADMIN` | 79 | 169 |
+| `DIRECTION` | 48 | 126 |
+| `OPS_MANAGER` | 100 | 230 |
 | `DISPATCHER` | 40 | 96 |
 | `HR` | 17 | 36 |
 | `DRIVER` | 5 | 20 |
 | `WORKSHOP_CHIEF` | 46 | 127 |
 | `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
-| `FUEL_MANAGER` | 29 | 69 |
+| `FUEL_MANAGER` | 29 | 71 |
 | `HSE` | 40 | 103 |
 | `FINANCE` | 33 | 75 |
-| `AUDITOR` | 48 | 127 |
+| `AUDITOR` | 48 | 128 |
 
 ## 6. Anomalies détectées mécaniquement
 

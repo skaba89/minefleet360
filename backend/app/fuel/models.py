@@ -192,6 +192,44 @@ class FuelIssue(Base):
     )
 
 
+class FuelConsumptionReview(Base):
+    """Suite donnée à un écart de consommation, en ajout seul (0109) ; vaut pour le calcul vu."""
+
+    __tablename__ = "fuel_consumption_review"
+    __mapper_args__ = {"eager_defaults": True}
+
+    fuel_consumption_review_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    fuel_issue_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    meter_kind: Mapped[str] = mapped_column(String, nullable=False)
+    rate: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    comparison_rate: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    excess_liters: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    outcome: Mapped[str] = mapped_column(String, nullable=False)
+    comment: Mapped[str] = mapped_column(String, nullable=False)
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("clock_timestamp()")
+    )
+
+
+class FuelConsumptionWorkOrder(Base):
+    """Ordre de travail demandé pour contrôler un écart, en ajout seul (0110)."""
+
+    __tablename__ = "fuel_consumption_work_order"
+    __mapper_args__ = {"eager_defaults": True}
+
+    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    fuel_issue_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    meter_kind: Mapped[str] = mapped_column(String, nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("clock_timestamp()")
+    )
+
+
 class FuelIssueDecision(Base):
     """Décision append-only, séparée de la demande de ravitaillement."""
 

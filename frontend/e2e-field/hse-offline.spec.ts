@@ -64,7 +64,9 @@ async function waitForServiceWorker(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
-  await page.waitForFunction(async () => {
+  // `waitForFunction` n'attend pas une condition asynchrone : il rend la main dès la première promesse, même
+  // fausse. Le test coupait alors parfois le réseau avant que le profil terrain soit mémorisé.
+  await expect.poll(() => page.evaluate(async () => {
     if (!navigator.serviceWorker.controller) return false;
     const shell = await caches.match("/index.html");
     const raw = localStorage.getItem("minefleet-field-profile-v1");
@@ -75,7 +77,7 @@ async function waitForServiceWorker(page: Page): Promise<void> {
     } catch {
       return false;
     }
-  }, undefined, { timeout: 20_000 });
+  }), { timeout: 20_000 }).toBe(true);
 }
 
 test("déclaration sans réseau, synchronisée une seule fois au retour du réseau", async ({ page, context, request }) => {
