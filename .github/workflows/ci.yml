@@ -12,7 +12,9 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Suite complète mesurée de 14 min 30 à 19 min 34 le 14/12/2026 selon la machine : à 20 min, un job sans
+    # aucun test en échec a été annulé à 98 % (#987).
+    timeout-minutes: 30
     services:
       db:
         image: postgis/postgis:16-3.4
