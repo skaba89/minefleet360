@@ -21,14 +21,17 @@ SignalSource = Literal[
     "VEHICLE_DOCUMENT",
     "HSE_ACTION",
     "GPS_QUARANTINE",
+    "DRIVER_LICENSE",
+    "DRIVER_QUALIFICATION",
+    "HSE_INSPECTION",
 ]
-SignalCategory = Literal["GEOLOCATION", "WHEEL", "FUEL", "MAINTENANCE", "HSE", "DOCUMENT"]
+SignalCategory = Literal["GEOLOCATION", "WHEEL", "FUEL", "MAINTENANCE", "HSE", "DOCUMENT", "DRIVER"]
 # Aucune valeur « alarme certifiée » : rien dans la plateforme ne l'est aujourd'hui.
 SignalNature = Literal[
     "STATISTICAL_OBSERVATION",  # valeur calculée comparée à un seuil ou une tolérance
     "TECHNICAL_ANOMALY",  # règle automatique déclenchée par la mesure d'un équipement
     "DECLARED_INCIDENT",  # panne ou événement déclaré par une personne
-    "DECLARED_STATUS",  # état saisi sur l'engin, sans présumer d'un incident
+    "DECLARED_STATUS",  # état ou constat saisi par une personne, sans présumer d'un incident
     "DEADLINE",  # échéance atteinte ou dépassée, sans présumer d'une panne
 ]
 # Valeurs d'origine, non converties d'un module à l'autre (NORMAL : atelier ; MEDIUM : HSE).

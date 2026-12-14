@@ -49,7 +49,7 @@ from app.fuel.models import (
     FuelStockAlert,
     FuelTank,
 )
-from app.hse.models import HseCorrectiveAction, HseIncident, HseInspection
+from app.hse.models import HseChecklistTemplate, HseCorrectiveAction, HseIncident, HseInspection
 from app.hse.service import OPEN_INCIDENT
 from app.iot.models import IoTSensor, IoTWheelMeasurement
 from app.maintenance.models import WorkOrder
@@ -58,6 +58,7 @@ from app.maintenance.service import TERMINAL, people_visible_sites
 from app.maintenance.tyre_models import Tyre
 from app.maintenance.tyre_service import INSPECTION_INTERVAL, PRESSURE_TOLERANCE, TREAD_WARNING_MM
 from app.organization.models import Site, Tenant
+from app.workforce.models import Driver, DriverLicense, DriverQualification
 
 _UUID = UUID(as_uuid=True)
 # Registres append-only sans modèle ORM (migrations 0098 à 0106) : colonnes lues ici uniquement.
@@ -623,6 +624,154 @@ def _hse_action(auth: Authorized, scope: PermissionScope) -> Select[Any]:
     )
 
 
+def _expired_for_driver(
+    auth: Authorized,
+    scope: PermissionScope,
+    source: SignalSource,
+    record: type[DriverLicense] | type[DriverQualification],
+    *,
+    record_id: Any,
+    code: Any,
+    until: Any,
+    renewed: ColumnElement[bool],
+) -> Select[Any]:
+    """Titre échu d'un conducteur en poste. Matricule seul : ni nom, ni numéro de permis."""
+    return (
+        _signal(
+            source,
+            signal_id=record_id,
+            code=code,
+            reference=Driver.employee_number,
+            state="UNTRACKED",
+            source_state="EXPIRED",
+            site_id=Driver.site_id,
+            occurred_at=_day_after(until),
+            due_at=_day_after(until),
+            target=Driver.driver_id,
+        )
+        .select_from(record)
+        .join(Driver, and_(Driver.tenant_id == record.tenant_id, Driver.driver_id == record.driver_id))
+        .join(Site, and_(Site.tenant_id == Driver.tenant_id, Site.site_id == Driver.site_id))
+        .join(Tenant, Tenant.tenant_id == Site.tenant_id)
+        .where(
+            record.tenant_id == auth.tenant_id,
+            within(scope, Driver.site_id),
+            record.status == "VALID",
+            until < _site_today(auth.clock.now()),
+            Driver.status != "INACTIVE",
+            ~renewed,
+        )
+    )
+
+
+def _driver_license(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Comme `workforce.expirations` : seule l'échéance la plus lointaine d'une catégorie compte."""
+    held, newer = DriverLicense, aliased(DriverLicense)
+    renewed = exists().where(
+        newer.tenant_id == held.tenant_id,
+        newer.driver_id == held.driver_id,
+        newer.category_code == held.category_code,
+        newer.status == "VALID",
+        newer.expiry_date > held.expiry_date,
+    )
+    return _expired_for_driver(
+        auth,
+        scope,
+        "DRIVER_LICENSE",
+        held,
+        record_id=held.driver_license_id,
+        code=held.category_code,
+        until=held.expiry_date,
+        renewed=renewed,
+    )
+
+
+def _driver_qualification(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Même lignée que `workforce.expirations`, et une reconduction sans échéance solde aussi l'ancienne."""
+    held, newer = DriverQualification, aliased(DriverQualification)
+    renewed = exists().where(
+        newer.tenant_id == held.tenant_id,
+        newer.driver_id == held.driver_id,
+        newer.qualification_type == held.qualification_type,
+        newer.vehicle_category_id.is_not_distinct_from(held.vehicle_category_id),
+        newer.site_id.is_not_distinct_from(held.site_id),
+        newer.status == "VALID",
+        or_(newer.valid_to.is_(None), newer.valid_to > held.valid_to),
+    )
+    return _expired_for_driver(
+        auth,
+        scope,
+        "DRIVER_QUALIFICATION",
+        held,
+        record_id=held.driver_qualification_id,
+        code=held.qualification_type,
+        until=held.valid_to,
+        renewed=renewed,
+    )
+
+
+def _hse_inspection(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Inspections en échec critique restées sans suite enregistrée.
+
+    Suite : une action corrective non annulée (son retard est suivi par HSE_ACTION), ou une inspection
+    ultérieure conforme du même engin avec la même checklist, quelle que soit sa version."""
+    failed, later, action = HseInspection, aliased(HseInspection), HseCorrectiveAction
+    used, again = aliased(HseChecklistTemplate), aliased(HseChecklistTemplate)
+    followed = exists().where(
+        action.tenant_id == failed.tenant_id,
+        action.hse_inspection_id == failed.hse_inspection_id,
+        action.status != "CANCELLED",
+    )
+    passed_since = (
+        select(later.hse_inspection_id)
+        .join(
+            again,
+            and_(
+                again.tenant_id == later.tenant_id,
+                again.hse_checklist_template_id == later.hse_checklist_template_id,
+            ),
+        )
+        .where(
+            later.tenant_id == failed.tenant_id,
+            later.vehicle_id == failed.vehicle_id,
+            later.result == "PASS",
+            later.performed_at > failed.performed_at,
+            again.code == used.code,
+        )
+        .correlate(failed, used)
+        .exists()
+    )
+    return (
+        _signal(
+            "HSE_INSPECTION",
+            signal_id=failed.hse_inspection_id,
+            code="INSPECTION_FAILED",
+            reference="INS-" + _padded(failed.number),
+            state="NEW",
+            source_state="FAIL",
+            site_id=failed.site_id,
+            vehicle_id=failed.vehicle_id,
+            responsible_status="UNASSIGNED",
+            occurred_at=failed.performed_at,
+        )
+        .select_from(failed)
+        .join(
+            used,
+            and_(
+                used.tenant_id == failed.tenant_id,
+                used.hse_checklist_template_id == failed.hse_checklist_template_id,
+            ),
+        )
+        .where(
+            failed.tenant_id == auth.tenant_id,
+            within(scope, failed.site_id),
+            failed.result == "FAIL",
+            ~followed,
+            ~passed_since,
+        )
+    )
+
+
 def _gps_quarantine(auth: Authorized, scope: PermissionScope) -> Select[Any]:
     """Un signal par traceur : une horloge fausse produit un point refusé à chaque émission.
 
@@ -787,6 +936,30 @@ SOURCES: tuple[SourceSpec, ...] = (
         "/vehicules/{id}",
         _gps_quarantine,
         _gps_quarantine_fed,
+    ),
+    SourceSpec(
+        "DRIVER_LICENSE",
+        "DRIVER",
+        "DEADLINE",
+        "workforce.driver_license.read",
+        "/conducteurs/{id}",
+        _driver_license,
+    ),
+    SourceSpec(
+        "DRIVER_QUALIFICATION",
+        "DRIVER",
+        "DEADLINE",
+        "workforce.driver_qualification.read",
+        "/conducteurs/{id}",
+        _driver_qualification,
+    ),
+    SourceSpec(
+        "HSE_INSPECTION",
+        "HSE",
+        "DECLARED_STATUS",
+        "hse.inspection.read",
+        "/hse/inspections/{id}",
+        _hse_inspection,
     ),
 )
 BY_SOURCE: dict[str, SourceSpec] = {spec.source: spec for spec in SOURCES}

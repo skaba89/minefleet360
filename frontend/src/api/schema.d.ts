@@ -10608,7 +10608,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER";
             /** Code */
             code: string | null;
             /** Due At */
@@ -10649,7 +10649,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION";
             /** Source State */
             source_state: string;
             /**
@@ -10872,7 +10872,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER";
             /** Critical */
             critical: number | null;
             /** Last Measured At */
@@ -10887,7 +10887,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION";
             /**
              * Status
              * @enum {string}
@@ -10912,7 +10912,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER";
             /** Covered Site Ids */
             covered_site_ids?: string[] | null;
             /**
@@ -10924,7 +10924,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION";
             /**
              * Status
              * @enum {string}
@@ -13612,7 +13612,7 @@ export interface operations {
                 site_id?: string | null;
                 vehicle_id?: string | null;
                 fleet_number?: string | null;
-                category?: ("GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT") | null;
+                category?: ("GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER") | null;
                 nature?: ("STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS" | "DEADLINE") | null;
                 severity?: ("CRITICAL" | "HIGH" | "MEDIUM" | "NORMAL" | "LOW") | "NONE" | null;
                 state?: ("NEW" | "IN_PROGRESS" | "UNTRACKED") | null;
