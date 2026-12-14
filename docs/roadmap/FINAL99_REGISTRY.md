@@ -60,7 +60,7 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 | P05-A, P05-D | NON COMMENCÉ | — | — | — | — |
 | P06-A Analyse statistique | NON COMMENCÉ | — | — | — | réutiliser `persisted_sensor_deviation` |
 | P06-B Maintenance prédictive | BLOQUÉ | — | — | — | critères de sortie (jeu physique représentatif, labels approuvés) tous `NOT_RUN` dans `docs/ops/C1_PREDICTIVE_DATA_READINESS.md` |
-| P06-C Intelligence carburant | PR OUVERTE (lot partiel) | Claude | `feature/final99-p06-c-fuel-intelligence` | #975 | écarts de consommation de la flotte expliqués, engins non évalués annoncés. Reste : suite donnée à un écart, consommations trop basses, validation par un exploitant |
+| P06-C Intelligence carburant | PR OUVERTE (lot partiel) | Claude | `feature/final99-p06-c-fuel-intelligence`, `-p06-c-gap-followup` | #975 (fusionnée), #976 | écarts de consommation de la flotte expliqués, engins non évalués annoncés ; suite donnée à un écart (migration 0109). Reste : consommations trop basses, validation par un exploitant |
 | P06-D | NON COMMENCÉ | — | — | — | aucune décision automatique de sécurité physique |
 | P07-A à P07-C | NON COMMENCÉ | — | — | — | — |
 | P07-D Résilience réseau | BLOQUÉ (partiel) | — | — | — | Android physique absent |
@@ -97,12 +97,12 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 
 | Fichier | Réservé par | Jusqu'à |
 |---|---|---|
-| Migration 0109 | personne : numéro libre, révise 0108 | — |
+| Migration 0110 | personne : numéro libre, révise 0109 | — |
 | `docs/roadmap/FINAL99_REGISTRY.md` | coordinateur | permanent |
 
 ## Phase 3 — transmission (13 décembre 2026)
 
-Base : `main` = `df80720a`, #936 à #974 fusionnées. #975 (consommations) ouverte en brouillon. Tête Alembic 0108.
+Base : `main` = `97c082e0`, #936 à #975 fusionnées. #976 (suivi des écarts de consommation) ouverte en brouillon. Tête Alembic 0108 sur `main`, 0109 avec #976.
 
 La CI complète a tourné sur chaque PR avant sa fusion : 9 contrôles verts sur 9.
 
@@ -126,6 +126,6 @@ python ../scripts/export_openapi.py --output /tmp/openapi.json
 4. Délais d'échéance et d'escalade des anomalies.
 5. Réglages GitHub du chapitre P10-C.
 
-**Prochaine action** : décider de #975 et de la visibilité du tonnage dans les coûts.
+**Prochaine action** : décider de #976 et de la visibilité du tonnage dans les coûts.
 
 Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**, les 8 conditions terrain n'étant pas exécutées.

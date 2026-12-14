@@ -1,16 +1,20 @@
 """Examen des consommations : mêmes résultats que la fiche de l'engin, explications, portée, non évalués."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
 from app.fuel.models import FuelIssue, FuelIssueDecision
 from app.workforce.models import Driver
-from tests.conftest import API, Api, TenantFixture
+from tests.conftest import API, Account, Api, TenantFixture
 from tests.test_control_tower import _ok, _vehicle
 
 URL = f"{API}/fuel/consumption-review"
@@ -207,3 +211,84 @@ def test_review_stays_within_site_and_tenant(client: TestClient, api: Api) -> No
     for who, site in ((s1, t.sites["S2"]), (stranger, t.sites["S1"])):
         assert client.get(URL, headers=who.headers, params={"site_id": str(site)}).status_code == 404
     assert client.get(URL, headers=api.user(t, "MECHANIC").headers).status_code == 403
+
+
+def _flagged(client: TestClient, t: TenantFixture, site: str = "S1") -> tuple[str, uuid.UUID, uuid.UUID]:
+    vehicle, tank, driver = _vehicle(client, t, site), _tank(client, t, site), _driver(t, site)
+    _fill(t, site, tank, driver, vehicle, [*USUAL, (20, 2500, 500, True), (10, 1000, 600, True)])
+    return vehicle, tank, driver
+
+
+def test_followup_hides_the_gap_until_the_figures_change(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    vehicle, tank, driver = _flagged(client, t)
+    manager, ops = api.user(t, "FUEL_MANAGER", "SITE", "S1"), api.user(t, "OPS_MANAGER")
+    finance = api.user(t, "FINANCE")
+    (gap,) = _review(client, manager.headers)["items"]
+    assert gap["review"] is None
+    url = f"{API}/fuel/issues/{gap['fuel_issue_id']}/consumption-reviews"
+    body = {
+        "meter_kind": "HOUR_METER",
+        "outcome": "EXPLAINED",
+        "comment": "Piste en réfection, vérifié sur place",
+    }
+    for bad in ({"outcome": "FRAUD"}, {"comment": "court"}, {"comment": " " * 20}, {"meter_kind": "X"}):
+        assert client.post(url, headers=manager.headers, json={**body, **bad}).status_code == 422
+    assert client.post(url, headers=finance.headers, json=body).status_code == 403
+
+    first = _ok(client.post(url, headers=manager.headers, json=body))
+    assert (D(first["rate"]), D(first["comparison_rate"]), D(first["excess_liters"])) == (
+        D(25),
+        D(10),
+        D(1500),
+    )
+    assert client.post(url, headers=ops.headers, json=body).status_code == 409  # vérification non vue
+    hidden = _review(client, manager.headers)
+    assert (hidden["items"], hidden["total"], hidden["reviewed_count"]) == ([], 0, 1)
+    # Le lecteur des stocks voit le classement et sa date, pas le commentaire ni son auteur.
+    (shown,) = _review(client, finance.headers, include_reviewed=True)["items"]
+    assert shown["review"]["outcome"] == "EXPLAINED" and shown["review"]["outdated"] is False
+    assert set(shown["review"]) == {"fuel_consumption_review_id", "outcome", "reviewed_at", "outdated"}
+    assert client.get(url, headers=finance.headers).status_code == 403
+
+    change = {
+        **body,
+        "outcome": "MECHANICAL_CHECK",
+        "comment": "Contrôle des injecteurs demandé",
+        "current_review_id": first["fuel_consumption_review_id"],
+    }
+    _ok(client.post(url, headers=ops.headers, json=change))
+    history = _ok(client.get(url, headers=api.user(t, "AUDITOR").headers), 200)
+    assert [h["outcome"] for h in history["items"]] == ["MECHANICAL_CHECK", "EXPLAINED"]
+    assert [h["actor_user_id"] for h in history["items"]] == [str(ops.user_id), str(manager.user_id)]
+
+    # Un ravitaillement approuvé plus tard change le calcul : l'écart revient, son historique reste.
+    _fill(t, "S1", tank, driver, vehicle, [(22, 500, None, False)])
+    (back,) = _review(client, manager.headers)["items"]
+    assert D(back["rate_liters_per_unit"]) == D(30) and back["review"]["outdated"] is True
+    assert _ok(client.get(url, headers=ops.headers), 200)["total"] == 2
+
+
+def test_followup_refuses_normal_periods_other_sites_and_races(client: TestClient, api: Api) -> None:
+    t, other = api.tenant(), api.tenant()
+    vehicle, _, _ = _flagged(client, t)
+    ops, elsewhere = api.user(t, "OPS_MANAGER"), api.user(t, "FUEL_MANAGER", "SITE", "S2")
+    stranger = api.user(other, "OPS_MANAGER")
+    sheet = _ok(client.get(f"{API}/fuel/vehicles/{vehicle}/consumption", headers=ops.headers), 200)["items"]
+    normal = next(i["fuel_issue_id"] for i in sheet if not i["is_anomaly"])
+    gap = next(i["fuel_issue_id"] for i in sheet if i["is_anomaly"])
+    body = {"meter_kind": "HOUR_METER", "outcome": "MONITOR", "comment": "À surveiller au prochain plein"}
+
+    def post(issue: str, who: Account, **extra: str) -> int:
+        url = f"{API}/fuel/issues/{issue}/consumption-reviews"
+        return client.post(url, headers=who.headers, json={**body, **extra}).status_code
+
+    assert post(normal, ops) == 409
+    assert post(gap, ops, meter_kind="ODOMETER") == 409
+    assert post(gap, elsewhere) == post(gap, stranger) == post(str(uuid.uuid4()), ops) == 404
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(lambda _: post(gap, ops), range(2))) == [201, 409]
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE fuel_consumption_review SET outcome = 'EXPLAINED'"))

@@ -519,7 +519,7 @@ export function FuelPage() {
         </DataState>
       </div>
 
-      {canRead && <ConsumptionReview siteId={siteId} timezoneOf={timezoneOf} onOpen={(id) => { setVehicleId(id); setConsumptionMeter(""); setConsumptionPage(1); consumptionRef.current?.focus(); }} />}
+      {canRead && <ConsumptionReview siteId={siteId} timezoneOf={timezoneOf} canRead={(site) => can(me.grants, "fuel.anomaly.read", site)} canManage={(site) => can(me.grants, "fuel.anomaly.manage", site)} onOpen={(id) => { setVehicleId(id); setConsumptionMeter(""); setConsumptionPage(1); consumptionRef.current?.focus(); }} />}
 
       <div className="card" ref={consumptionRef} tabIndex={-1}>
         <div className="page-head"><div><h2>Consommation des véhicules</h2><p className="muted">Calculée entre deux pleins complets approuvés ; les ravitaillements intermédiaires sont additionnés.</p></div>

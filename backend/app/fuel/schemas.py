@@ -324,6 +324,20 @@ ConsumptionCheck = Literal[
 ]
 
 
+# Aucun classement n'accuse : l'outil constate, une personne vérifie.
+ConsumptionOutcome = Literal["EXPLAINED", "DATA_ERROR", "MECHANICAL_CHECK", "MONITOR"]
+
+
+class ConsumptionGapReview(BaseModel):
+    """Dernière vérification ; son commentaire et son auteur sont dans l'historique (`fuel.anomaly.read`)."""
+
+    fuel_consumption_review_id: uuid.UUID
+    outcome: ConsumptionOutcome
+    reviewed_at: datetime
+    # Le calcul a changé depuis : l'écart est à vérifier de nouveau.
+    outdated: bool
+
+
 class ConsumptionGapOut(FuelConsumptionOut):
     # Litres au-delà de la consommation de référence sur la même progression du compteur.
     excess_liters: Decimal
@@ -333,6 +347,7 @@ class ConsumptionGapOut(FuelConsumptionOut):
     unmetered_fill_count: int
     consecutive_count: int
     checks: list[ConsumptionCheck]
+    review: ConsumptionGapReview | None
 
 
 class ConsumptionReviewOut(Page[ConsumptionGapOut]):
@@ -340,6 +355,8 @@ class ConsumptionReviewOut(Page[ConsumptionGapOut]):
 
     period_start_at: datetime
     period_end_at: datetime
+    # Écarts déjà vérifiés dans la période, masqués sauf demande contraire.
+    reviewed_count: int
     vehicles_assessed: int
     # Au moins une période calculée, mais moins de trois périodes précédentes comparables.
     vehicles_insufficient_history: int

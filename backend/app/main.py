@@ -42,6 +42,7 @@ from app.fleet.gps_metrics import router as gps_metrics_router
 from app.fleet.gps_stream_router import router as gps_stream_router
 from app.fleet.router import router as fleet_router
 from app.fuel.anomalies import router as fuel_anomalies_router
+from app.fuel.consumption_followup import router as fuel_consumption_followup_router
 from app.fuel.router import router as fuel_router
 from app.hse.inspections import router as hse_inspections_router
 from app.hse.router import router as hse_router
@@ -203,6 +204,7 @@ def create_app(clock: Clock | None = None, email_sender: EmailSender | None = No
         replenishment_router,
         fuel_router,
         fuel_anomalies_router,
+        fuel_consumption_followup_router,
         hse_router,
         partners_router,
         finance_router,

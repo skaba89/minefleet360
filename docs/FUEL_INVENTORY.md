@@ -36,7 +36,16 @@ Après au moins trois périodes précédentes comparables, un taux supérieur à
 
 Chaque écart indique des faits à vérifier d'abord, tirés des relevés : ravitaillement sans compteur dans la période, période plus courte que la moitié de l'habituelle (le niveau réel du plein pèse alors beaucoup), écart déjà présent à la période précédente. Ces faits ne désignent ni une cause ni une personne ; aucun conducteur n'est affiché.
 
-La réponse compte aussi les engins **non évalués** : moins de trois périodes comparables, ou pas deux pleins complets avec un compteur en progression. Leur absence de la liste ne signifie pas que leur consommation est normale. Une consommation anormalement **basse** n'est pas signalée. Rien n'est enregistré : la suite donnée à un écart n'est pas encore tracée.
+La réponse compte aussi les engins **non évalués** : moins de trois périodes comparables, ou pas deux pleins complets avec un compteur en progression. Leur absence de la liste ne signifie pas que leur consommation est normale. Une consommation anormalement **basse** n'est pas signalée. L'écart lui-même n'est pas enregistré : il est recalculé à chaque lecture.
+
+### Suite donnée à un écart
+
+Une personne ayant `fuel.anomaly.manage` sur le site classe l'écart : expliqué, erreur de saisie, contrôle mécanique à faire ou à surveiller, avec un commentaire d'au moins 10 caractères. Il n'existe **aucun classement « fraude »**. Le registre `fuel_consumption_review` (migration 0109) est en ajout seul : un nouveau classement s'ajoute au précédent, il ne le remplace pas.
+
+- Les écarts vérifiés sont masqués par défaut, leur nombre reste annoncé ; `include_reviewed=true` les affiche.
+- La vérification garde la consommation, la référence et le surplus vus par la personne. Si un ravitaillement approuvé plus tard change ce calcul, l'écart revient dans la liste, « à revérifier ».
+- Le classement et sa date sont visibles avec `fuel.stock.read` ; le commentaire et son auteur demandent `fuel.anomaly.read` (la finance ne les voit pas).
+- Classer ne corrige aucun relevé et n'ouvre aucun ordre de travail.
 
 ## Achats fournisseurs
 

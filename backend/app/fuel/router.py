@@ -294,8 +294,11 @@ def review_consumption(
     page: Pagination,
     site_id: uuid.UUID | None = None,
     days: Annotated[int, Query(ge=7, le=90)] = 30,
+    include_reviewed: bool = False,
 ) -> ConsumptionReviewOut:
-    return ConsumptionReviewOut.model_validate(consumption_review(auth, page, site_id=site_id, days=days))
+    return ConsumptionReviewOut.model_validate(
+        consumption_review(auth, page, site_id=site_id, days=days, include_reviewed=include_reviewed)
+    )
 
 
 @router.post("/fuel/issues", response_model=FuelIssueOut, status_code=status.HTTP_201_CREATED)

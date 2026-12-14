@@ -3,7 +3,8 @@ import { useState } from "react";
 
 import { read, type Schemas } from "../api/client";
 import { formatDateTime } from "../lib/time";
-import { DataState, Pager } from "./common";
+import { Badge, DataState, Pager } from "./common";
+import { ConsumptionFollowup, OUTCOME } from "./ConsumptionFollowup";
 
 type Gap = Schemas["ConsumptionGapOut"];
 const PAGE_SIZE = 10;
@@ -23,18 +24,31 @@ function checkText(gap: Gap, check: Gap["checks"][number]): string {
   }
 }
 
+interface Props {
+  siteId: string | null;
+  timezoneOf: (siteId: string | null) => string;
+  onOpen: (vehicleId: string) => void;
+  /** Droits sur le site de l'écart : lire les vérifications, en enregistrer une. */
+  canRead: (siteId: string) => boolean;
+  canManage: (siteId: string) => boolean;
+}
+
 /** Écarts de consommation de toute la flotte ; la décision reste humaine, dans l'atelier ou l'exploitation. */
-export function ConsumptionReview({ siteId, timezoneOf, onOpen }: { siteId: string | null; timezoneOf: (siteId: string | null) => string; onOpen: (vehicleId: string) => void }) {
+export function ConsumptionReview({ siteId, timezoneOf, onOpen, canRead, canManage }: Props) {
+  const [reviewed, setReviewed] = useState(false);
+  const [openGap, setOpenGap] = useState<string | null>(null);
   const [days, setDays] = useState(30);
   // La page ne vaut que pour la sélection affichée.
-  const selection = `${siteId}-${days}`;
+  const selection = `${siteId}-${days}-${reviewed}`;
   const [paging, setPaging] = useState({ selection, page: 1 });
   const page = paging.selection === selection ? paging.page : 1;
   const review = useQuery({
-    queryKey: ["fuel-consumption-review", siteId, days, page],
-    queryFn: () => read("/fuel/consumption-review", { query: { site_id: siteId, days, page, page_size: PAGE_SIZE } }),
+    queryKey: ["fuel-consumption-review", siteId, days, reviewed, page],
+    queryFn: () => read("/fuel/consumption-review", { query: { site_id: siteId, days, include_reviewed: reviewed, page, page_size: PAGE_SIZE } }),
   });
   const data = review.data;
+  const keyOf = (gap: Gap) => `${gap.fuel_issue_id}-${gap.meter_kind}`;
+  const followed = data?.items.find((gap) => keyOf(gap) === openGap);
   const unassessed = data ? data.vehicles_insufficient_history + data.vehicles_without_interval : 0;
   return (
     <section className="card" aria-label="Consommations à examiner">
@@ -52,6 +66,10 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen }: { siteId: stri
             {Object.entries(PERIODS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+          Afficher aussi les écarts vérifiés
+        </label>
       </div>
       <DataState loading={review.isLoading} error={review.error} empty={false}>
         {data && (
@@ -65,10 +83,11 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen }: { siteId: stri
                 </>
               )}
               .
+              {data.reviewed_count > 0 && ` ${data.reviewed_count} écart(s) déjà vérifié(s)${reviewed ? "" : ", masqué(s)"}.`}
             </p>
             {data.total === 0 ? (
               <p className="muted" role="status">
-                {data.vehicles_assessed === 0 ? "Aucun engin évaluable sur cette période : la présence d'écarts est inconnue." : "Aucun écart parmi les engins évalués."}
+                {data.vehicles_assessed === 0 ? "Aucun engin évaluable sur cette période : la présence d'écarts est inconnue." : data.reviewed_count > 0 ? "Aucun écart restant à vérifier parmi les engins évalués." : "Aucun écart parmi les engins évalués."}
               </p>
             ) : (
               <>
@@ -76,7 +95,7 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen }: { siteId: stri
                   <thead>
                     <tr>
                       <th scope="col">Engin</th><th scope="col">Période</th><th scope="col">Consommation</th>
-                      <th scope="col">Surplus estimé</th><th scope="col">À vérifier d'abord</th><th scope="col">Historique</th>
+                      <th scope="col">Surplus estimé</th><th scope="col">À vérifier d'abord</th><th scope="col">Suite donnée</th><th scope="col">Historique</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -84,7 +103,7 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen }: { siteId: stri
                       const unit = gap.meter_kind === "ODOMETER" ? "L/100 km" : "L/h";
                       const zone = timezoneOf(gap.site_id);
                       return (
-                        <tr key={`${gap.fuel_issue_id}-${gap.meter_kind}`}>
+                        <tr key={keyOf(gap)}>
                           <td>{gap.vehicle_fleet_number}</td>
                           <td>{formatDateTime(gap.interval_start_at, zone)}<br />→ {formatDateTime(gap.interval_end_at, zone)}</td>
                           <td>
@@ -95,12 +114,26 @@ export function ConsumptionReview({ siteId, timezoneOf, onOpen }: { siteId: stri
                           <td className="wrap">
                             {gap.checks.length === 0 ? "Rien de particulier dans les relevés." : gap.checks.map((check) => <p key={check}>{checkText(gap, check)}</p>)}
                           </td>
+                          <td>
+                            {gap.review === null ? "Pas encore vérifié" : (
+                              <>
+                                <Badge tone={gap.review.outdated ? "warn" : "neutral"}>{gap.review.outdated ? "À revérifier" : OUTCOME[gap.review.outcome]}</Badge><br />
+                                <span className="muted small">le {formatDateTime(gap.review.reviewed_at, zone)}</span>
+                              </>
+                            )}
+                            {canRead(gap.site_id) && (
+                              <><br /><button type="button" aria-label={`${canManage(gap.site_id) ? "Classer" : "Consulter"} l'écart de ${gap.vehicle_fleet_number}`} onClick={() => setOpenGap(keyOf(gap))}>{canManage(gap.site_id) ? "Classer" : "Consulter"}</button></>
+                            )}
+                          </td>
                           <td><button type="button" aria-label={`Voir l'historique de ${gap.vehicle_fleet_number}`} onClick={() => onOpen(gap.vehicle_id)}>Voir</button></td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
+                {followed && (
+                  <ConsumptionFollowup key={openGap} gap={followed} canManage={canManage(followed.site_id)} timeZone={timezoneOf(followed.site_id)} onClose={() => setOpenGap(null)} />
+                )}
                 <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={(next) => setPaging({ selection, page: next })} />
               </>
             )}
