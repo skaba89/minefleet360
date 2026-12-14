@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { call, read, type Schemas } from "../api/client";
@@ -12,7 +13,7 @@ const gap = (extra: Partial<Schemas["ConsumptionGapOut"]> = {}): Schemas["Consum
   interval_start_at: "2026-12-01T08:00:00Z", interval_end_at: "2026-12-03T08:00:00Z", start_meter_value: "400", end_meter_value: "420",
   meter_delta: "20", fuel_liters: "400", rate_liters_per_unit: "20.000", comparison_median_rate: "10.000", comparison_interval_count: 4,
   is_anomaly: true, excess_liters: "200.000", excess_percent: "100.0", usual_meter_delta: "100", fill_count: 2, unmetered_fill_count: 1,
-  consecutive_count: 2, checks: ["UNMETERED_FILL", "SHORT_INTERVAL", "REPEATED"], review: null, ...extra,
+  consecutive_count: 2, checks: ["UNMETERED_FILL", "SHORT_INTERVAL", "REPEATED"], review: null, work_order: null, ...extra,
 });
 const entry: Schemas["ConsumptionReviewEntry"] = {
   fuel_consumption_review_id: "r1", meter_kind: "HOUR_METER", outcome: "MONITOR", comment: "Vérifié au plein suivant", rate: "20", comparison_rate: "10",
@@ -27,9 +28,9 @@ const reply = (items: Schemas["ConsumptionGapOut"][], counts: number[], total = 
 const query = () => (vi.mocked(read).mock.lastCall![1] as { query: Record<string, unknown> }).query;
 const onOpen = vi.fn();
 
-function show(manage = true, readable = true) {
+function show(manage = true, readable = true, request = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  render(<QueryClientProvider client={client}><ConsumptionReview siteId={null} timezoneOf={() => "Africa/Conakry"} onOpen={onOpen} canRead={() => readable} canManage={() => manage} /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter><ConsumptionReview siteId={null} timezoneOf={() => "Africa/Conakry"} onOpen={onOpen} canRead={() => readable} canManage={() => manage} canRequest={() => request} /></MemoryRouter></QueryClientProvider>);
 }
 afterEach(() => {
   cleanup();
@@ -95,13 +96,13 @@ it("annonce les écarts masqués, et signale une vérification périmée", async
   history = [entry];
   reply([gap({ review: { fuel_consumption_review_id: "r1", outcome: "MONITOR", reviewed_at: entry.reviewed_at, outdated: true } })], [1, 0, 0], 1, 2);
   show(false);
-  expect(await screen.findByText(/2 écart\(s\) déjà vérifié\(s\), masqué\(s\)/)).toBeTruthy();
+  expect(await screen.findByText(/2 écart\(s\) vérifié\(s\) sans action restante, masqué\(s\)/)).toBeTruthy();
   expect(screen.getByText("À revérifier")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Consulter l'écart de CAM-1" }));
   expect(await screen.findByText("Vérifié au plein suivant")).toBeTruthy();
   expect(screen.getByText(/Le calcul a changé/)).toBeTruthy();
   expect(screen.queryByRole("form")).toBeNull(); // lecture seule
-  fireEvent.click(screen.getByLabelText("Afficher aussi les écarts vérifiés"));
+  fireEvent.click(screen.getByLabelText("Afficher aussi les écarts traités"));
   await waitFor(() => expect(vi.mocked(read).mock.calls.some(([, o]) => (o as { query: Record<string, unknown> }).query.include_reviewed === true)).toBe(true));
 });
 
@@ -110,4 +111,47 @@ it("n'ouvre pas le suivi à un lecteur des seuls stocks", async () => {
   show(false, false);
   expect(await screen.findByText("Pas encore vérifié")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /l'écart de CAM-1/ })).toBeNull();
+});
+
+const check = { fuel_consumption_review_id: "r1", outcome: "MECHANICAL_CHECK", reviewed_at: "2026-12-12T09:00:00Z", outdated: false } as const;
+const ASK = { name: "Demander un contrôle à l'atelier" };
+
+it("transmet un contrôle mécanique à l'atelier, sans immobiliser l'engin", async () => {
+  vi.mocked(call).mockResolvedValue({} as never);
+  reply([gap({ review: check })], [1, 0, 0]);
+  show(true, true, true);
+  fireEvent.click(await screen.findByRole("button", { name: "Classer l'écart de CAM-1" }));
+  const text = screen.getByLabelText<HTMLTextAreaElement>("Demande à l'atelier").value;
+  expect(text).toMatch(/20 L\/h du .* pour une référence de 10 L\/h\. Surplus estimé : 200 L\./);
+  expect(text).toContain("cause non établie");
+  fireEvent.change(screen.getByLabelText("Organe à contrôler"), { target: { value: "ENGINE" } });
+  fireEvent.click(screen.getByRole("button", { name: "Créer l'ordre de travail" }));
+  await waitFor(() => expect(call).toHaveBeenCalledWith("post", "/work-orders", {
+    body: { vehicle_id: "v1", symptom_code: "ENGINE", priority: "NORMAL", description: text, immobilize: false, fuel_gap: { fuel_issue_id: "f1", meter_kind: "HOUR_METER" } },
+  }));
+});
+
+it.each([
+  ["sans droit de demander", gap({ review: check }), false],
+  ["classé autrement", gap({ review: { ...check, outcome: "MONITOR" } }), true],
+  ["calcul modifié", gap({ review: { ...check, outdated: true } }), true],
+  ["déjà transmis", gap({ review: check, work_order: { linked_at: check.reviewed_at, work_order_id: "o1", number: 12, status: "APPROVED" } }), true],
+])("ne propose pas de demande à l'atelier : %s", async (_, item, request) => {
+  reply([item], [1, 0, 0]);
+  show(true, true, request);
+  fireEvent.click(await screen.findByRole("button", { name: "Classer l'écart de CAM-1" }));
+  expect(await screen.findByText("Aucune vérification enregistrée.")).toBeTruthy();
+  expect(screen.queryByRole("form", ASK)).toBeNull();
+});
+
+it("montre où en est l'atelier, et seulement la date à qui ne lit pas les ordres de travail", async () => {
+  reply([gap({ review: check, work_order: { linked_at: check.reviewed_at, work_order_id: "o1", number: 12, status: "APPROVED" } })], [1, 0, 0]);
+  show();
+  expect((await screen.findByRole("link", { name: "OT-000012" })).getAttribute("href")).toBe("/atelier/o1");
+  expect(screen.getByText(/approuvé/)).toBeTruthy();
+  cleanup();
+  reply([gap({ review: check, work_order: { linked_at: check.reviewed_at, work_order_id: null, number: null, status: null } })], [1, 0, 0]);
+  show();
+  expect(await screen.findByText(/Transmis à l'atelier le/)).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
 });

@@ -1,16 +1,19 @@
 """Examen des consommations : mêmes résultats que la fiche de l'engin, explications, portée, non évalués."""
 
+import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.db import new_session
+from app.core.idempotency import IdempotencyRecord, request_fingerprint
 from app.core.tenancy import set_tenant_context
 from app.fuel.models import FuelIssue, FuelIssueDecision
 from app.workforce.models import Driver
@@ -292,3 +295,95 @@ def test_followup_refuses_normal_periods_other_sites_and_races(client: TestClien
         set_tenant_context(db, t.tenant_id)
         with pytest.raises(DBAPIError):
             db.execute(text("UPDATE fuel_consumption_review SET outcome = 'EXPLAINED'"))
+
+
+def test_workshop_request_follows_the_mechanical_check(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    vehicle, tank, driver = _flagged(client, t)
+    ops, manager = api.user(t, "OPS_MANAGER"), api.user(t, "FUEL_MANAGER", "SITE", "S1")
+    chief, elsewhere = api.user(t, "WORKSHOP_CHIEF"), api.user(t, "OPS_MANAGER", "SITE", "S2")
+    (gap,) = _review(client, ops.headers)["items"]
+    assert gap["work_order"] is None
+    ref = {"fuel_issue_id": gap["fuel_issue_id"], "meter_kind": "HOUR_METER"}
+    url = f"{API}/fuel/issues/{gap['fuel_issue_id']}/consumption-reviews"
+
+    def ask(who: Account, gap_ref: dict[str, str] = ref, engine: str = vehicle) -> httpx.Response:
+        body = {"vehicle_id": engine, "symptom_code": "OTHER", "description": "Fictif", "fuel_gap": gap_ref}
+        return client.post(f"{API}/work-orders", headers=who.headers, json=body)
+
+    def classify(outcome: str, seen: str | None) -> str:
+        body = {"meter_kind": "HOUR_METER", "outcome": outcome, "comment": "Vérification fictive"}
+        done = client.post(url, headers=manager.headers, json={**body, "current_review_id": seen})
+        return str(_ok(done)["fuel_consumption_review_id"])
+
+    assert ask(ops).status_code == 409  # personne n'a encore demandé de contrôle mécanique
+    seen = classify("MONITOR", None)
+    assert ask(ops).status_code == 409
+    seen = classify("MECHANICAL_CHECK", seen)
+    # L'écart reste visible tant que l'atelier n'a rien reçu.
+    waiting = _review(client, ops.headers)
+    assert (waiting["total"], waiting["reviewed_count"]) == (1, 0)
+    assert ask(manager).status_code == 403  # aucun droit nouveau pour le carburant
+    assert ask(chief).status_code == 422  # l'atelier ne lit pas les stocks : écart « introuvable »
+    assert ask(elsewhere).status_code == 422
+    assert ask(ops, engine=_vehicle(client, t, "S1")).status_code == 422  # autre engin
+    assert ask(ops, {**ref, "meter_kind": "ODOMETER"}).status_code == 409
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        answers = list(pool.map(lambda _: ask(ops), range(2)))
+    assert sorted(a.status_code for a in answers) == [201, 409]
+    order = next(a for a in answers if a.status_code == 201)
+    order_id = order.json()["work_order_id"]
+    assert _review(client, ops.headers)["total"] == 0
+    (done,) = _review(client, ops.headers, include_reviewed=True)["items"]
+    assert (done["work_order"]["work_order_id"], done["work_order"]["status"]) == (order_id, "REQUESTED")
+    # Le carburant sait que l'atelier est saisi, sans lire l'ordre de travail.
+    (partial,) = _review(client, manager.headers, include_reviewed=True)["items"]
+    assert partial["work_order"]["linked_at"] is not None
+    assert [partial["work_order"][key] for key in ("work_order_id", "number", "status")] == [None] * 3
+
+    # Demande écartée par l'atelier : l'écart revient et peut être transmis de nouveau.
+    reject = {"action": "REJECT", "reason_code": "NOT_A_FAULT"}
+    headers = {**chief.headers, "If-Match": order.headers["ETag"]}
+    rejected = client.post(f"{API}/work-orders/{order_id}/decision", headers=headers, json=reject)
+    assert rejected.status_code == 200, rejected.text
+    assert _review(client, ops.headers)["total"] == 1
+    second = _ok(ask(ops))["work_order_id"]
+    assert second != order_id
+    # Un calcul modifié redemande une vérification avant toute nouvelle demande.
+    _fill(t, "S1", tank, driver, vehicle, [(22, 500, None, False)])
+    assert ask(ops).status_code == 409
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE fuel_consumption_work_order SET meter_kind = 'ODOMETER'"))
+
+
+def test_offline_breakdown_keeps_its_key_after_the_new_field(client: TestClient, api: Api) -> None:
+    """Un signalement mis en attente avant l'ajout de `fuel_gap` est rejoué sans doublon ni refus."""
+    t = api.tenant()
+    vehicle, ops = _vehicle(client, t, "S1"), api.user(t, "OPS_MANAGER")
+    body = {"vehicle_id": vehicle, "symptom_code": "ENGINE"}
+    headers = {**ops.headers, "Idempotency-Key": str(uuid.uuid4())}
+    first = _ok(client.post(f"{API}/work-orders", headers=headers, json=body))
+    again = _ok(client.post(f"{API}/work-orders", headers=headers, json={**body, "fuel_gap": None}))
+    assert again["work_order_id"] == first["work_order_id"]
+    # Empreinte identique à celle d'un corps antérieur à ce champ.
+    old = {
+        "vehicle_id": vehicle,
+        "symptom_code": "ENGINE",
+        "priority": "NORMAL",
+        "description": None,
+        "immobilize": False,
+        "mission_id": None,
+        "reported_at": None,
+    }
+    payload = json.dumps(old, sort_keys=True, separators=(",", ":")).encode()
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        kept = db.scalar(
+            select(IdempotencyRecord.request_hash).where(
+                IdempotencyRecord.idempotency_key == headers["Idempotency-Key"]
+            )
+        )
+        assert kept == request_fingerprint("POST", "/work-orders", payload)

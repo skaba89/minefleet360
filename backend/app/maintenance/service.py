@@ -25,6 +25,7 @@ from app.core.idempotency import IdempotencyClaim, complete
 from app.core.logging import security_logger
 from app.dispatch.contracts import mission_vehicle, suspend_running_missions
 from app.fleet.contracts import VehicleFacts, change_status_for_maintenance, vehicle_facts
+from app.fuel.consumption_workshop import check_gap, link_gap
 from app.identity.contracts import display_names, users_with_roles
 from app.maintenance.models import WorkOrder, WorkOrderEvent, WorkOrderLabour
 from app.maintenance.schemas import (
@@ -351,6 +352,8 @@ def _create_work_order_uncommitted(auth: Authorized, body: WorkOrderCreate) -> W
         facts.site_id,
     ):
         raise AppError("REFERENCE_NOT_FOUND", details=[{"field": "mission_id"}])
+    if body.fuel_gap is not None:
+        check_gap(auth, body.fuel_gap, body.vehicle_id, TERMINAL)
     # Verrou du véhicule avant toute écriture, comme la clôture : pas de remise à disposition concurrente
     # d'un véhicule qu'on est en train d'immobiliser (revue L3A-R-02). Portée contrôlée juste avant sans
     # verrou, puis tout est revérifié sur la lecture verrouillée (revue automatique : données périmées).
@@ -385,6 +388,8 @@ def _create_work_order_uncommitted(auth: Authorized, body: WorkOrderCreate) -> W
     )
     db.add(order)
     db.flush()
+    if body.fuel_gap is not None:
+        link_gap(auth, body.fuel_gap, order.work_order_id)
     _event(auth, order, "REQUESTED", None, None)
     _audit(
         auth,
@@ -396,6 +401,7 @@ def _create_work_order_uncommitted(auth: Authorized, body: WorkOrderCreate) -> W
             "symptom_code": order.symptom_code,
             "priority": order.priority,
             "immobilize": order.immobilize,
+            **({"fuel_issue_id": str(body.fuel_gap.fuel_issue_id)} if body.fuel_gap else {}),
         },
     )
     db.flush()

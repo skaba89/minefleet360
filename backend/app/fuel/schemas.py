@@ -338,6 +338,22 @@ class ConsumptionGapReview(BaseModel):
     outdated: bool
 
 
+class FuelGapRef(StrictModel):
+    """Écart de consommation : ravitaillement qui termine la période, et compteur utilisé."""
+
+    fuel_issue_id: uuid.UUID
+    meter_kind: MeterKind
+
+
+class ConsumptionGapOrder(BaseModel):
+    """Dernière demande à l'atelier ; l'ordre lui-même demande `maintenance.work_order.read` sur son site."""
+
+    linked_at: datetime
+    work_order_id: uuid.UUID | None
+    number: int | None
+    status: str | None
+
+
 class ConsumptionGapOut(FuelConsumptionOut):
     # Litres au-delà de la consommation de référence sur la même progression du compteur.
     excess_liters: Decimal
@@ -348,6 +364,7 @@ class ConsumptionGapOut(FuelConsumptionOut):
     consecutive_count: int
     checks: list[ConsumptionCheck]
     review: ConsumptionGapReview | None
+    work_order: ConsumptionGapOrder | None
 
 
 class ConsumptionReviewOut(Page[ConsumptionGapOut]):
@@ -355,7 +372,7 @@ class ConsumptionReviewOut(Page[ConsumptionGapOut]):
 
     period_start_at: datetime
     period_end_at: datetime
-    # Écarts déjà vérifiés dans la période, masqués sauf demande contraire.
+    # Écarts sans action restante dans la période, masqués sauf demande contraire.
     reviewed_count: int
     vehicles_assessed: int
     # Au moins une période calculée, mais moins de trois périodes précédentes comparables.

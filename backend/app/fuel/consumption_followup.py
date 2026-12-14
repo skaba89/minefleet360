@@ -1,6 +1,7 @@
 """Suite donnée aux écarts de consommation : classement motivé par une personne, en ajout seul (0109).
 
-Classer un écart ne corrige aucun relevé, n'ouvre aucun ordre de travail et n'accuse personne.
+Classer un écart ne corrige aucun relevé, n'ouvre aucun ordre de travail et n'accuse personne. La demande à
+l'atelier est une action distincte (`consumption_workshop`).
 """
 
 import uuid
@@ -10,7 +11,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized, Require
@@ -18,7 +19,7 @@ from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import Page, Pagination, StrictModel
 from app.fleet.models import Vehicle
-from app.fuel.consumption import approved_issues, intervals_of, latest_reviews
+from app.fuel.consumption import current_gap, latest_reviews, lock_gap
 from app.fuel.models import FuelConsumptionReview, FuelIssue
 from app.fuel.schemas import ConsumptionOutcome, MeterKind
 from app.identity.contracts import display_names
@@ -97,15 +98,9 @@ def record_consumption_review(
     comment = body.comment.strip()
     if len(comment) < 10:
         raise AppError("VALIDATION_ERROR", details=[{"field": "comment", "type": "string_too_short"}])
-    auth.db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-        {"key": f"fuel_consumption_review:{fuel_issue_id}:{body.meter_kind}"},
-    )
-    issues = auth.db.execute(approved_issues(auth).where(FuelIssue.vehicle_id == issue.vehicle_id)).all()
-    gap = next(
-        (i for i in intervals_of(issues, body.meter_kind) if i.end.fuel_issue_id == fuel_issue_id), None
-    )
-    if gap is None or not gap.is_anomaly:
+    lock_gap(auth, fuel_issue_id, body.meter_kind)
+    gap = current_gap(auth, issue.vehicle_id, fuel_issue_id, body.meter_kind)
+    if gap is None:
         raise AppError("CONFLICT")
     current = latest_reviews(auth, [fuel_issue_id]).get((fuel_issue_id, body.meter_kind))
     if (current.fuel_consumption_review_id if current else None) != body.current_review_id:
