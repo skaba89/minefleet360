@@ -366,6 +366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-quality/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Summary */
+        get: operations["read_summary_api_v1_data_quality_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dispatch-indicators": {
         parameters: {
             query?: never;
@@ -9912,6 +9929,25 @@ export interface components {
              */
             period_start: string;
         };
+        /** QualitySummary */
+        QualitySummary: {
+            /** Fallback */
+            fallback?: ("DISABLED" | "BUSY" | "REFUSED" | "UNAVAILABLE" | "INVALID_RESPONSE" | "UNFAITHFUL") | null;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Model */
+            model?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "RULES" | "AI";
+            /** Text */
+            text: string;
+        };
         /** QuarantineDiscardIn */
         QuarantineDiscardIn: {
             /** Reason */
@@ -13913,6 +13949,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualityReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_summary_api_v1_data_quality_summary_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                period_days?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualitySummary"];
                 };
             };
             /** @description Validation Error */

@@ -4,13 +4,29 @@ import base64
 import binascii
 from datetime import timedelta
 from functools import lru_cache
+from ipaddress import ip_address
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 Environment = Literal["local", "test", "ci", "staging", "production"]
+
+
+def _is_private_or_https(url: str) -> bool:
+    """HTTP en clair réservé à un nom de conteneur (sans point) ou à une adresse privée."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if not host or parts.username or parts.query or parts.fragment:
+        return False
+    if parts.scheme != "http":
+        return parts.scheme == "https"
+    try:
+        return ip_address(host).is_private
+    except ValueError:
+        return "." not in host
 
 
 class Settings(BaseSettings):
@@ -153,6 +169,11 @@ class Settings(BaseSettings):
     legal_object_storage_bucket: str = ""
     legal_object_storage_access_key: SecretStr | None = None
     legal_object_storage_secret_key: SecretStr | None = None
+    # Passerelle DSIG AI Gateway (P06-D) : facultative, coupée par défaut ; aucun écran n'en dépend.
+    ai_gateway_enabled: bool = False
+    ai_gateway_url: str = ""
+    ai_gateway_api_key: SecretStr | None = None
+    ai_gateway_timeout_seconds: float = Field(default=20.0, gt=0, le=60)
     platform_tenant_code: str = "mf-platform"
     # Codes d'espace refusés à la création d'un tenant client (MATRICE_RBAC §1.3).
     reserved_tenant_codes: tuple[str, ...] = ("mf-platform", "admin", "api", "platform", "support", "www")
@@ -209,6 +230,11 @@ class Settings(BaseSettings):
             # Les comparaisons chaînées refusent aussi NaN et l'infini.
             if not 0 <= low < high <= 3000 or not -80 <= hot <= 350:
                 raise ValueError("Seuils de revue IoT (MF_IOT_REVIEW_*) invalides")
+        if self.ai_gateway_enabled:
+            if not _is_private_or_https(self.ai_gateway_url):
+                raise ValueError("MF_AI_GATEWAY_URL doit être en HTTPS, ou en HTTP vers un hôte privé")
+            if self.ai_gateway_api_key is None or len(self.ai_gateway_api_key.get_secret_value()) < 32:
+                raise ValueError("MF_AI_GATEWAY_API_KEY est obligatoire (32 caractères au moins)")
         if self.legal_malware_scan_enabled and not self.legal_malware_scan_host.strip():
             raise ValueError("Un hôte ClamAV privé est requis")
         if self.legal_object_storage_enabled:
