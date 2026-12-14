@@ -68,6 +68,7 @@ elle demande une décision explicite (droit destructif, journalisation, double c
 | Carburant | 5 cuves, 10 achats, ≈100 distributions | bons de commande chiffrés en GNF (responsable carburant) approuvés par la finance puis livrés, bornés par la capacité ; distributions demandées par le responsable carburant, approuvées par le responsable des opérations (quatre yeux) |
 | Compteurs | ≈420 relevés | km et heures moteur en fin de poste, progression plausible (RM-103) |
 | Atelier | 6 OT, taux horaire | une panne clôturée (approbation, assignation, pièces réservées puis consommées, 3 h de main-d'œuvre, contrôle qualité) et une panne ouverte par société ; taux société 85 000 GNF/h |
+| Contrats de transport | 5, un tarif chacun | un contrat fictif par site, client « DEMO — Client fictif », facturé à la tonne pesée (tarifs fictifs, 16 000 à 45 000 GNF) ; toutes les missions y sont rattachées ; approbation **simulée** (voir §12) |
 | Pièces | 6 références, 1 magasin par site | réceptions valorisées (GNF) ; sorties valorisées au CMP sur l'OT |
 | Pneus | ≈95 pneus, ≈180 inspections | 6 pneus par engin de transport, 2 tournées d'inspection (usure, pression, compteurs) ; un pneu usé déposé, réformé et remplacé par un pneu neuf |
 | Préventif | 15 plans | un plan « ENTRETIEN-A » par engin de transport (250 h ou 10 000 km, et 90 jours) ; **aucune échéance** (voir §10) |
@@ -90,6 +91,8 @@ Pour chaque société, sous le contexte RLS de la société :
 - OT bloquant ouvert ⇔ engin immobilisé ; OT clôturé ⇒ engin remis en service ;
 - coût complet servi par `costs.vehicle_costs` : carburant des engins de transport valorisé (statut « Estimé ») ;
   main-d'œuvre = minutes saisies × taux horaire (recalcul indépendant) ; pièces consommées valorisées ;
+- revenu des contrats servi par `finance.revenue` = somme directe des pesées mesurées × tarif ; aucune mission
+  sans contrat ;
 - pneus : une seule position par pneu monté, aucun pneu réformé resté sur un engin ;
 - GPS : sur une journée complète, le trajet servi par l'application (`vehicle_track`) compte autant d'entrées en
   aire de chargement que de rotations terminées de l'engin (lecture journalisée dans l'audit, finalité
@@ -184,5 +187,22 @@ tâche planifiée, transaction atomique, compte technique) est une évolution pr
 
 ## 11. Hors périmètre (prochains lots)
 
-Contrats et documents, parcours hors ligne, échéances préventives (§10), bons de
+Documents de contrat, parcours hors ligne, échéances préventives (§10), bons de
 commande de pièces, profils `standard`/`large` mesurés, mode « démonstration commerciale » guidé, parcours navigateur en écriture (actions) sur les données DEMO.
+
+## 12. Contrats fictifs et approbation simulée
+
+Sans contrat, les missions DEMO n'avaient aucun revenu et la section « Revenus et marges » affichait des marges
+de plusieurs dizaines de millions de GNF en négatif. Chaque site porte donc un contrat de transport et un tarif.
+
+L'application n'approuve un contrat qu'avec un PDF stocké et analysé par l'antivirus, services que l'instance de
+démonstration n'a pas. C'est la **seule écriture directe** du générateur (`app/demo/contracts.py`) :
+
+- le contrat et le tarif sont créés par les services, sous les comptes OPS_MANAGER et FINANCE ;
+- le passage à « approuvé » est simulé sous le compte DIRECTION, et refusé pour toute société non `is_demo` ;
+- aucun document n'est enregistré, aucune analyse n'est prétendue ; le titre, la note de revue et l'événement
+  d'audit `demo.contract.simulate_approval` disent que l'approbation est simulée ;
+- le circuit réel d'approbation des contrats est inchangé.
+
+Les tarifs sont choisis pour donner une marge lisible : ils ne décrivent aucun prix de marché. La marge reste
+annoncée comme un **maximum**, car les pneus repris à l'inventaire n'ont pas de prix d'achat.
