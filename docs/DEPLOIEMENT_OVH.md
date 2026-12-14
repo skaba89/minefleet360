@@ -25,6 +25,7 @@ Deux variantes, même image et même base :
 
 Services :
 - `caddy` (machine dédiée) ou proxy commun : seul point exposé (80/443), HTTPS automatique, en-têtes de sécurité ; `/api/*` vers l'API, tout le reste vers l'interface.
+- **Compression et ETag** : le proxy ne doit pas compresser `/api/*`, car il suffixe l'ETag (`"7-zstd"`) renvoyé dans `If-Match`. L'API accepte ce suffixe depuis #984 ; la CI vérifie les deux cas avec un vrai Caddy (`frontend/e2e/proxy-etag.spec.ts`). Constat en lecture seule du 2026-12-14 : le fichier du proxy commun est conforme au modèle, mais la recette exécute encore `64222589`, antérieur à #984.
 - `web` : interface (fichiers statiques Vite servis par Caddy, `frontend/Dockerfile`), non root, système de fichiers en lecture seule, aucun secret ; CSP stricte. Sur le serveur partagé, alias `minefleet-web` du réseau `edge`.
 - `api` : image `runtime` non root ; secrets applicatifs `MF_APP_PASSWORD`, `MF_JWT_SECRET` et, si SMTP activé, `MF_SMTP_PASSWORD`. Aucun secret propriétaire PostgreSQL.
 - `migrate` : tâche ponctuelle, seule à recevoir le secret `mf_owner`.

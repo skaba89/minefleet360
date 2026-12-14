@@ -2015,6 +2015,10 @@ export const GRANTS = {
     "FUEL_MANAGER": [
       "SITE"
     ],
+    "HR": [
+      "TENANT",
+      "SITE"
+    ],
     "HSE": [
       "TENANT",
       "SITE"

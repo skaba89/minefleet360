@@ -57,6 +57,15 @@ const PAGES: readonly GalleryItem[] = [
   { role: "OPS_MANAGER", slug: "pesees", route: "/pesees", label: "Pesées" },
   // États de l'interface, obtenus du serveur réel (aucune réponse simulée).
   {
+    role: "OPS_MANAGER", slug: "comparaison-periodes", route: "/", label: "Tableau de bord — comparaison de périodes",
+    prepare: async (page) => {
+      const region = page.getByRole("region", { name: "Indicateurs sur la période" });
+      await region.getByLabel("Comparer à la période précédente").check();
+      await expect(region.locator(".evolution").first()).toBeVisible();
+      await expect(region.getByText("Comparaison en cours…")).toHaveCount(0);
+    },
+  },
+  {
     role: "OPS_MANAGER", slug: "etat-vide-vehicules", route: "/vehicules", label: "État vide — véhicules réformés",
     prepare: async (page) => {
       await page.locator(".filters").getByLabel("Statut").selectOption("RETIRED");

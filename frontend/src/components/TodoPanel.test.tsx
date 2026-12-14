@@ -74,7 +74,7 @@ it("affiche les rappels en tête et ouvre la tour filtrée", async () => {
 });
 
 it("sans aucun indicateur accessible, le panneau n'apparaît pas", () => {
-  grants = [{ role_code: "HR", scope_type: "TENANT", site_id: null }];
+  grants = [{ role_code: "DRIVER", scope_type: "SITE", site_id: "s1" }];
   const client = show();
   expect(screen.queryByRole("region", { name: "À traiter" })).toBeNull();
   expect(read).not.toHaveBeenCalled();

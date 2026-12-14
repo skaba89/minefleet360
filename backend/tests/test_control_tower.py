@@ -1,15 +1,15 @@
 """Tour de contrôle (P03-A) : agrégation en lecture seule, droits par source, isolation site et société.
 
 Les signaux naissent par les API des modules ; seuls l'alerte GPS, la mesure de roue, l'association
-capteur-engin, le point GPS refusé, l'échéance préventive, le pneu, le document et l'action HSE en retard sont
-insérés directement. PostgreSQL réel, RLS active.
+capteur-engin, le point GPS refusé, l'échéance préventive, le pneu, le document, le conducteur et ses titres,
+l'inspection et l'action HSE en retard sont insérés directement. PostgreSQL réel, RLS active.
 """
 
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from itertools import product
+from itertools import count, product
 from typing import Any
 
 import pytest
@@ -25,7 +25,7 @@ from app.core.tenancy import set_tenant_context
 from app.fleet.gps_alert_models import GpsAlert
 from app.fleet.gps_models import FleetGpsPosition, FleetGpsQuarantinedPosition
 from app.fleet.models import VehicleDocument
-from app.hse.models import HseCorrectiveAction
+from app.hse.models import HseChecklistTemplate, HseCorrectiveAction, HseInspection
 from app.iot.models import IoTWheelMeasurement
 from app.iot.review_storage import persist_review_events
 from app.iot.wheel_review_rules import ReviewLimits
@@ -33,6 +33,7 @@ from app.maintenance.preventive_models import MaintenanceDue, MaintenancePlan
 from app.maintenance.tyre_models import Tyre
 from app.maintenance.tyre_service import alerts_for
 from app.organization.models import Site
+from app.workforce.models import Driver, DriverLicense, DriverQualification
 from tests.conftest import API, Account, Api, TenantFixture
 
 URL = f"{API}/control-tower/signals"
@@ -251,6 +252,76 @@ def _action(t: TenantFixture, site: str, owner: Account, due: date, **extra: Any
     )
 
 
+def _driver(t: TenantFixture, site: str, **extra: Any) -> Driver:
+    return Driver(
+        driver_id=uuid.uuid4(),
+        site_id=t.sites[site],
+        employee_number=f"MAT-{uuid.uuid4().hex[:6].upper()}",
+        last_name="Nom-Secret",
+        first_name="Fictif",
+        **extra,
+    )
+
+
+def _license(driver: Driver, until: date, **extra: Any) -> DriverLicense:
+    return DriverLicense(
+        driver_license_id=uuid.uuid4(),
+        driver_id=driver.driver_id,
+        license_number=f"SECRET-{uuid.uuid4().hex[:8]}",
+        issue_date=date(2020, 1, 1),
+        expiry_date=until,
+        **{"category_code": "C", **extra},
+    )
+
+
+def _qualification(driver: Driver, until: date | None, **extra: Any) -> DriverQualification:
+    return DriverQualification(
+        driver_qualification_id=uuid.uuid4(),
+        driver_id=driver.driver_id,
+        valid_to=until,
+        **{"qualification_type": "SAFETY_TRAINING", "valid_from": date(2020, 1, 1), **extra},
+    )
+
+
+def _checklist(author: Account, code: str, version: int = 1) -> HseChecklistTemplate:
+    return HseChecklistTemplate(
+        hse_checklist_template_id=uuid.uuid4(),
+        code=code,
+        version=version,
+        name=f"Checklist {code}",
+        target_type="VEHICLE",
+        items=[{"key": "freins", "label": "Freins", "critical": True}],
+        active=version == 1,
+        created_by=author.user_id,
+    )
+
+
+_numbers = count(900_001)
+
+
+def _inspection(
+    t: TenantFixture, site: str, template: HseChecklistTemplate, by: Account, **extra: Any
+) -> HseInspection:
+    values: dict[str, Any] = {
+        "result": "FAIL",
+        "performed_at": NOW - timedelta(minutes=40),
+        "target_type": "VEHICLE",
+        **extra,
+    }
+    failed = int(values["result"] == "FAIL")
+    return HseInspection(
+        hse_inspection_id=uuid.uuid4(),
+        site_id=t.sites[site],
+        number=next(_numbers),
+        hse_checklist_template_id=template.hse_checklist_template_id,
+        recorded_at=NOW,
+        performed_by=by.user_id,
+        nonconformities=failed,
+        critical_nonconformities=failed,
+        **values,
+    )
+
+
 def _refused_point(t: TenantFixture, site: str, vehicle: str, device: str, minutes: int) -> Any:
     received = NOW - timedelta(minutes=minutes)
     return FleetGpsQuarantinedPosition(
@@ -366,7 +437,16 @@ def _signals(client: TestClient, t: TenantFixture, ops: Account, site: str) -> t
     document = _document(vehicle, NOW.date() - timedelta(days=10))
     action = _action(t, site, ops, NOW.date() - timedelta(days=5), hse_incident_id=uuid.UUID(incident))
     _insert(t, tyre, document, action, _refused_point(t, site, vehicle, f"TRACEUR-{site}", 10))
+    driver = _driver(t, site)
+    expired = NOW.date() - timedelta(days=10)
+    driving, training = _license(driver, expired), _qualification(driver, expired)
+    template = _checklist(ops, f"TOUR-{site}")
+    inspection = _inspection(t, site, template, ops, vehicle_id=uuid.UUID(vehicle))
+    _insert(t, driver, driving, training, template, inspection)
     signals = {
+        "DRIVER_LICENSE": str(driving.driver_license_id),
+        "DRIVER_QUALIFICATION": str(training.driver_qualification_id),
+        "HSE_INSPECTION": str(inspection.hse_inspection_id),
         "MAINTENANCE_DUE": _due(t, vehicle),
         "TYRE_ALERT": f"{tyre.tyre_id}:TREAD_AT_LIMIT",
         "VEHICLE_DOCUMENT": str(document.vehicle_document_id),
@@ -426,7 +506,7 @@ def test_permission_grants_are_exactly_the_union_of_source_readers() -> None:
 def test_tenant_reader_sees_every_source_of_its_company_only(client: TestClient, tower: Tower) -> None:
     page = _get(client, tower.ops.headers)
     assert _ids(page) == set(tower.s1.items()) | set(tower.s2.items())
-    assert page["total"] == 24
+    assert page["total"] == 2 * len(ALL)
     assert set(_status(page).values()) == {"AVAILABLE"} and set(_status(page)) == ALL
     assert not any(signal in str(page) for signal in tower.foreign.values())
 
@@ -493,10 +573,16 @@ ROLE_SOURCES = {
         "VEHICLE_DOCUMENT",
         "GPS_QUARANTINE",
     },
-    ("DIRECTION", "TENANT"): ALL - {"GPS_QUARANTINE"},
+    ("DIRECTION", "TENANT"): ALL - {"GPS_QUARANTINE", "DRIVER_LICENSE"},
     ("AUDITOR", "TENANT"): ALL - {"GPS_QUARANTINE"},
     ("OPS_MANAGER", "SITE"): ALL,
+    # Ressources humaines : les titres des conducteurs, rien d'autre.
+    ("HR", "TENANT"): {"DRIVER_LICENSE", "DRIVER_QUALIFICATION"},
+    ("HR", "SITE"): {"DRIVER_LICENSE", "DRIVER_QUALIFICATION"},
     ("DISPATCHER", "SITE"): {
+        "DRIVER_LICENSE",
+        "DRIVER_QUALIFICATION",
+        "HSE_INSPECTION",
         "GPS_ALERT",
         "WORK_ORDER",
         "VEHICLE_IMMOBILIZED",
@@ -506,6 +592,8 @@ ROLE_SOURCES = {
         "HSE_ACTION",
     },
     ("WORKSHOP_CHIEF", "SITE"): {
+        "DRIVER_QUALIFICATION",
+        "HSE_INSPECTION",
         "WHEEL_REVIEW",
         "WORK_ORDER",
         "VEHICLE_IMMOBILIZED",
@@ -533,6 +621,9 @@ ROLE_SOURCES = {
         "VEHICLE_DOCUMENT",
     },
     ("HSE", "SITE"): {
+        "DRIVER_LICENSE",
+        "DRIVER_QUALIFICATION",
+        "HSE_INSPECTION",
         "GPS_ALERT",
         "WHEEL_REVIEW",
         "WORK_ORDER",
@@ -560,9 +651,7 @@ def test_role_sees_only_its_sources_on_its_sites(
     assert _status(page) == {s: "AVAILABLE" if s in allowed else "NOT_AUTHORIZED" for s in ALL}
 
 
-@pytest.mark.parametrize(
-    ("role", "scope"), [("HR", "TENANT"), ("DRIVER", "SITE"), ("FUEL_MANAGER", "TENANT")]
-)
+@pytest.mark.parametrize(("role", "scope"), [("DRIVER", "SITE"), ("FUEL_MANAGER", "TENANT")])
 def test_role_without_any_source_is_refused(
     client: TestClient, api: Api, tower: Tower, role: str, scope: str
 ) -> None:
@@ -616,8 +705,9 @@ def test_filters_and_exact_totals(client: TestClient, tower: Tower) -> None:
         assert page["total"] == len(page["items"])
         return {i["source"] for i in page["items"]}
 
-    on_vehicle = WORKSHOP | {"GPS_ALERT", "VEHICLE_DOCUMENT", "GPS_QUARANTINE"}
-    untracked = {"VEHICLE_IMMOBILIZED", "TYRE_ALERT", "VEHICLE_DOCUMENT", "HSE_ACTION"}
+    on_vehicle = WORKSHOP | {"GPS_ALERT", "VEHICLE_DOCUMENT", "GPS_QUARANTINE", "HSE_INSPECTION"}
+    titles = {"DRIVER_LICENSE", "DRIVER_QUALIFICATION"}
+    untracked = {"VEHICLE_IMMOBILIZED", "TYRE_ALERT", "VEHICLE_DOCUMENT", "HSE_ACTION"} | titles
     assert sources(vehicle_id=tower.vehicles["S1"]) == on_vehicle
     assert sources(category="FUEL") == {"FUEL_PUMP_ANOMALY", "FUEL_STOCK_ALERT"}
     assert sources(category="MAINTENANCE") == {
@@ -627,7 +717,9 @@ def test_filters_and_exact_totals(client: TestClient, tower: Tower) -> None:
         "TYRE_ALERT",
     }
     assert sources(category="DOCUMENT") == {"VEHICLE_DOCUMENT"}
-    assert sources(nature="DEADLINE") == {"MAINTENANCE_DUE", "VEHICLE_DOCUMENT", "HSE_ACTION"}
+    assert sources(nature="DEADLINE") == {"MAINTENANCE_DUE", "VEHICLE_DOCUMENT", "HSE_ACTION"} | titles
+    assert sources(category="DRIVER") == titles
+    assert sources(nature="DECLARED_STATUS") == {"VEHICLE_IMMOBILIZED", "HSE_INSPECTION"}
     assert sources(nature="DECLARED_INCIDENT") == {"WORK_ORDER", "HSE_INCIDENT"}
     assert sources(severity="HIGH") == {"WORK_ORDER"}
     assert sources(severity="MEDIUM") == {"HSE_INCIDENT"}
@@ -666,13 +758,13 @@ def test_pagination_is_stable_complete_and_totals_survive_empty_pages(
 ) -> None:
     full = [(i["source"], i["signal_id"]) for i in _get(client, tower.ops.headers)["items"]]
     walked = []
-    for number in range(1, 9):
+    for number in range(1, 2 * len(ALL) // 3 + 1):
         page = _get(client, tower.ops.headers, page=number, page_size=3)
-        assert page["total"] == 24
+        assert page["total"] == 2 * len(ALL)
         walked += [(i["source"], i["signal_id"]) for i in page["items"]]
-    assert walked == full and len(set(walked)) == 24
-    beyond = _get(client, tower.ops.headers, page=9, page_size=3)
-    assert (beyond["items"], beyond["total"]) == ([], 24)
+    assert walked == full and len(set(walked)) == 2 * len(ALL)
+    beyond = _get(client, tower.ops.headers, page=2 * len(ALL), page_size=3)
+    assert (beyond["items"], beyond["total"]) == ([], 2 * len(ALL))
 
 
 def test_equal_timestamps_do_not_duplicate_or_skip(client: TestClient, api: Api) -> None:
@@ -903,7 +995,7 @@ def test_site_overview_never_combines_mixed_grants(client: TestClient, api: Api,
 
 
 def test_site_overview_refuses_roles_without_source(client: TestClient, api: Api, tower: Tower) -> None:
-    resp = client.get(SITES_URL, headers=api.user(tower.a, "HR").headers)
+    resp = client.get(SITES_URL, headers=api.user(tower.a, "DRIVER", "SITE", "S1").headers)
     assert (resp.status_code, resp.json()["code"]) == (403, "PERMISSION_DENIED")
 
 
@@ -1090,6 +1182,114 @@ def test_expiry_follows_the_local_day_of_the_site(client: TestClient, api: Api) 
         assert datetime.fromisoformat(signal["occurred_at"]) == midnight
     listed = client.get(f"{API}/hse/corrective-actions", headers=ops.headers).json()["items"]
     assert {a["hse_corrective_action_id"] for a in listed if a["overdue"]} == set(late)
+
+
+def test_driver_titles_follow_the_expirations_screen_without_personal_data(
+    client: TestClient, api: Api
+) -> None:
+    t = api.tenant()
+    hr = api.user(t, "HR")
+    today = NOW.date()
+    past, older, future = (today + timedelta(days=d) for d in (-3, -30, 3))
+
+    def driver(*titles: Any, **extra: Any) -> tuple[Driver, list[str]]:
+        who = _driver(t, "S1", **extra)
+        rows = [build(who, until, **more) for build, until, more in titles]
+        _insert(t, who, *rows)
+        key = {DriverLicense: "driver_license_id", DriverQualification: "driver_qualification_id"}
+        return who, [str(getattr(row, key[type(row)])) for row in rows]
+
+    who, expired = driver((_license, past, {}), (_license, older, {}))
+    driver((_license, future, {}))  # encore valable
+    driver((_license, past, {}), (_license, future, {}))  # renouvelé
+    _, other = driver((_license, past, {}), (_license, future, {"category_code": "D"}))
+    driver((_license, past, {"status": "WITHDRAWN"}))
+    driver((_license, past, {}), (_qualification, past, {}), status="INACTIVE", exit_date=past)
+    _, lapsed = driver((_qualification, past, {}), (_qualification, future, {"qualification_type": "OTHER"}))
+    driver(
+        (_qualification, past, {}), (_qualification, None, {"valid_from": today})
+    )  # reconduite sans échéance
+    driver((_qualification, past, {}), (_qualification, future, {"valid_from": today}))
+
+    licenses, trainings = (_of(client, hr, s) for s in ("DRIVER_LICENSE", "DRIVER_QUALIFICATION"))
+    assert set(licenses) == {expired[0], other[0]}
+    assert set(trainings) == {lapsed[0]}
+    shown = licenses[expired[0]]
+    assert (shown["reference"], shown["code"], shown["link"], shown["overdue"]) == (
+        who.employee_number,
+        "C",
+        f"/conducteurs/{who.driver_id}",
+        True,
+    )
+    body = client.get(URL, headers=hr.headers).text
+    assert "Nom-Secret" not in body and "SECRET-" not in body
+    # Même verdict que l'écran des échéances du module, hors conducteurs inactifs.
+    listed = client.get(f"{API}/workforce/expirations", headers=hr.headers, params={"within_days": 0})
+    module = {i["item_id"] for i in _ok(listed, 200) if i["validity"] == "EXPIRED"}
+    assert set(licenses) | set(trainings) <= module
+
+
+def test_failed_inspection_stays_until_a_recorded_follow_up(client: TestClient, api: Api) -> None:
+    t = api.tenant()
+    hse, ops = api.user(t, "HSE"), api.user(t, "OPS_MANAGER")
+    v1, other = _checklist(hse, "AVANT-POSTE"), _checklist(hse, "EXTINCTEURS")
+    v2 = _checklist(hse, "AVANT-POSTE", 2)
+    _insert(t, v1, v2, other)
+
+    def inspected(
+        *results: tuple[HseChecklistTemplate, str, int], vehicle: bool = True
+    ) -> list[HseInspection]:
+        target: dict[str, Any] = {"target_type": "WORK_AREA", "area_note": "Zone fictive"}
+        if vehicle:
+            target = {"vehicle_id": uuid.UUID(_vehicle(client, t, "S1"))}
+        rows = [
+            _inspection(t, "S1", tpl, hse, result=result, performed_at=NOW - timedelta(minutes=age), **target)
+            for tpl, result, age in results
+        ]
+        _insert(t, *rows)
+        return rows
+
+    alone = inspected((v1, "FAIL", 60))[0]
+    inspected((v1, "PASS", 60))
+    inspected((v1, "FAIL", 60), (v2, "PASS", 30))  # même checklist, version suivante : conforme depuis
+    before = inspected((v1, "PASS", 90), (v1, "FAIL", 60))[1]
+    unrelated = inspected((v1, "FAIL", 60), (other, "PASS", 30))[0]
+    area = inspected((v1, "FAIL", 60), (v1, "PASS", 30), vehicle=False)[0]
+
+    def shown() -> set[str]:
+        return set(_of(client, hse, "HSE_INSPECTION"))
+
+    ids = {str(i.hse_inspection_id) for i in (alone, before, unrelated, area)}
+    assert shown() == ids
+    item = _of(client, hse, "HSE_INSPECTION")[str(alone.hse_inspection_id)]
+    assert (item["state"], item["severity"], item["due_at"], item["link"]) == (
+        "NEW",
+        None,
+        None,
+        f"/hse/inspections/{alone.hse_inspection_id}",
+    )
+    # L'action corrective créée dans le module HSE vaut suite ; annulée, l'inspection redevient à traiter.
+    created = _ok(
+        client.post(
+            f"{API}/hse/inspections/{alone.hse_inspection_id}/actions",
+            headers=hse.headers,
+            json={
+                "title": "Réparer les freins",
+                "owner_user_id": str(ops.user_id),
+                "due_date": (NOW + timedelta(days=2)).date().isoformat(),
+            },
+        )
+    )
+    assert shown() == ids - {str(alone.hse_inspection_id)}
+    _ok(
+        client.post(
+            f"{API}/hse/corrective-actions/{created['hse_corrective_action_id']}/decision",
+            headers={**hse.headers, "If-Match": f'"{created["row_version"]}"'},
+            json={"action": "CANCEL", "reason_code": "NO_LONGER_RELEVANT"},
+        ),
+        200,
+    )
+    assert shown() == ids
 
 
 def test_dues_leave_the_list_once_settled(client: TestClient, api: Api) -> None:
