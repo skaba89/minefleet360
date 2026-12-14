@@ -36,5 +36,6 @@ Les scénarios marqués « à venir » dépendent de données non générées da
   chargement (S13), panne ouverte à l'atelier (S1/S8), incident critique et inspection non conforme (S9, S17),
   conducteur sans accès au parc (S10), refus inter-sociétés (S11) ;
 - vérifiés par `demo verify` et `tests/test_demo_seed.py` : S7 (quatre yeux), S9 (`HSE_ACTIONS_PENDING`), S10, S11 ;
-- S2, S4, S5, S15, S16 : règles couvertes par les tests de modules existants, actions non encore rejouées sur
-  les données DEMO (les parcours actuels sont en lecture seule).
+- S2, S4, S5, S7, S8, S9, S15, S16 : saisies rejouées dans un navigateur le 14 décembre 2026 sur une instance
+  DEMO (société `demo-or-hg`, version `86301f86`) ; répétition ponctuelle, hors CI (les parcours de la CI
+  restent en lecture seule).

@@ -1123,6 +1123,9 @@ def _purchase_output(
     }
 
 
+METER_LABELS = {"ODOMETER": "kilométrique (km)", "HOUR_METER": "horaire (h)"}
+
+
 def _validate_vehicle_and_driver(auth: Authorized, body: IssueCreate, tank: Tank) -> tuple[Vehicle, Driver]:
     vehicle = auth.db.scalar(
         select(Vehicle)
@@ -1168,9 +1171,18 @@ def _validate_vehicle_and_driver(auth: Authorized, body: IssueCreate, tank: Tank
     if category and category.has_hour_meter:
         allowed.add("HOUR_METER")
     if allowed and (body.meter_kind not in allowed or body.meter_value is None):
-        raise AppError("VALIDATION_ERROR")
+        expected = " ou ".join(METER_LABELS[kind] for kind in METER_LABELS if kind in allowed)
+        raise AppError(
+            "VALIDATION_ERROR",
+            details=[{"field": "meter_kind", "type": "meter_required"}],
+            message_fr=f"Relevé de compteur obligatoire pour ce véhicule : {expected}.",
+        )
     if not allowed and (body.meter_kind is not None or body.meter_value is not None):
-        raise AppError("VALIDATION_ERROR")
+        raise AppError(
+            "VALIDATION_ERROR",
+            details=[{"field": "meter_kind", "type": "meter_not_available"}],
+            message_fr="Ce véhicule n'a pas de compteur : retirez le relevé de la demande.",
+        )
     if body.meter_kind is not None and body.meter_value is not None:
         previous = auth.db.scalar(
             select(Issue)
@@ -1187,10 +1199,16 @@ def _validate_vehicle_and_driver(auth: Authorized, body: IssueCreate, tank: Tank
             .order_by(Issue.requested_at.desc(), Issue.fuel_issue_id)
             .limit(1)
         )
-        if previous and (
-            body.meter_value < (previous.meter_value or ZERO) or body.requested_at < previous.requested_at
-        ):
-            raise AppError("CONFLICT")
+        if previous and body.meter_value < (previous.meter_value or ZERO):
+            raise AppError(
+                "CONFLICT",
+                message_fr="Le compteur saisi est inférieur à celui du dernier ravitaillement approuvé.",
+            )
+        if previous and body.requested_at < previous.requested_at:
+            raise AppError(
+                "CONFLICT",
+                message_fr="La demande est antérieure au dernier ravitaillement approuvé de ce véhicule.",
+            )
     return vehicle, driver
 
 

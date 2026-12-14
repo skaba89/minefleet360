@@ -97,3 +97,37 @@ def test_rejected_issue_does_not_consume_the_key_and_key_is_per_account(client: 
         client, hr.headers, str(uuid.uuid4()), _issue_body(tank, vehicle_id, driver_id, meter_kind)
     )
     assert forbidden.status_code == 403, forbidden.text
+
+
+def test_issue_without_required_meter_says_what_is_missing(client: TestClient, api: Api) -> None:
+    _, tank, ops_headers, vehicle_id, driver_id, meter_kind = _stocked_scenario(client, api)
+    assert meter_kind is not None
+    body = _issue_body(tank, vehicle_id, driver_id, meter_kind)
+    missing = _offline(
+        client, ops_headers, str(uuid.uuid4()), {**body, "meter_kind": None, "meter_value": None}
+    )
+    assert (missing.status_code, missing.json()["code"]) == (422, "VALIDATION_ERROR")
+    expected = "kilométrique (km)" if meter_kind == "ODOMETER" else "horaire (h)"
+    assert missing.json()["message_fr"].startswith("Relevé de compteur obligatoire pour ce véhicule : ")
+    assert expected in missing.json()["message_fr"]
+    assert missing.json()["details"] == [{"field": "meter_kind", "type": "meter_required"}]
+
+
+def test_issue_meter_below_last_approved_is_explained(client: TestClient, api: Api) -> None:
+    tenant, tank, ops_headers, vehicle_id, driver_id, meter_kind = _stocked_scenario(client, api)
+    body = _issue_body(tank, vehicle_id, driver_id, meter_kind)
+    first = _offline(client, ops_headers, str(uuid.uuid4()), body)
+    assert first.status_code == 201, first.text
+    approved = client.post(
+        f"{API}/fuel/issues/{first.json()['fuel_issue_id']}/decision",
+        headers=tenant.admin.headers,
+        json={"decision": "APPROVED"},
+    )
+    assert approved.status_code in (200, 201), approved.text
+    lower = _offline(client, ops_headers, str(uuid.uuid4()), {**body, "meter_value": "99.0"})
+    assert (lower.status_code, lower.json()["code"]) == (409, "CONFLICT")
+    assert "inférieur" in lower.json()["message_fr"]
+    earlier = (datetime.now(UTC) - timedelta(minutes=15)).isoformat()
+    antedated = _offline(client, ops_headers, str(uuid.uuid4()), {**body, "requested_at": earlier})
+    assert (antedated.status_code, antedated.json()["code"]) == (409, "CONFLICT")
+    assert "antérieure" in antedated.json()["message_fr"]
