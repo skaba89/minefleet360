@@ -5441,13 +5441,15 @@ export interface components {
         /** ConsumptionGapOut */
         ConsumptionGapOut: {
             /** Checks */
-            checks: ("UNMETERED_FILL" | "SHORT_INTERVAL" | "REPEATED")[];
+            checks: ("UNMETERED_FILL" | "SHORT_INTERVAL" | "LONG_INTERVAL" | "REPEATED")[];
             /** Comparison Interval Count */
             comparison_interval_count: number;
             /** Comparison Median Rate */
             comparison_median_rate: string | null;
             /** Consecutive Count */
             consecutive_count: number;
+            /** Direction */
+            direction: ("HIGH" | "LOW") | null;
             /** End Meter Value */
             end_meter_value: string;
             /** Excess Liters */
@@ -6145,6 +6147,8 @@ export interface components {
             comparison_interval_count: number;
             /** Comparison Median Rate */
             comparison_median_rate: string | null;
+            /** Direction */
+            direction: ("HIGH" | "LOW") | null;
             /** End Meter Value */
             end_meter_value: string;
             /**
@@ -14816,6 +14820,7 @@ export interface operations {
                 site_id?: string | null;
                 days?: number;
                 include_reviewed?: boolean;
+                direction?: ("HIGH" | "LOW") | null;
                 page?: number;
                 page_size?: number | null;
             };
