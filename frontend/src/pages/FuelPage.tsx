@@ -6,6 +6,7 @@ import { useState, useRef } from "react";
 import { ApiError, call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, Badge, DataState, ErrorMessage, Pager } from "../components/common";
+import { IssueMeterFields, issueMeterKind, useVehicleMeters } from "../components/IssueMeterFields";
 import { ActionForm, Options } from "../components/forms";
 import { Icon } from "../components/Icon";
 import { useConnectivity } from "../lib/connectivity";
@@ -714,12 +715,15 @@ function IssueForm({ siteId, tanks, timezoneOf, onCancel, onDone, onQueued }: { 
   const [tankId, setTankId] = useState(tanks[0]?.fuel_tank_id ?? "");
   const [assignmentId, setAssignmentId] = useState("");
   const [litersValue, setLitersValue] = useState("");
-  const [meterKind, setMeterKind] = useState<"" | MeterKind>("");
-  const [meterValue, setMeterValue] = useState("");
+  const [chosenKind, setChosenKind] = useState<"" | MeterKind>("");
+  const [enteredValue, setEnteredValue] = useState("");
   const [fullTank, setFullTank] = useState(false);
   const [date, setDate] = useState(utcToZonedInput(new Date(), timezoneOf(tanks[0]?.site_id)));
   const selectedTank = tanks.find((tank) => tank.fuel_tank_id === tankId);
   const assignment = activeAssignments.find((item) => item.vehicle_assignment_id === assignmentId);
+  const vehicleMeters = useVehicleMeters(assignment?.vehicle_id);
+  const meterKind = issueMeterKind(vehicleMeters, chosenKind);
+  const meterValue = meterKind ? enteredValue : "";
   return <ActionForm title="Demande de ravitaillement" submitLabel="Enregistrer la demande" onCancel={onCancel} onDone={onDone} onSubmit={async () => {
     const body = {
       fuel_tank_id: tankId,
@@ -728,7 +732,7 @@ function IssueForm({ siteId, tanks, timezoneOf, onCancel, onDone, onQueued }: { 
       liters: Number(litersValue),
       meter_kind: meterKind || null,
       meter_value: meterValue ? Number(meterValue) : null,
-      full_tank: fullTank,
+      full_tank: fullTank && meterValue !== "",
       requested_at: zonedInputToUtc(date, timezoneOf(selectedTank?.site_id)).toISOString(),
     };
     const account = accountOf(me);
@@ -754,11 +758,10 @@ function IssueForm({ siteId, tanks, timezoneOf, onCancel, onDone, onQueued }: { 
     }
   }}>
     <label>Cuve<select required value={tankId} onChange={(e) => setTankId(e.target.value)}>{tanks.map((tank) => <option key={tank.fuel_tank_id} value={tank.fuel_tank_id}>{tank.code} · {FUEL_TYPES[tank.fuel_type]} · {liters(tank.available_liters)} disponible</option>)}</select></label>
-    <label>Véhicule et conducteur<select required value={assignmentId} onChange={(e) => setAssignmentId(e.target.value)}><option value="">Choisir une affectation active</option>{activeAssignments.map((item) => <option key={item.vehicle_assignment_id} value={item.vehicle_assignment_id}>{item.vehicle_fleet_number} — {item.driver_display_name}</option>)}</select></label>
+    <label>Véhicule et conducteur<select required value={assignmentId} onChange={(e) => { setAssignmentId(e.target.value); setChosenKind(""); setEnteredValue(""); setFullTank(false); }}><option value="">Choisir une affectation active</option>{activeAssignments.map((item) => <option key={item.vehicle_assignment_id} value={item.vehicle_assignment_id}>{item.vehicle_fleet_number} — {item.driver_display_name}</option>)}</select></label>
     <DataState loading={assignments.isLoading} error={assignments.error} empty={activeAssignments.length === 0} emptyText="Aucune affectation active disponible sur ce site."><span className="muted small">Le serveur vérifiera à nouveau l'affectation au moment de l'enregistrement.</span></DataState>
     <label>Quantité demandée (L)<input required type="number" min="0.001" max="100000" step="0.001" value={litersValue} onChange={(e) => setLitersValue(e.target.value)} /></label>
-    <label>Compteur (si disponible)<select value={meterKind} onChange={(e) => setMeterKind(e.target.value as "" | MeterKind)}><option value="">Non renseigné</option><Options map={METER_KINDS} /></select></label>
-    {meterKind && <label>Valeur ({meterKind === "ODOMETER" ? "km" : "h"})<input required type="number" min="0" step="0.1" value={meterValue} onChange={(e) => setMeterValue(e.target.value)} /></label>}
+    <IssueMeterFields vehicleSelected={assignment !== undefined} meters={vehicleMeters} kind={meterKind} value={meterValue} onKind={setChosenKind} onValue={setEnteredValue} />
     <label className="checkbox"><input type="checkbox" checked={fullTank} disabled={!meterKind || !meterValue} onChange={(e) => setFullTank(e.target.checked)} /> Plein complet (réservoir rempli)</label>
     <label>Date de la demande<input required type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} /></label>
   </ActionForm>;
