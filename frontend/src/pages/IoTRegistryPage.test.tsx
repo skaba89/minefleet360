@@ -109,6 +109,22 @@ it("ne demande pas l'annuaire pour un simple lecteur", async () => {
   expect(screen.queryByRole("form")).toBeNull();
 });
 
+it("n'ouvre les identifiants machine qu'aux rôles qui les administrent", async () => {
+  const gateway = { gateway_id: "g1", site_id: "s1", external_id: "GW-1", model: "FICTIF", source_kind: "PHYSICAL", status: "REGISTERED" };
+  vi.mocked(get).mockImplementation((async (path: string) => (path === "/iot/gateways" ? { items: [gateway], total: 1 } : { items: [], total: 0 })) as never);
+  const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><IoTRegistryPage /></QueryClientProvider>);
+  role = "WORKSHOP_CHIEF";
+  show();
+  expect(await screen.findByText("GW-1")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Identifiants" })).toBeNull();
+  cleanup();
+  role = "OPS_MANAGER";
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Identifiants" }));
+  expect(screen.getByRole("heading", { name: "Identifiants machine : GW-1" })).toBeTruthy();
+  await waitFor(() => expect(readCalls("/credentials")).toHaveLength(1));
+});
+
 it("signale les anomalies ouvertes plus anciennes que la période et les affiche à la demande", async () => {
   states = { items: [state], truncated: false, older_unresolved: true };
   await open();

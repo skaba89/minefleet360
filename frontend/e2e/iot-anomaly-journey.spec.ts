@@ -126,3 +126,64 @@ test("anomalie de roue : réception, affectation, prise en compte, clôture et r
   expect(revoked.status()).toBe(204);
   expect((await send({ ...low, external_event_id: `evt-${suffix}-2` })).status()).toBe(401);
 });
+
+test("identifiant de passerelle : émission, remplacement et révocation depuis l'écran", async ({ browser, request }) => {
+  test.setTimeout(90_000);
+  const suffix = randomUUID().slice(0, 8);
+  const gateway = `GW-ECRAN-${suffix}`;
+  const admin = await apiLogin(request, account("TENANT_ADMIN", WORKSPACE));
+  const site = (await (await request.get(`${API}/sites`, { headers: admin })).json()).items[0].site_id;
+  const { manufacturer_id } = await created<{ manufacturer_id: string }>(request, admin, "/iot/manufacturers", {
+    name: `Constructeur fictif ${suffix}`,
+  });
+  const { gateway_id } = await created<{ gateway_id: string }>(request, admin, "/iot/gateways", {
+    site_id: site, manufacturer_id, external_id: gateway, model: "FICTIF", source_kind: "PHYSICAL",
+  });
+  await created(request, admin, "/iot/sensors", {
+    gateway_id, manufacturer_id, external_id: `C-${suffix}`, model: "FICTIF", sensor_kind: "TPMS",
+  });
+  const send = (token: string, event: string) => request.post(`${API}/iot/telemetry/tpms`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { sensor_external_id: `C-${suffix}`, external_event_id: `${event}-${suffix}`, measured_at: new Date().toISOString(), pressure: 800, unit: "kPa", temperature_c: 40 },
+  });
+
+  const page = await signIn(browser, "TENANT_ADMIN");
+  const open = async () => {
+    await page.goto("/iot");
+    await page.getByRole("row", { name: new RegExp(gateway) }).getByRole("button", { name: "Identifiants" }).click();
+  };
+  const panel = page.getByRole("region", { name: `Identifiants machine : ${gateway}` });
+  const secret = panel.getByRole("region", { name: "Nouveau jeton" });
+  const issue = async (button: string): Promise<string> => {
+    await panel.getByRole("button", { name: button }).click();
+    const token = (await secret.locator("code").textContent())!;
+    await panel.getByRole("button", { name: "J'ai enregistré le jeton" }).click();
+    await expect(secret).toHaveCount(0);
+    return token;
+  };
+  const short = (token: string) => token.split(".")[1]!.slice(0, 8);
+  const revoke = async (token: string) => {
+    await panel.getByRole("button", { name: `Révoquer ${short(token)}` }).click();
+    await panel.getByRole("button", { name: "Révoquer définitivement" }).click();
+    await expect(panel.getByRole("row", { name: new RegExp(short(token)) })).toContainText("Révoqué");
+  };
+
+  await open();
+  const first = await issue("Émettre un identifiant");
+  expect((await send(first, "a")).status()).toBe(200);
+  // Remplacement sans coupure : les deux jetons fonctionnent jusqu'à la révocation du premier.
+  const second = await issue("Émettre le remplaçant");
+  await expect(panel.getByRole("note")).toContainText("Deux identifiants sont utilisables");
+  expect((await send(first, "b")).status()).toBe(200);
+  expect((await send(second, "c")).status()).toBe(200);
+  await revoke(first);
+  expect((await send(first, "d")).status()).toBe(401);
+  expect((await send(second, "e")).status()).toBe(200);
+
+  // Après rechargement, la liste subsiste et aucun secret n'est retrouvable.
+  await open();
+  await expect(panel.getByRole("row", { name: new RegExp(short(second)) })).toContainText("Utilisable");
+  expect(await page.content()).not.toContain(second.split(".")[2]!);
+  await revoke(second);
+  expect((await send(second, "f")).status()).toBe(401);
+});

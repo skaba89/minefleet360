@@ -101,6 +101,15 @@ const PAGES: readonly GalleryItem[] = [
       await expect(page.getByText("Aucun événement physique dans cet échantillon.")).toBeVisible();
     },
   },
+  {
+    // Passerelle simulée : aucun identifiant ne peut être émis, donc aucun secret ne peut être capturé.
+    role: "OPS_MANAGER", slug: "iot-identifiants", route: "/iot", label: "Identifiants machine — passerelle simulée",
+    prepare: async (page) => {
+      await page.getByRole("row", { name: /SIMULE-PASSERELLE-01/ }).getByRole("button", { name: "Identifiants" }).click();
+      const panel = page.getByRole("region", { name: /^Identifiants machine : SIMULE-PASSERELLE-01/ });
+      await expect(panel.getByRole("note")).toContainText("Seule une passerelle physique en service");
+    },
+  },
   { role: "FINANCE", slug: "couts-rentabilite", route: "/couts", label: "Rentabilité / Coûts" },
   { role: "TENANT_ADMIN", slug: "abonnement", route: "/abonnement", label: "Abonnement" },
   { role: "TENANT_ADMIN", slug: "factures", route: "/factures", label: "Factures de l'abonnement" },
