@@ -9,7 +9,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.db import get_engine
-from app.main import app
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "gen_data_catalog.py"
 spec = spec_from_file_location("gen_data_catalog", SCRIPT)
@@ -52,9 +51,10 @@ def test_omissions_are_reported(schema: dict[str, Any]) -> None:
     ]
 
 
-def test_secret_columns_are_never_named_in_the_api_contract() -> None:
+def test_secret_columns_are_never_named_in_the_api_contract(client: TestClient) -> None:
     secrets = {c for e in catalog_script.load_catalog()["tables"].values() for c in e.get("secret", [])}
-    schemas = app.openapi()["components"]["schemas"]
+    # `app.main` n'est pas importé ici : il figerait les réglages que d'autres tests posent à la collecte.
+    schemas = client.app.openapi()["components"]["schemas"]  # type: ignore[attr-defined]
     exposed = {f"{n}.{p}" for n, s in schemas.items() for p in s.get("properties", {}) if p in secrets}
     assert len(secrets) >= 10
     assert exposed == set()
