@@ -119,3 +119,59 @@ test("réponse perdue : l'étape déjà appliquée n'est pas dupliquée au rejeu
   expect(dropped).toBe(true);
   expect((await missionState(request, id)).departures).toBe(1);
 });
+
+/** Changement d'écran sans rechargement : sans réseau, recharger ouvrirait le mode terrain restreint. */
+async function openInApp(page: Page, path: string): Promise<void> {
+  await page.evaluate((to) => {
+    history.pushState({}, "", to);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+}
+
+test("étape saisie sans réseau puis page quittée : envoyée au retour du réseau sans y revenir", async ({ page, context, request }) => {
+  test.setTimeout(90_000);
+  const id = await freshMission(request);
+  await uiLogin(page, dispatcher());
+  await page.goto(`/missions/${id}`);
+  await expect(page.getByRole("button", { name: "Départ" })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Départ" }).click();
+  await expect(page.getByText(/1 étape\(s\) saisie\(s\) sur l'appareil/)).toBeVisible();
+  await openInApp(page, "/mon-compte/sessions");
+  await expect(page.getByRole("link", { name: "1 saisie(s) à envoyer" })).toBeVisible({ timeout: 20_000 });
+  expect((await missionState(request, id)).departures).toBe(0);
+
+  await context.setOffline(false);
+  await expect.poll(async () => (await missionState(request, id)).status, { timeout: 30_000 }).toBe("EN_ROUTE_EMPTY");
+  expect((await missionState(request, id)).departures).toBe(1);
+  await expect(page.getByRole("link", { name: /saisie\(s\) à envoyer/ })).toHaveCount(0, { timeout: 20_000 });
+});
+
+test("conflit : mission avancée par une autre personne, l'étape est refusée et reste lisible", async ({ page, context, request }) => {
+  test.setTimeout(90_000);
+  const id = await freshMission(request);
+  await uiLogin(page, dispatcher());
+  await page.goto(`/missions/${id}`);
+  await expect(page.getByRole("button", { name: "Départ" })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Départ" }).click();
+  await expect(page.getByText(/1 étape\(s\) saisie\(s\) sur l'appareil/)).toBeVisible();
+
+  const ops = await apiLogin(request, account("OPS_MANAGER", dispatcher().workspace));
+  const url = `/api/v1/missions/${id}`;
+  const etag = (await request.get(url, { headers: ops })).headers()["etag"]!;
+  const other = await request.post(`${url}/events`, { headers: { ...ops, "If-Match": etag }, data: { event_type: "DEPARTED" } });
+  expect(other.ok(), await other.text()).toBe(true);
+
+  await context.setOffline(false);
+  const queue = page.getByRole("region", { name: "Déclarations saisies sur cet appareil" });
+  await expect(queue.getByText("Refusé par le serveur")).toBeVisible({ timeout: 20_000 });
+  await expect(queue.getByText(/Rien n'a été enregistré/)).toBeVisible();
+  await expect(queue.locator("details")).toContainText("Départ");
+  // L'écriture de l'autre personne est intacte : ni doublon, ni écrasement.
+  expect(await missionState(request, id)).toEqual({ status: "EN_ROUTE_EMPTY", departures: 1 });
+  // Le refus reste signalé partout, et relisible après rechargement.
+  await page.goto("/mes-saisies");
+  await expect(page.getByRole("link", { name: "1 refusée(s)" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Déclarations saisies sur cet appareil" })).toContainText("Étape de mission");
+});

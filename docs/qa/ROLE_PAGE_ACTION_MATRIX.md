@@ -121,6 +121,7 @@ Pages toujours accessibles à tout compte authentifié : Accueil (`/`), Mon comp
 | `/mine` | `MiningReadinessPage` | `dispatch.readiness.read` |
 | `/indicateurs` | `IndicatorsPage` | `dispatch.indicators.read` |
 | `/qualite-donnees` | `DataQualityPage` | `supervision.quality.read` |
+| `/mes-saisies` | `MyEntriesPage` | détail imbriqué (cf. parent) |
 | `/mon-compte/securite` | `SecurityPage` | toute session authentifiée |
 | `/mon-compte/sessions` | `SessionsPage` | `identity.session.revoke_own` |
 | `/administration` | `AdminLayout` | `organization.site.create` ou `identity.user.read` ou `audit.event.read` ou `dispatch.location.manage` ou `dispatch.material.manage` ou `partner.subcontractor.read` |

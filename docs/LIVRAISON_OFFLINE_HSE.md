@@ -28,17 +28,28 @@ avec la **même** clé : le rejeu renvoie l'incident déjà créé (testé par E
 | Réponse | Effet |
 |---|---|
 | 2xx | « Synchronisé » + référence serveur |
-| coupure, 429, 5xx | reste en attente, nouvel essai différé (backoff plafonné à 60 s) ; la passe s'arrête pour préserver l'ordre |
+| coupure, 429, 5xx | reste en attente, nouvel essai différé (backoff plafonné à 60 s, ou `Retry-After` s'il est plus long) ; la passe s'arrête pour préserver l'ordre |
+| 409 `VERSION_CONFLICT` sur une étape de mission | version relue et étape représentée, 5 fois au plus : elle n'a pas encore été jugée |
 | 401 (après échec du rafraîchissement) | reste en attente, « reconnectez-vous » ; la passe s'arrête |
-| 403, 404, 409, 422 | refus définitif affiché avec motif ; l'opération n'est jamais renvoyée ; la file continue |
+| 403, 404, autres 409, 422 | refus définitif affiché avec motif ; l'opération n'est jamais renvoyée ; la file continue |
+
+## Suivi depuis toutes les pages (FINAL99 P07-B)
+
+L'en-tête indique les saisies à envoyer et refusées, et mène à `/mes-saisies`. Tant qu'une page de l'application est
+ouverte avec du réseau, la file part toutes les 15 secondes, même si l'agent a quitté l'écran de saisie. Navigateur
+fermé, rien ne part : il faut rouvrir l'application. Un refus n'est jamais résolu automatiquement ni écrasé : l'agent
+relit sa saisie, la refait si nécessaire, puis la retire après confirmation.
+
+Appareil partagé : l'expiration de session d'un compte efface les saisies des autres comptes, comme avant.
 
 ## Sécurité et données locales
 
 - Aucun jeton dans IndexedDB ni dans le profil terrain ; la charge passe le garde-fou des champs sensibles.
 - Opérations filtrées par (espace, compte) à la lecture **et** à l'envoi ; aucune reprise sous un autre compte.
 - **Changement assumé vs PR #296** : à l'**expiration** de session, les déclarations *en attente* du compte qui
-  expire sont conservées (une purge totale détruirait des déclarations de sécurité) ; tout le reste est purgé, et
-  tout ce qui dépasse 7 jours. La **déconnexion volontaire** purge toujours tout, après un avertissement listant les
+  expire sont conservées (une purge totale détruirait des déclarations de sécurité), ainsi que les saisies *refusées*
+  (FINAL99 P07-B) : leur contenu reste lisible pour être ressaisi. Tout le reste est purgé, et tout ce qui dépasse
+  7 jours ; l'écran annonce cette date. La **déconnexion volontaire** purge toujours tout, après un avertissement listant les
   déclarations non envoyées.
 - Profil terrain (`localStorage`) : espace, identifiant de compte, nom affiché, fuseau, sites où le compte peut
   déclarer. Pas d'e-mail ni de jeton. Supprimé à la déconnexion volontaire. Il ne donne aucun accès serveur.

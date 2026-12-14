@@ -15,6 +15,8 @@ export interface OutboxEntry {
   status: OutboxStatus;
   attempts: number;
   errorCode?: string;
+  /** Motif du refus rédigé par le serveur. */
+  errorMessage?: string;
   /** Prochaine tentative autorisée (ms epoch) après une erreur transitoire. */
   retryAt?: number | null;
   /** Accusé de réception serveur : présent seulement après une réponse 2xx. */
@@ -213,9 +215,16 @@ export async function removeEntry(account: { tenantId: string; userId: string },
 }
 
 /**
- * Expiration de session : seules les opérations en attente du compte qui expire sont conservées, pour être
- * rejouées après sa reconnexion (jamais sous un autre compte). Tout le reste, et tout ce qui dépasse la
- * durée de rétention, est supprimé.
+ * Saisie que le serveur n'a pas enregistrée, refus compris : son auteur doit pouvoir la relire et la ressaisir.
+ * Au-delà de la durée de rétention, annoncée à l'écran, l'appareil ne la garde plus.
+ */
+export function keptAfterExpiry(entry: OutboxEntry, account: { tenantId: string; userId: string }, nowMs: number): boolean {
+  return sameAccount(entry, account) && entry.status !== "synchronized" && nowMs - Date.parse(entry.createdAt) < OUTBOX_RETENTION_MS;
+}
+
+/**
+ * Expiration de session : seules les saisies non enregistrées du compte qui expire sont conservées, pour être
+ * rejouées ou relues après sa reconnexion (jamais sous un autre compte). Tout le reste est supprimé.
  */
 export async function purgeOutboxKeepingPending(
   account: { tenantId: string; userId: string },
@@ -231,11 +240,7 @@ export async function purgeOutboxKeepingPending(
         return;
       }
       const entry = cursor.value as OutboxEntry;
-      const keep =
-        sameAccount(entry, account) &&
-        (entry.status === "pending" || entry.status === "syncing") &&
-        nowMs - Date.parse(entry.createdAt) < OUTBOX_RETENTION_MS;
-      if (!keep) cursor.delete();
+      if (!keptAfterExpiry(entry, account, nowMs)) cursor.delete();
       cursor.continue();
     };
     request.onerror = () => reject(request.error ?? new Error("Purge impossible"));

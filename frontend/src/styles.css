@@ -43,6 +43,7 @@ label { display:flex; flex-direction:column; gap:.35rem; font-size:.86rem; font-
 .notification-link:hover { background:#edf5ff; }.notification-link span { position:absolute; top:-2px; right:-4px; display:grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border:2px solid #fff; border-radius:10px; background:var(--bad); color:#fff; font-size:.65rem; font-weight:700; }
 .connectivity-status { display:inline-flex; align-items:center; gap:.4rem; padding:.28rem .55rem; border-radius:999px; font-size:.72rem; font-weight:650; white-space:nowrap; }
 .connectivity-status--online { color:var(--ok); background:var(--ok-bg); }.connectivity-status--offline { color:var(--bad); background:var(--bad-bg); }
+.queue-waiting { color:var(--warn); background:var(--warn-bg); }
 .connectivity-dot { width:7px; height:7px; border-radius:50%; background:currentColor; }
 /* Le bandeau fixe ne doit jamais masquer le bas de page (bouton d’envoi d’un formulaire sur téléphone). */
 body:has(.offline-notice) { padding-bottom:8rem; }

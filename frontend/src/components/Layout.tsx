@@ -5,7 +5,7 @@ import { Link, NavLink, Outlet } from "react-router";
 
 import { read } from "../api/client";
 import { useAuth, useMe } from "../auth/AuthContext";
-import { accountOf, countUnsynchronized } from "../lib/hseOfflineSync";
+import { accountOf, countUnrecorded } from "../lib/hseOfflineSync";
 import { can } from "../lib/permissions";
 import { watchScrollable } from "../lib/scrollable";
 import { canAdminister } from "../pages/AdminPages";
@@ -13,6 +13,7 @@ import { SecurityPage } from "../pages/SecurityPage";
 import { useSites } from "../site/SiteContext";
 import { Icon, type IconName } from "./Icon";
 import { ConnectivityStatus } from "./Connectivity";
+import { OfflineQueueStatus } from "./OfflineQueueStatus";
 
 function normalizeModuleSearch(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("fr");
@@ -152,6 +153,7 @@ export function Layout() {
           </select>
         </label>
         <ConnectivityStatus />
+        <OfflineQueueStatus />
         <label className="theme-picker">Thème
           <select value={theme} onChange={(event) => {
             const value = event.target.value;
@@ -176,11 +178,14 @@ export function Layout() {
               void (async () => {
                 // La déconnexion volontaire efface la file locale : prévenir si des déclarations n'ont pas
                 // encore été acquittées par le serveur.
-                const unsent = await countUnsynchronized(accountOf(me)).catch(() => 0);
+                const { waiting, rejected } = await countUnrecorded(accountOf(me)).catch(() => ({ waiting: 0, rejected: 0 }));
                 if (
-                  unsent > 0 &&
+                  waiting + rejected > 0 &&
                   !window.confirm(
-                    `${unsent} déclaration(s) saisie(s) sur cet appareil ne sont pas encore synchronisées et seront supprimées. Se déconnecter quand même ?`,
+                    `${[
+                      waiting > 0 && `${waiting} déclaration(s) saisie(s) sur cet appareil ne sont pas encore synchronisées`,
+                      rejected > 0 && `${rejected} saisie(s) refusée(s) par le serveur restent à relire`,
+                    ].filter(Boolean).join(" et ")}. Tout sera supprimé de cet appareil. Se déconnecter quand même ?`,
                   )
                 ) {
                   return;

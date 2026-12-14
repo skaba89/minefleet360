@@ -19,13 +19,16 @@ export class ApiError extends Error {
   readonly code: string;
   readonly details: unknown;
   readonly requestId: string | null;
+  /** Délai demandé par le serveur (`Retry-After`, en secondes) ; null s'il n'en impose pas. */
+  readonly retryAfterSeconds: number | null;
 
-  constructor(status: number, body: ErrorBody) {
+  constructor(status: number, body: ErrorBody, retryAfterSeconds: number | null = null) {
     super(body.message_fr);
     this.status = status;
     this.code = body.code;
     this.details = body.details;
     this.requestId = body.request_id;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -42,15 +45,17 @@ export function onSessionExpired(handler: () => void): void {
 }
 
 async function parseError(response: Response): Promise<ApiError> {
+  const header = response.headers.get("Retry-After") ?? "";
+  const retryAfter = /^\d{1,6}$/.test(header) ? Number(header) : null;
   try {
-    return new ApiError(response.status, (await response.json()) as ErrorBody);
+    return new ApiError(response.status, (await response.json()) as ErrorBody, retryAfter);
   } catch {
     return new ApiError(response.status, {
       code: "NETWORK_ERROR",
       message_fr: "Le serveur est injoignable ou a renvoyé une réponse inattendue.",
       details: null,
       request_id: null,
-    });
+    }, retryAfter);
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertAllowedEntry, enqueue, listPending } from "./offline-outbox";
+import { assertAllowedEntry, enqueue, keptAfterExpiry, listPending, OUTBOX_RETENTION_MS } from "./offline-outbox";
 
 const entry = {
   operationId: "f3d97219-6907-43af-a166-8aa61483e7fe",
@@ -26,5 +26,23 @@ describe("outbox désactivée par défaut", () => {
   it("refuse de lire la file sans identité vérifiée", async () => {
     await expect(listPending({ tenantId: "", userId: "user-a", siteId: "site-a" })).rejects.toThrow("incomplète");
     await expect(listPending({ tenantId: "tenant-a", userId: "", siteId: "site-a" })).rejects.toThrow("incomplète");
+  });
+});
+
+describe("expiration de session", () => {
+  const account = { tenantId: "tenant-a", userId: "user-a" };
+  const now = Date.parse(entry.createdAt) + 3600_000;
+
+  it("garde tout ce que le serveur n'a pas enregistré, refus compris", () => {
+    for (const status of ["pending", "syncing", "rejected"] as const) {
+      expect(keptAfterExpiry({ ...entry, status }, account, now), status).toBe(true);
+    }
+    expect(keptAfterExpiry({ ...entry, status: "synchronized" }, account, now)).toBe(false);
+  });
+
+  it("ne garde ni la saisie d'un autre compte ni une saisie trop ancienne", () => {
+    expect(keptAfterExpiry(entry, { ...account, userId: "user-b" }, now)).toBe(false);
+    expect(keptAfterExpiry(entry, { ...account, tenantId: "tenant-b" }, now)).toBe(false);
+    expect(keptAfterExpiry(entry, account, Date.parse(entry.createdAt) + OUTBOX_RETENTION_MS)).toBe(false);
   });
 });

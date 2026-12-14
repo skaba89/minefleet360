@@ -5,8 +5,8 @@ import { MemoryRouter } from "react-router";
 
 import { ApiError, call, read } from "../api/client";
 import { queueIncident, queueInspection, syncAccount } from "../lib/hseOfflineSync";
-import { listForAccount } from "../lib/offline-outbox";
-import { OfflineFieldPage } from "./HseOffline";
+import { listForAccount, removeEntry, type OutboxEntry } from "../lib/offline-outbox";
+import { MyEntriesPage, OfflineFieldPage } from "./HseOffline";
 import { HsePage } from "./HsePages";
 
 const me = {
@@ -143,7 +143,7 @@ it("affiche l'accusé de réception, les rejets et synchronise au retour du rés
   ]);
   const client = show(<HsePage />);
   expect(await screen.findByText("Synchronisé — HSE-000042")).toBeTruthy();
-  expect(screen.getByText(/plus le droit de déclarer/)).toBeTruthy();
+  expect(screen.getByText(/plus le droit d'enregistrer cette saisie/)).toBeTruthy();
   expect(screen.getByText("En attente de synchronisation")).toBeTruthy();
   await waitFor(() => expect(syncAccount).toHaveBeenCalledWith({ tenantId: "espace-fictif", userId: "user-1" }));
   client.clear();
@@ -270,5 +270,55 @@ it("mode hors ligne au démarrage : le kit d'un autre compte n'est jamais utilis
   localStorage.setItem("minefleet-field-inspection-kit-v1", JSON.stringify({ ...raw, user_account_id: "user-2" }));
   const client = show(<OfflineFieldPage />);
   expect(screen.queryByRole("button", { name: "Réaliser une inspection" })).toBeNull();
+  client.clear();
+});
+
+const own = (id: string, extra: Partial<OutboxEntry>): OutboxEntry => ({
+  operationId: id, tenantId: "espace-fictif", userId: "user-1", siteId: "site-1", endpoint: "/hse/incidents", payload: {},
+  createdAt: "2026-11-02T08:00:00Z", status: "pending", attempts: 0, ...extra,
+});
+
+it("nomme chaque nature de saisie et ouvre le bon écran", async () => {
+  vi.mocked(listForAccount).mockResolvedValue([
+    own("m", { endpoint: "/missions/{mission_id}/events", summary: "MIS-000012 · Départ", payload: { mission_id: "mis-1" }, status: "synchronized", serverId: "mis-1", serverReference: "En route à vide" }),
+    own("f", { endpoint: "/fuel/issues", summary: "CUVE-1 — CAM-01 — 120 L", status: "synchronized", serverId: "iss-1", serverReference: "sortie 120 L" }),
+  ]);
+  const client = show(<MyEntriesPage />);
+  expect(await screen.findByText("Étape de mission — MIS-000012 · Départ")).toBeTruthy();
+  expect(screen.getByText("Demande de ravitaillement — CUVE-1 — CAM-01 — 120 L")).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: "Ouvrir" }).map((a) => a.getAttribute("href"))).toEqual(["/missions/mis-1", "/carburant"]);
+  expect(document.body.textContent).not.toContain("undefined");
+  client.clear();
+});
+
+it("garde le contenu d'une saisie refusée lisible et ne l'efface qu'après confirmation", async () => {
+  vi.mocked(listForAccount).mockResolvedValue([
+    own("r", {
+      endpoint: "/fuel/issues", summary: "CUVE-1", status: "rejected", errorCode: "FUEL_STOCK_INSUFFICIENT", errorMessage: "Stock insuffisant dans la cuve.",
+      payload: { liters: 120, requested_at: "2026-11-02T08:00:00Z", full_tank: true, vehicle_id: "00000000-dead-beef" },
+    }),
+  ]);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const client = show(<MyEntriesPage />);
+  expect((await screen.findByText(/Stock insuffisant dans la cuve/)).textContent).toContain("Rien n'a été enregistré");
+  const details = screen.getByText("Contenu saisi").closest("details")!;
+  expect(details.open).toBe(true);
+  expect(details.textContent).toContain("Litres120");
+  expect(details.textContent).toContain("Demandé le02/11/2026 08:00");
+  expect(details.textContent).toContain("09/11/2026 08:00"); // sept jours après la saisie
+  expect(details.textContent).not.toContain("dead-beef");
+  fireEvent.click(screen.getByRole("button", { name: "Retirer de la liste" }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(removeEntry).not.toHaveBeenCalled();
+  confirm.mockReturnValue(true);
+  vi.mocked(removeEntry).mockResolvedValue(undefined);
+  fireEvent.click(screen.getByRole("button", { name: "Retirer de la liste" }));
+  await waitFor(() => expect(removeEntry).toHaveBeenCalledOnce());
+  client.clear();
+});
+
+it("une file vide le dit sur la page dédiée", async () => {
+  const client = show(<MyEntriesPage />);
+  expect(await screen.findByText("Aucune saisie en attente sur cet appareil.")).toBeTruthy();
   client.clear();
 });

@@ -107,6 +107,28 @@ describe("synchronisation des déclarations HSE hors ligne", () => {
     expect(store.get("bb")).toMatchObject({ status: "synchronized" });
   });
 
+  it("attend le délai demandé par le serveur", async () => {
+    const { store, deps } = harness([entry("a")], async () => {
+      throw new ApiError(429, { code: "RATE_LIMITED", message_fr: "Trop de requêtes", details: null, request_id: null }, 60);
+    });
+    await syncAccount(account, deps);
+    expect(store.get("a")?.retryAt).toBe(NOW + 60_000);
+  });
+
+  it("représente une étape de mission dont la version a changé pendant l'envoi, sans fin infinie", async () => {
+    const event = (attempts: number) => entry("a", { endpoint: "/missions/{mission_id}/events", attempts });
+    const refuse = async () => { throw apiError(409, "VERSION_CONFLICT"); };
+    const first = harness([event(0)], refuse);
+    expect(await syncAccount(account, first.deps)).toMatchObject({ rejected: 0, waiting: 1 });
+    expect(first.store.get("a")).toMatchObject({ status: "pending", attempts: 1 });
+    const last = harness([event(5)], refuse);
+    expect(await syncAccount(account, last.deps)).toMatchObject({ rejected: 1 });
+    // Une étape devenue incompatible est jugée par le serveur : refus immédiat, avec son motif.
+    const invalid = harness([event(0)], async () => { throw apiError(409, "MISSION_STATE_INVALID"); });
+    await syncAccount(account, invalid.deps);
+    expect(invalid.store.get("a")).toMatchObject({ status: "rejected", errorMessage: "MISSION_STATE_INVALID" });
+  });
+
   it("une session expirée interrompt la passe sans rien perdre", async () => {
     const { store, deps } = harness([entry("a"), entry("bb")], async () => {
       throw apiError(401, "AUTH_REQUIRED");
