@@ -24,12 +24,12 @@ const people = [
   { user_account_id: "bbbbbbbb-2", display_name: "Awa Fictive" },
   { user_account_id: "user-moi", display_name: "Moussa Fictif" },
 ];
-let states: { items: (typeof state)[]; truncated: boolean };
+let states: { items: (typeof state)[]; truncated: boolean; older_unresolved: boolean };
 let directory: () => unknown;
 
 beforeEach(() => {
   role = "OPS_MANAGER";
-  states = { items: [state], truncated: false };
+  states = { items: [state], truncated: false, older_unresolved: false };
   directory = () => ({ items: people, truncated: false });
   vi.mocked(get).mockImplementation((async (path: string) => (path === "/iot/sensors" ? { items: [sensor], total: 1 } : { items: [], total: 0 })) as never);
   vi.mocked(read).mockImplementation((async (path: string) => {
@@ -95,7 +95,7 @@ it("reste utilisable pour soi-même si l'annuaire est indisponible", async () =>
 });
 
 it("annonce les observations non affichées et permet d'en charger davantage", async () => {
-  states = { items: [state], truncated: true };
+  states = { items: [state], truncated: true, older_unresolved: false };
   await open();
   expect(screen.getByText(/Seules les 100 observations les plus récentes/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Afficher plus d’observations" }));
@@ -107,4 +107,16 @@ it("ne demande pas l'annuaire pour un simple lecteur", async () => {
   await open();
   expect(readCalls("/review-assignees")).toEqual([]);
   expect(screen.queryByRole("form")).toBeNull();
+});
+
+it("signale les anomalies ouvertes plus anciennes que la période et les affiche à la demande", async () => {
+  states = { items: [state], truncated: false, older_unresolved: true };
+  await open();
+  expect(screen.getByText(/plus anciennes que la période choisie/)).toBeTruthy();
+  expect(readCalls("/review-states").at(-1)?.[1]).toMatchObject({ query: { unresolved_only: false } });
+  fireEvent.click(screen.getByRole("button", { name: "Afficher toutes les observations non clôturées" }));
+  await waitFor(() => expect(readCalls("/review-states").at(-1)?.[1]).toMatchObject({ query: { unresolved_only: true } }));
+  expect(await screen.findByText(/quelle que soit leur date/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Période historique/), { target: { value: "168" } });
+  await waitFor(() => expect(readCalls("/review-states").at(-1)?.[1]).toMatchObject({ query: { unresolved_only: false } }));
 });

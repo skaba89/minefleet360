@@ -154,9 +154,14 @@ def sensor_review_states(
     start: datetime,
     end: datetime,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    unresolved_only: bool = False,
 ) -> WheelReviewStates:
-    """État courant de chaque observation, calculé sur tout son historique de décisions."""
-    return list_sensor_review_states(auth, sensor_id=sensor_id, start=start, end=end, limit=limit)
+    """État courant de chaque observation, calculé sur tout son historique de décisions.
+
+    `unresolved_only` ignore `start` : toutes les observations non clôturées, même anciennes."""
+    return list_sensor_review_states(
+        auth, sensor_id=sensor_id, start=start, end=end, limit=limit, unresolved_only=unresolved_only
+    )
 
 
 @router.get("/sensors/{sensor_id}/review-assignees", response_model=ReviewAssigneeDirectory)
