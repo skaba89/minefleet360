@@ -23,6 +23,8 @@ l'accord entre modules pour les heures, le tonnage et la productivité. Une donn
 | Utilisation | heures moteur / temps disponible sur la plage des relevés | Fiabilité |
 | Productivité | tonnage mesuré / heures moteur, engins ayant les deux | Fiabilité, Sous-traitants |
 | Temps de rotation | moyenne (déchargement − début du chargement) des rotations terminées | Indicateurs dispatch |
+| Durée habituelle d'un trajet | médiane des temps de rotation du même trajet (départ et arrivée), avec 1er et 3e quartiles ; rien sous 10 rotations ; rotations trop courtes écartées et annoncées | Indicateurs dispatch |
+| Rotation inhabituelle | durée supérieure au 3e quartile + 1,5 écart interquartile **et** à 1,5 fois la médiane du trajet ; fait à examiner, sans cause avancée ni conducteur nommé | Indicateurs dispatch |
 | Consommation | litres entre deux pleins complets / progression du compteur (L/100 km ou L/h) | Carburant |
 | Coût par km, heure, tonne, mission | coût complet de la période / grandeur mesurée ; absent sans dépense enregistrée | Coût complet |
 | Coût d'un pneu par km, heure | (achat + réparations) / usage du pneu depuis sa pose | Pneus |

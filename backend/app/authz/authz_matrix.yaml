@@ -944,7 +944,9 @@ permissions:
     tranche: 1c
     kind: read
     site_bound: true
-    routes: [{ method: GET, path: /dispatch-indicators, shape: collection, success: 200 }]
+    routes:
+      - { method: GET, path: /dispatch-indicators, shape: collection, success: 200 }
+      - { method: GET, path: /dispatch-indicators/cycles, shape: collection, success: 200 }
     grants: *weighing_readers
 
 

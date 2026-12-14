@@ -220,7 +220,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `dispatch.weighing.record` | 1c | `POST /weighing-tickets` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.weighing.approve` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/approve` | `OPS_MANAGER` |
 | `dispatch.weighing.correct` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/void`<br>`POST /weighing-tickets/{weighing_ticket_id}/correct` | `OPS_MANAGER` |
-| `dispatch.indicators.read` | 1c | `GET /dispatch-indicators` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
+| `dispatch.indicators.read` | 1c | `GET /dispatch-indicators`<br>`GET /dispatch-indicators/cycles` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
 | `dispatch.readiness.read` | 2a | `GET /sites/{site_id}/mining/revisions`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/route-preview`<br>`GET /sites/{site_id}/mining/tolerance-qualifications`<br>`GET /sites/{site_id}/mining/surveyors` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `dispatch.readiness.record` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`POST /sites/{site_id}/mining/tolerance-qualifications`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.readiness.reject` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject` | `HSE`, `OPS_MANAGER` |
@@ -294,18 +294,18 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
 | `TENANT_ADMIN` | 79 | 170 |
-| `DIRECTION` | 48 | 127 |
-| `OPS_MANAGER` | 100 | 231 |
-| `DISPATCHER` | 40 | 96 |
+| `DIRECTION` | 48 | 128 |
+| `OPS_MANAGER` | 100 | 232 |
+| `DISPATCHER` | 40 | 97 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
 | `WORKSHOP_CHIEF` | 46 | 127 |
 | `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
 | `FUEL_MANAGER` | 29 | 71 |
-| `HSE` | 40 | 103 |
-| `FINANCE` | 33 | 75 |
-| `AUDITOR` | 48 | 129 |
+| `HSE` | 40 | 104 |
+| `FINANCE` | 33 | 76 |
+| `AUDITOR` | 48 | 130 |
 
 ## 6. Anomalies détectées mécaniquement
 

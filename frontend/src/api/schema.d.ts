@@ -400,6 +400,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dispatch-indicators/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dispatch Cycle Statistics
+         * @description Temps de rotation par trajet : durée habituelle, dispersion et rotations inhabituelles à examiner.
+         */
+        get: operations["dispatch_cycle_statistics_api_v1_dispatch_indicators_cycles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dispatch/billable-contracts": {
         parameters: {
             query?: never;
@@ -5809,6 +5829,61 @@ export interface components {
              * @enum {string}
              */
             status: "USABLE" | "EXPIRED" | "REVOKED";
+        };
+        /** CycleRoute */
+        CycleRoute: {
+            /**
+             * Destination Location Id
+             * Format: uuid
+             */
+            destination_location_id: string;
+            /** Destination Name */
+            destination_name: string;
+            /** Lower Quartile Seconds */
+            lower_quartile_seconds: number | null;
+            /** Median Seconds */
+            median_seconds: number | null;
+            /**
+             * Origin Location Id
+             * Format: uuid
+             */
+            origin_location_id: string;
+            /** Origin Name */
+            origin_name: string;
+            /** Rotations */
+            rotations: number;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Unusual Rotations */
+            unusual_rotations: number | null;
+            /** Upper Quartile Seconds */
+            upper_quartile_seconds: number | null;
+        };
+        /** CycleStatistics */
+        CycleStatistics: {
+            /** Excluded Short */
+            excluded_short: number;
+            /** Minimum Rotations */
+            minimum_rotations: number;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /** Routes */
+            routes: components["schemas"]["CycleRoute"][];
+            /** Unusual */
+            unusual: components["schemas"]["UnusualRotation"][];
+            /** Unusual Total */
+            unusual_total: number;
         };
         /** DecisionCreate */
         DecisionCreate: {
@@ -12091,6 +12166,40 @@ export interface components {
             /** Spare Part Code */
             spare_part_code: string | null;
         };
+        /** UnusualRotation */
+        UnusualRotation: {
+            /** Destination Name */
+            destination_name: string;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** Haul Seconds */
+            haul_seconds: number | null;
+            /** Loading Seconds */
+            loading_seconds: number | null;
+            /** Median Seconds */
+            median_seconds: number;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /** Origin Name */
+            origin_name: string;
+            /** Sequence */
+            sequence: number;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Unloaded At
+             * Format: date-time
+             */
+            unloaded_at: string;
+            /** Unloading Seconds */
+            unloading_seconds: number | null;
+        };
         /** UserInvite */
         UserInvite: {
             /** Display Name */
@@ -14022,6 +14131,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndicatorsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispatch_cycle_statistics_api_v1_dispatch_indicators_cycles_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                period_start?: string | null;
+                period_end?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CycleStatistics"];
                 };
             };
             /** @description Validation Error */
