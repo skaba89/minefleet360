@@ -83,6 +83,8 @@ Légende responsable : `Claude` = session Claude Code du 13/12 ; `—` = libre.
 
 Constats du 14 décembre 2026, protection de `main` comprise, et recommandations : `docs/audit/TRANSMISSION_CLAUDE_2026-12-14.md`. Aucun réglage n'a été modifié.
 
+Reste aussi à décider par le propriétaire : la révocation des identifiants signalés antérieurement.
+
 ## Fichiers réservés
 
 Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
