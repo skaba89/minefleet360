@@ -50,6 +50,8 @@ Permission `iot.credential.manage` : TENANT_ADMIN, et OPS_MANAGER sur ses sites.
 
 Rotation : émettre le second identifiant, reconfigurer la passerelle, révoquer le premier. Deux identifiants utilisables au maximum. Une réponse d'émission perdue laisse un identifiant inconnu de l'exploitant : il apparaît dans la liste et se révoque. Audit : `iot.credential.issue` et `iot.credential.revoke`.
 
+Écran : **Smart Wheel Safety → Passerelles → Identifiants**, visible des seuls rôles ci-dessus. Le jeton complet s'affiche une fois après l'émission ; il n'est gardé ni dans le stockage du navigateur ni dans un cache, et disparaît en quittant le panneau. La révocation demande une confirmation, qui prévient quand l'identifiant est le dernier utilisable. Les identifiants qui expirent dans 14 jours ou moins sont signalés dans la liste ; aucun rappel n'est envoyé.
+
 ## Limites de débit
 
 - 60 messages par minute et par identifiant, comme les traceurs GPS. À un message par minute et par roue, une passerelle couvre 60 roues (dix engins à six roues). Tout message authentifié compte une fois, valide ou non.
@@ -62,7 +64,7 @@ Rotation : émettre le second identifiant, reconfigurer la passerelle, révoquer
 2. Une passerelle hors réseau au-delà de `MF_IOT_MAXIMUM_AGE_SECONDS` perd ses mesures (422). L'ingestion différée n'existe pas.
 3. Un seul événement par requête ; capteurs `TPMS` seulement (pas `COMBINED`, température de moyeu ni desserrage).
 4. Une société suspendue est refusée, comme pour le GPS. **Arbitrage HSE attendu** : la suspension commerciale doit-elle couper la surveillance des roues ?
-5. Aucun écran d'administration des identifiants : API seulement.
+5. L'écran des identifiants n'indique pas qui a émis ou révoqué : cette information est au journal d'audit.
 6. Aucun modèle constructeur qualifié. Il faut un banc avec passerelle, capteurs et manomètre étalon.
 
 ## Retour arrière

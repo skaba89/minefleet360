@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApiError, call, get, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, DataState, Pager } from "../components/common";
+import { GatewayCredentialPanel } from "../components/GatewayCredentialPanel";
 import { WheelBindingPanel } from "../components/WheelBindingPanel";
 import { WheelHistoryPanel } from "../components/WheelHistoryPanel";
 import { serverReviewState, WheelReviewPanel, type DecisionExtra, type ReviewAction, type ReviewRow } from "../components/WheelReviewPanel";
@@ -30,6 +31,8 @@ export function IoTRegistryPage() {
   const [historyHours, setHistoryHours] = useState(24);
   const [reviewLimit, setReviewLimit] = useState(REVIEW_LIMIT);
   const [selection, setSelection] = useState<{ sensorId: string; end: string; context: string } | null>(null);
+  // Passerelle conservée telle quelle : recharger le registre ne doit pas effacer un jeton affiché une seule fois.
+  const [credentialsOf, setCredentialsOf] = useState<Gateway | null>(null);
   const gateways = useQuery({
     queryKey: ["iot-gateways", me.workspace_code, me.user_account_id, gatewayPage],
     queryFn: () => get<Page<Gateway>>("/iot/gateways", { page: gatewayPage, page_size: PAGE_SIZE }),
@@ -115,11 +118,12 @@ export function IoTRegistryPage() {
         <p className="muted small">{en ? "Last successful retrieval" : "Dernière récupération réussie"} : {gateways.dataUpdatedAt > 0 ? new Date(gateways.dataUpdatedAt).toLocaleString(dateLocale, { timeZone: me.timezone }) : "—"}</p>
         <DataState loading={gateways.isLoading} error={gateways.error} empty={!gateways.data?.items.length} emptyText={en ? "No registered gateways." : "Aucune passerelle enregistrée."}>
           <table><thead><tr><th scope="col">{en ? "Identifier" : "Identifiant"}</th><th scope="col">{en ? "Model" : "Modèle"}</th><th scope="col">Site</th><th scope="col">{en ? "Origin" : "Origine"}</th><th scope="col">{en ? "Status" : "Statut"}</th></tr></thead>
-            <tbody>{gateways.data?.items.map((g) => <tr key={g.gateway_id}><td>{g.external_id}</td><td>{g.model}</td><td>{siteLabels.get(g.site_id) ?? "—"}{siteId === g.site_id ? (en ? " (selected)" : " (sélectionné)") : ""}</td><td>{g.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</td><td>{g.status === "REGISTERED" ? (en ? "Registered" : "Enregistrée") : (en ? "Retired" : "Retirée")}</td></tr>)}</tbody>
+            <tbody>{gateways.data?.items.map((g) => <tr key={g.gateway_id}><td>{g.external_id}{can(me.grants, "iot.credential.manage", g.site_id) && <button type="button" onClick={() => setCredentialsOf(g)}>{en ? "Credentials" : "Identifiants"}</button>}</td><td>{g.model}</td><td>{siteLabels.get(g.site_id) ?? "—"}{siteId === g.site_id ? (en ? " (selected)" : " (sélectionné)") : ""}</td><td>{g.source_kind === "PHYSICAL" ? (en ? "Physical" : "Physique") : (en ? "Simulated" : "Simulée")}</td><td>{g.status === "REGISTERED" ? (en ? "Registered" : "Enregistrée") : (en ? "Retired" : "Retirée")}</td></tr>)}</tbody>
           </table>
           <Pager page={gatewayPage} pageSize={PAGE_SIZE} total={gateways.data?.total ?? 0} onPage={setGatewayPage} />
         </DataState>
       </section>
+      {credentialsOf && <GatewayCredentialPanel key={credentialsOf.gateway_id} gateway={credentialsOf} timeZone={timezoneOf(credentialsOf.site_id)} locale={locale} onClose={() => setCredentialsOf(null)} />}
       <section className="card">
         <h2>{en ? "Sensors" : "Capteurs"}</h2>
         <p className="muted small">{en ? "Last successful retrieval" : "Dernière récupération réussie"} : {sensors.dataUpdatedAt > 0 ? new Date(sensors.dataUpdatedAt).toLocaleString(dateLocale, { timeZone: me.timezone }) : "—"}</p>
