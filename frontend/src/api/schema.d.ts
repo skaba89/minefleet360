@@ -3602,6 +3602,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{site_id}/objectives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Objectives
+         * @description Objectif en vigueur et historique complet, pour les seuls indicateurs que le compte lit sur ce site.
+         */
+        get: operations["read_objectives_api_v1_sites__site_id__objectives_get"];
+        put?: never;
+        /**
+         * Create Objective
+         * @description Nouvelle version (définition ou retrait), jamais rétroactive ; `expected_version` tranche la course.
+         */
+        post: operations["create_objective_api_v1_sites__site_id__objectives_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{site_id}/objectives/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Evaluate Objectives
+         * @description Dit, par indicateur, si un objectif unique couvre toute la période. Aucun écart n'est calculé ici.
+         */
+        get: operations["evaluate_objectives_api_v1_sites__site_id__objectives_evaluation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{site_id}/reactivate": {
         parameters: {
             query?: never;
@@ -6278,6 +6322,26 @@ export interface components {
             /** Subcontractor Id */
             subcontractor_id?: string | null;
         };
+        /** EvaluationOut */
+        EvaluationOut: {
+            /** Indicators */
+            indicators: components["schemas"]["IndicatorEvaluation"][];
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+        };
         /** EvidenceOut */
         EvidenceOut: {
             /** Content Type */
@@ -7557,6 +7621,41 @@ export interface components {
             /** Severity */
             severity?: ("LOW" | "MEDIUM" | "HIGH" | "CRITICAL") | null;
         };
+        /** IndicatorEvaluation */
+        IndicatorEvaluation: {
+            /**
+             * Indicator
+             * @enum {string}
+             */
+            indicator: "TECHNICAL_AVAILABILITY" | "MTBF" | "MTTR" | "UTILIZATION" | "PRODUCTIVITY" | "CYCLE_TIME" | "FUEL_DISTRIBUTED" | "OPERATING_COST";
+            objective: components["schemas"]["ObjectiveVersion"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "NOT_DEFINED" | "DEFINED" | "CHANGED_DURING_PERIOD";
+        };
+        /** IndicatorObjectives */
+        IndicatorObjectives: {
+            /** Can Manage */
+            can_manage: boolean;
+            current: components["schemas"]["ObjectiveVersion"] | null;
+            /** History */
+            history: components["schemas"]["ObjectiveVersion"][];
+            /**
+             * Indicator
+             * @enum {string}
+             */
+            indicator: "TECHNICAL_AVAILABILITY" | "MTBF" | "MTTR" | "UTILIZATION" | "PRODUCTIVITY" | "CYCLE_TIME" | "FUEL_DISTRIBUTED" | "OPERATING_COST";
+            /** Label */
+            label: string;
+            /** Latest Version */
+            latest_version: number;
+            /** Period Bound */
+            period_bound: boolean;
+            /** Unit */
+            unit: string | null;
+        };
         /**
          * IndicatorRow
          * @description Activité d'un site pour une matière sur la période : mesuré, en attente et estimé SÉPARÉS (RM-072).
@@ -8650,6 +8749,90 @@ export interface components {
             cost: components["schemas"]["VehicleCost"] | null;
             /** Month */
             month: string;
+        };
+        /** ObjectiveCreate */
+        ObjectiveCreate: {
+            /**
+             * Action
+             * @default DEFINE
+             * @enum {string}
+             */
+            action: "DEFINE" | "WITHDRAW";
+            /** Direction */
+            direction?: ("INCREASE" | "DECREASE") | null;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Indicator
+             * @enum {string}
+             */
+            indicator: "TECHNICAL_AVAILABILITY" | "MTBF" | "MTTR" | "UTILIZATION" | "PRODUCTIVITY" | "CYCLE_TIME" | "FUEL_DISTRIBUTED" | "OPERATING_COST";
+            /** Period Days */
+            period_days?: (7 | 30 | 90) | null;
+            /** Reason */
+            reason: string;
+            /** Target Value */
+            target_value?: number | string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
+        /** ObjectiveVersion */
+        ObjectiveVersion: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "DEFINE" | "WITHDRAW";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Direction */
+            direction: ("INCREASE" | "DECREASE") | null;
+            /**
+             * Indicator
+             * @enum {string}
+             */
+            indicator: "TECHNICAL_AVAILABILITY" | "MTBF" | "MTTR" | "UTILIZATION" | "PRODUCTIVITY" | "CYCLE_TIME" | "FUEL_DISTRIBUTED" | "OPERATING_COST";
+            /** Period Days */
+            period_days: number | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Site Objective Id
+             * Format: uuid
+             */
+            site_objective_id: string;
+            /** Target Value */
+            target_value: string | null;
+            /** Unit */
+            unit: string | null;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid Until */
+            valid_until: string | null;
+            /** Version */
+            version: number;
         };
         /** OnboardingChecklistOut */
         OnboardingChecklistOut: {
@@ -11214,6 +11397,21 @@ export interface components {
              * @enum {string}
              */
             revenue_status: "COMPLETE" | "PARTIAL" | "INSUFFICIENT";
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+        };
+        /** SiteObjectivesOut */
+        SiteObjectivesOut: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Indicators */
+            indicators: components["schemas"]["IndicatorObjectives"][];
             /**
              * Site Id
              * Format: uuid
@@ -22388,6 +22586,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VehicleProfileApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_objectives_api_v1_sites__site_id__objectives_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteObjectivesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_objective_api_v1_sites__site_id__objectives_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ObjectiveCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectiveVersion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_objectives_api_v1_sites__site_id__objectives_evaluation_get: {
+        parameters: {
+            query: {
+                /** @description Début de la période (inclus). */
+                from: string;
+                /** @description Fin de la période (exclue). */
+                to: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationOut"];
                 };
             };
             /** @description Validation Error */

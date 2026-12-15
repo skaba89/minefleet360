@@ -156,6 +156,12 @@ CATALOG: dict[str, ErrorDef] = {
         422, "Ce changement de statut du véhicule n'est pas autorisé."
     ),
     "STATUS_REASON_REQUIRED": ErrorDef(422, "Un motif est obligatoire pour ce statut."),
+    "OBJECTIVE_RETROACTIVE": ErrorDef(
+        422, "Un objectif ne s'applique pas au passé : choisissez une date d'effet à venir, ou immédiate."
+    ),
+    "OBJECTIVE_UNIT_INVALID": ErrorDef(
+        422, "L'unité ne correspond pas à la définition de l'indicateur (devise en code ISO pour un coût)."
+    ),
     "MECHANIC_NOT_ELIGIBLE": ErrorDef(
         422, "Cette personne n'est pas mécanicien ou chef d'atelier sur le site du véhicule."
     ),
@@ -267,6 +273,7 @@ CONSTRAINT_CODES: dict[str, str] = {
     "uq_wt_replaces": "WEIGHING_STATE_INVALID",
     "uq_wtd_once": "WEIGHING_STATE_INVALID",
     "uq_mission_client_request": "CONFLICT",
+    "uq_site_objective_version": "VERSION_CONFLICT",
 }
 
 
