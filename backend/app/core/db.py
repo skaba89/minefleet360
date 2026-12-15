@@ -68,6 +68,50 @@ def new_session() -> Session:
     return _session_factory()
 
 
+# --- Écritures détachées (lot 19) : pool distinct, voir new_detached_session --------------------------
+_detached_engine: Engine | None = None
+_detached_factory: sessionmaker[Session] | None = None
+
+
+def new_detached_session() -> Session:
+    """Session d'une écriture validée hors de la transaction de la requête (refus audité, quarantaine GPS).
+
+    Pool distinct et borné (2 + 3) : la requête détient déjà une connexion du pool principal quand elle
+    écrit cette trace. Sur le même pool, autant de refus simultanés que de connexions s'attendaient les uns
+    les autres jusqu'au délai du pool (30 s) puis échouaient en 500, en bloquant tout le processus
+    (docs/PERFORMANCE_HTTP_LOCAL_2026-12.md). Même principe que le pool des limiteurs (app/core/ratelimit.py).
+    """
+    global _detached_engine, _detached_factory
+    if _detached_factory is None:
+        settings = get_settings()
+        _detached_engine = create_engine(
+            settings.database_url(),
+            # Mêmes délais bornés que le moteur applicatif (lot 20, ST-85) : une trace détachée ne doit ni
+            # attendre 130 s un serveur muet, ni tenir une connexion sans limite.
+            connect_args={
+                "options": f"-c lock_timeout={settings.db_lock_timeout_ms}"
+                f" -c statement_timeout={DB_STATEMENT_TIMEOUT_MS} -c jit=off",
+                "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS,
+            },
+            pool_timeout=DB_POOL_TIMEOUT_SECONDS,
+            pool_pre_ping=True,
+            hide_parameters=True,
+            pool_reset_on_return="rollback",
+            pool_size=2,
+            max_overflow=3,
+        )
+        _detached_factory = sessionmaker(bind=_detached_engine, expire_on_commit=False, autoflush=True)
+    return _detached_factory()
+
+
+def _dispose_detached() -> None:
+    global _detached_engine, _detached_factory
+    if _detached_engine is not None:
+        _detached_engine.dispose()
+    _detached_engine = None
+    _detached_factory = None
+
+
 def get_db() -> Iterator[Session]:
     """Une session par requête. Les services valident explicitement (commit) ; sinon rollback."""
     session = new_session()
@@ -84,3 +128,4 @@ def dispose_engine() -> None:
         _engine.dispose()
     _engine = None
     _session_factory = None
+    _dispose_detached()
