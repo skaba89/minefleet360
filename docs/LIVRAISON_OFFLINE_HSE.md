@@ -50,7 +50,8 @@ les saisies des autres comptes. Politique complète : `docs/OFFLINE_FIELD_ACCEPT
 - **Changement assumé vs PR #296** : à l'**expiration** de session, les déclarations *en attente* du compte qui
   expire sont conservées (une purge totale détruirait des déclarations de sécurité), ainsi que les saisies *refusées*
   (FINAL99 P07-B) : leur contenu reste lisible pour être ressaisi. Tout le reste est purgé, et tout ce qui dépasse
-  7 jours ; l'écran annonce cette date. La **déconnexion volontaire** purge toutes les saisies **du compte qui se
+  7 jours parmi les saisies **déjà tentées** ; l'écran annonce cette date. Une saisie **jamais tentée** n'est jamais
+  purgée par cette règle (décision déléguée D-DEL-15a, voir la dernière section). La **déconnexion volontaire** purge toutes les saisies **du compte qui se
   déconnecte**, après un avertissement listant ses déclarations non envoyées ; depuis le lot 14, celles des autres comptes
   de l'appareil restent en place (voir « Tablettes partagées » dans `docs/OFFLINE_FIELD_ACCEPTANCE.md`).
 - Profil terrain (`localStorage`) : espace, identifiant de compte, nom affiché, fuseau, sites où le compte peut
@@ -250,3 +251,35 @@ admis pour une saisie différée est de 12 h, et l'étape est marquée comme dif
     obligatoire ;
   - Vitest : projection, sélection de la file, envoi avec relecture de version, URL forgée ;
   - Playwright `e2e-field/mission-offline.spec.ts`.
+
+## Rétention des saisies jamais tentées et stockage persistant (décisions déléguées D-DEL-15, 15 décembre 2026)
+
+- **Jamais tentée = jamais supprimée par l'expiration (D-DEL-15a).** Une saisie est « jamais tentée » quand aucun
+  envoi n'a été essayé : état `pending`, `attempts = 0`, aucun code d'erreur, aucune échéance de rejeu (`retryAt`),
+  aucun accusé serveur. Le test est lu sur les champs existants (`neverAttempted` dans
+  `frontend/src/lib/offline-outbox.ts`) : **aucune montée de version IndexedDB**. À l'expiration de session, une telle
+  saisie est conservée quel que soit son âge mesuré à l'horloge de l'appareil (heure en retard, en avance ou corrigée).
+  Toute trace d'envoi (essai compté, état `syncing` laissé par un onglet fermé en plein envoi, erreur, échéance) en fait
+  une saisie tentée : elle garde la règle des 7 jours (#990). La déconnexion volontaire (purge par compte, #1004) est
+  inchangée : elle efface toutes les saisies du compte, jamais tentées comprises, après avertissement. L'écran
+  « Mes saisies » l'annonce : « Jamais encore envoyé : conservé sur l'appareil jusqu'à son envoi ; effacé seulement à
+  la déconnexion. »
+- **Conséquence connue.** Une saisie jamais tentée et ancienne part à la reconnexion ; le serveur garde ses propres
+  bornes (par exemple la tolérance d'antidatage d'un relevé de compteur, 7 jours) : un refus est alors visible dans la
+  file, avec le contenu à ressaisir, puis la saisie suit la règle des saisies tentées. Une saisie reprise de la
+  quarantaine repart avec `attempts = 0` : elle est traitée comme jamais tentée (sens prudent : conservée).
+- **Stockage persistant demandé (D-DEL-15b).** Au premier enregistrement d'une saisie hors ligne, l'application
+  demande une fois au navigateur de ne pas effacer de lui-même les données du site (`navigator.storage.persist()`,
+  `frontend/src/lib/offlineStoragePersistence.ts`). La demande n'est jamais attendue par la saisie : API absente, refus,
+  erreur ou absence de réponse, la saisie est déjà enregistrée. Le résultat (`granted`, `denied`, `unavailable`) est
+  consigné sur l'appareil (clé `minefleet-storage-persistence`, aucune donnée personnelle) et affiché avec la file
+  locale. Le navigateur décide seul, selon ses propres critères (non observés sur les appareils du terrain) ; un refus n'empêche rien mais laisse le navigateur libre de nettoyer le site s'il manque de place.
+- **Règle de déploiement : ne jamais livrer une version dont la version IndexedDB est plus basse que celle des
+  appareils.** La file `minefleet-field-outbox-v1` est en version **2** depuis #1004 (magasin de quarantaine). Un
+  navigateur refuse d'ouvrir une base avec une version inférieure (`VersionError`) : une application plus ancienne
+  (retour arrière d'interface vers une version antérieure à #1004, ancien service worker) ne verrait plus la file, ne
+  pourrait ni l'envoyer ni enregistrer de nouvelle saisie hors ligne. Tout retour arrière d'interface doit donc garder
+  une version IndexedDB au moins égale à la plus haute déjà livrée ; toute montée future doit être additive et
+  testée (montée depuis chaque version précédente, voir `migrateLegacy`).
+- **Tests** : Vitest `src/lib/offlineRetention.test.ts` (8 tests), `src/lib/offlineStoragePersistence.test.ts`
+  (10 tests), `src/lib/offline-outbox.test.ts` et `src/pages/HseOffline.test.tsx` (affichage).

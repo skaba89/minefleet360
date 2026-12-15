@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
@@ -320,5 +320,32 @@ it("garde le contenu d'une saisie refusée lisible et ne l'efface qu'après conf
 it("une file vide le dit sur la page dédiée", async () => {
   const client = show(<MyEntriesPage />);
   expect(await screen.findByText("Aucune saisie en attente sur cet appareil.")).toBeTruthy();
+  client.clear();
+});
+
+it("D-DEL-15a : une saisie jamais tentée n'annonce pas d'effacement à l'expiration, une saisie tentée garde sa date", async () => {
+  vi.mocked(listForAccount).mockResolvedValue([
+    own("n", { summary: "jamais tentée", payload: { title: "Jamais tentée" } }),
+    own("t", { summary: "tentée", payload: { title: "Tentée" }, attempts: 1, errorCode: "NETWORK_ERROR" }),
+  ]);
+  const client = show(<MyEntriesPage />);
+  await screen.findAllByText("Contenu saisi");
+  const [never, tried] = screen.getAllByText("Contenu saisi").map((s) => s.closest("details")!.textContent ?? "");
+  expect(never).toContain("Jamais encore envoyé : conservé sur l'appareil jusqu'à son envoi ; effacé seulement à la déconnexion.");
+  expect(never).not.toContain("si la session expire");
+  expect(tried).toContain("Effacé à la déconnexion, ou si la session expire après le 09/11/2026 08:00.");
+  client.clear();
+});
+
+it("D-DEL-15b : le résultat de la demande de persistance est montré avec la file, et suit son changement", async () => {
+  const { requestStoragePersistenceOnce } = await import("../lib/offlineStoragePersistence");
+  vi.mocked(listForAccount).mockResolvedValue([own("p", { summary: "en attente", payload: { title: "En attente" } })]);
+  const client = show(<MyEntriesPage />);
+  await screen.findByText("Contenu saisi");
+  expect(screen.queryByTestId("storage-persistence")).toBeNull(); // demande pas encore faite
+  await act(async () => {
+    await requestStoragePersistenceOnce({ persist: async () => false });
+  });
+  expect(screen.getByTestId("storage-persistence").textContent).toContain("n'a pas garanti la conservation");
   client.clear();
 });
