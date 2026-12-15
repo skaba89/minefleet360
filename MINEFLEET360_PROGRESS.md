@@ -5,7 +5,7 @@ Branche principale examinée à `f2009230` après les fusions #592, #591 et #593
 
 > Document de continuité : réutiliser en début de chaque session pour éviter doublons et pertes de contexte. Méthode : chaque affirmation est classée **Vérifié** (exécuté/constaté ici), **Présent non validé** (dans main mais non exécuté ici), **Partiel**, **Absent** — complété par un cinquième état **Bloqué** (prêt, en attente d'une autorisation humaine) ; classification complète dans `docs/audit/AUDIT_PHASE_ZERO_2026-11-26.md`.
 
-> **15 décembre 2026** : FINAL99 phase 7 sur `main` `cedd11c7` (#1002). #1003 à #1010 fusionnées (`main` `6a7969ed`, Alembic 0111, 9/9), #1011 et #1012 en brouillon, rien de déployé. État par lot dans `docs/roadmap/FINAL99_REGISTRY.md`, ordre de fusion et décisions 13 à 22 dans `docs/audit/TRANSMISSION_CLAUDE_2026-12-15.md` (score 86/100 et verdict inchangés).
+> **15 décembre 2026** : FINAL99 phase 7 sur `main` `cedd11c7` (#1002). #1003 à #1010 fusionnées (`main` `6a7969ed`, Alembic 0111, 9/9), #1011 à #1016 en brouillon, rien de déployé. État par lot dans `docs/roadmap/FINAL99_REGISTRY.md`, ordre de fusion et décisions 13 à 25 dans `docs/audit/TRANSMISSION_CLAUDE_2026-12-15.md` (score 86/100 et verdict inchangés).
 
 > **14 décembre 2026** : FINAL99 phase 6, `main` à `2a5d5ace`. #936 à #990 et #992 à #996 fusionnées, rien de déployé. État par lot dans `docs/roadmap/FINAL99_REGISTRY.md`, décisions attendues dans `docs/audit/TRANSMISSION_CLAUDE_2026-12-14.md` (score 86/100 et verdict inchangés).
 

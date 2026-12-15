@@ -91,7 +91,8 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 
 | Fichier | Réservé par | Jusqu'à |
 |---|---|---|
-| Migration 0112 | personne : numéro libre, révise 0111 (fusionnée par #1005) | — |
+| Migration 0112 | #1016 (objectifs par site) | fusion de #1016 |
+| Migration 0113 | personne : numéro libre, révisera 0112 | — |
 | `docs/roadmap/FINAL99_REGISTRY.md` | coordinateur | permanent |
 
 ## Transmission (phases 3 à 6, 14 décembre 2026)
@@ -119,13 +120,13 @@ Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**,
 
 ## Phase 7 (15 décembre 2026)
 
-Base : `main` = `cedd11c7` (#1002). #1003 à #1010 fusionnées par le propriétaire le 15 décembre (`main` = `6a7969ed`, tête Alembic 0111, CI 9/9). Rien n'est déployé. Détail, ordre de fusion proposé et décisions 13 à 22 : `docs/audit/TRANSMISSION_CLAUDE_2026-12-15.md`.
+Base : `main` = `cedd11c7` (#1002). #1003 à #1010 fusionnées par le propriétaire le 15 décembre (`main` = `6a7969ed`, tête Alembic 0111, CI 9/9). Rien n'est déployé. Détail, ordre de fusion proposé et décisions 13 à 25 : `docs/audit/TRANSMISSION_CLAUDE_2026-12-15.md`.
 
 | Lot P7 | Statut | Branche | PR | Preuve / reste |
 |---|---|---|---|---|
 | 01 Stabilisation CI | FAIT (constat) | — | — | `main` `cedd11c` à 9/9 ; aucune instabilité observée sur les 9 PR de la phase |
 | 02 Recette OVH | BLOQUÉ | — | — | accès et accord absents |
-| 03 Démonstration du 22 décembre | FUSIONNÉ | `feature/final99-p7-demo-qualif` | #1007 | 4 défauts corrigés, `demo verify` 41/41, dossier `docs/qa/PRESENTATION_2026-12-22.md`. Reste : répétitions 20-21 décembre |
+| 03 Démonstration du 22 décembre | FUSIONNÉ | `feature/final99-p7-demo-qualif` | #1007 | 4 défauts corrigés, `demo verify` 41/41, dossier `docs/qa/PRESENTATION_2026-12-22.md`. Reste : répétitions 20-21 décembre ; suite dans #1015 (déconnexion, limite fictive, carte) |
 | 04 Réévaluation de maturité | FAIT | — | — | 86 officiel inchangé après les fusions de #1003 à #1009 : aucune preuve de terrain, de matériel ou d'audit indépendant nouvelle ; 87 reste une proposition |
 | 05 Protections GitHub | BLOQUÉ (lecture faite) | — | — | aucun réglage modifié ; actions tierces non figées |
 | 06 Passerelle IA | BLOQUÉ | — | — | accord d'activation et clé absents |
@@ -137,11 +138,11 @@ Base : `main` = `cedd11c7` (#1002). #1003 à #1010 fusionnées par le propriéta
 | 12 Coûts unitaires | CI VALIDÉE | `feature/final99-p7-unit-costs` | #1011 | 3 défauts corrigés (fuite du tonnage, coût par tonne surestimé, main-d'œuvre comptée deux fois). Reste : validation finance, amortissement et location non modélisés |
 | 13 Dispatching et rotations | FUSIONNÉ | `feature/final99-p7-dispatch` | #1008 | division par zéro corrigée, raisons lisibles, validation humaine marquée. Reste : route de recommandation |
 | 14 Tablettes partagées hors ligne | FUSIONNÉ | `feature/final99-p7-offline-isolation` | #1004 | 4 défauts corrigés, émulation seulement. Reste : PIN local, message de déconnexion |
-| 15 Synchronisation PWA | NON COMMENCÉ | — | — | — |
+| 15 Synchronisation PWA | CI VALIDÉE | `feature/final99-p7-pwa-sync` | #1014 | 4 défauts corrigés (shell figé, cache, erreurs 5xx, horloge), émulation seulement. Reste : Android réel |
 | 16 Cockpits premium | NON COMMENCÉ | — | — | — |
-| 17 Objectifs par site | NON COMMENCÉ | — | — | — |
+| 17 Objectifs par site | CI VALIDÉE | `feature/final99-p7-site-objectives` | #1016 | migration 0112, historique en ajout seul, aucun objectif par défaut. Reste : droits et lien de menu (décision 25), cibles par un exploitant |
 | 18 Restauration externe réelle | BLOQUÉ | — | — | coffre et second serveur absents |
 | 19 Tests de charge HTTP | CI VALIDÉE (local) | `feature/final99-p7-http-load` | #1012 | 3 défauts corrigés sous charge (pool, Argon2, N+1). Reste : mesure sur recette, budget de connexions |
 | 20 Supervision et résilience | FUSIONNÉ | `feature/final99-p7-ops-resilience` | #1009 | délais de connexion (5 s) et d'exécution (30 s, à valider) ; reconnexion après coupure testée en local. Reste : panne réelle et alerte éprouvée (OBS-01) sur recette |
 
-« CI VALIDÉE » : 9 contrôles verts sur le SHA de tête, PR en brouillon, non fusionnée (#1011, #1012, main intégré).
+« CI VALIDÉE » : 9 contrôles verts sur le SHA de tête, PR en brouillon, non fusionnée (#1011 à #1016).
