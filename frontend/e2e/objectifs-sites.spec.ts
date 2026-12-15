@@ -28,7 +28,7 @@ test("objectifs par site : saisie, historique, écart au tableau de bord, droits
   await expect(page.getByRole("heading", { level: 1, name: "Objectifs par site" })).toBeVisible();
   await page.getByRole("button", { name: "Saisir un objectif : Disponibilité technique" }).click();
   const form = page.getByRole("form", { name: "Objectif : Disponibilité technique" });
-  await form.getByLabel("Valeur cible").fill(target);
+  await form.getByLabel("Valeur cible", { exact: true }).fill(target);
   await form.getByLabel("Sens souhaité").selectOption("INCREASE");
   await form.getByLabel("Motif").fill(reason);
   await form.getByRole("button", { name: "Enregistrer la version" }).click();
