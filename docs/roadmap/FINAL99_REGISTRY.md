@@ -91,7 +91,8 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 
 | Fichier | Réservé par | Jusqu'à |
 |---|---|---|
-| Migration 0111 | personne : numéro libre, révise 0110 | — |
+| Migration 0111 | #1005 (historique de la qualité des données) | fusion de #1005 |
+| Migration 0112 | personne : numéro libre, révisera 0111 | — |
 | `docs/roadmap/FINAL99_REGISTRY.md` | coordinateur | permanent |
 
 ## Transmission (phases 3 à 6, 14 décembre 2026)
@@ -116,3 +117,32 @@ python ../scripts/export_openapi.py --output /tmp/openapi.json
 **Décisions du propriétaire** : 12 décisions, avec recommandation, dans `docs/audit/TRANSMISSION_CLAUDE_2026-12-14.md`. La réévaluation à 87/100 qui s'y trouve est une proposition.
 
 Score officiel inchangé : **86/100**. Verdict inchangé : **NO-GO commercial**, les 8 conditions terrain n'étant pas exécutées.
+
+## Phase 7 (15 décembre 2026)
+
+Base : `main` = `cedd11c7` (#1002), tête Alembic 0110. Aucune fusion ni déploiement pendant la phase. Détail, ordre de fusion proposé et décisions 13 à 20 : `docs/audit/TRANSMISSION_CLAUDE_2026-12-15.md`.
+
+| Lot P7 | Statut | Branche | PR | Preuve / reste |
+|---|---|---|---|---|
+| 01 Stabilisation CI | FAIT (constat) | — | — | `main` `cedd11c` à 9/9 ; aucune instabilité observée sur les 7 PR de la phase |
+| 02 Recette OVH | BLOQUÉ | — | — | accès et accord absents |
+| 03 Démonstration du 22 décembre | CI VALIDÉE | `feature/final99-p7-demo-qualif` | #1007 | 4 défauts corrigés, `demo verify` 41/41, dossier `docs/qa/PRESENTATION_2026-12-22.md`. Reste : répétitions 20-21 décembre |
+| 04 Réévaluation de maturité | FAIT | — | — | 86 officiel inchangé ; aucune PR de la phase fusionnée |
+| 05 Protections GitHub | BLOQUÉ (lecture faite) | — | — | aucun réglage modifié ; actions tierces non figées |
+| 06 Passerelle IA | BLOQUÉ | — | — | accord d'activation et clé absents |
+| 07 Ingénierie des données | NON COMMENCÉ | — | — | — |
+| 08 Historique de la qualité des données | CI VALIDÉE | `feature/final99-p7-dq-history` | #1005 | migration 0111, ajout seul, aucun score. Reste : seuils par client |
+| 09 Export de la qualité des données | CI VALIDÉE | `feature/final99-p7-dq-history` | #1005 | CSV borné à 5 000 lignes, totaux seulement ; pas de XLSX |
+| 10 Gouvernance et conservation | CI VALIDÉE (simulation) | `feature/final99-p7-data-retention` | #1006 | commande en lecture seule ; 2 défauts de purge prouvés et non corrigés (migration) ; durées à fixer par avis juridique |
+| 11 Marges des contrats | CI VALIDÉE | `feature/final99-p7-contract-margins` | #1003 | recette doublée ou nulle corrigée ; répartition des coûts sans route tant que la méthode n'est pas approuvée |
+| 12 Coûts unitaires | NON COMMENCÉ | — | — | — |
+| 13 Dispatching et rotations | CI VALIDÉE | `feature/final99-p7-dispatch` | #1008 | division par zéro corrigée, raisons lisibles, validation humaine marquée. Reste : route de recommandation |
+| 14 Tablettes partagées hors ligne | CI VALIDÉE | `feature/final99-p7-offline-isolation` | #1004 | 4 défauts corrigés, émulation seulement. Reste : PIN local, message de déconnexion |
+| 15 Synchronisation PWA | NON COMMENCÉ | — | — | — |
+| 16 Cockpits premium | NON COMMENCÉ | — | — | — |
+| 17 Objectifs par site | NON COMMENCÉ | — | — | — |
+| 18 Restauration externe réelle | BLOQUÉ | — | — | coffre et second serveur absents |
+| 19 Tests de charge HTTP | NON COMMENCÉ | — | — | reporté sur machine non chargée |
+| 20 Supervision et résilience | CI VALIDÉE | `feature/final99-p7-ops-resilience` | #1009 | délais de connexion (5 s) et d'exécution (30 s, à valider) ; reconnexion après coupure testée en local. Reste : panne réelle et alerte éprouvée (OBS-01) sur recette |
+
+« CI VALIDÉE » : 9 contrôles verts sur le SHA de tête, PR en brouillon, non fusionnée.

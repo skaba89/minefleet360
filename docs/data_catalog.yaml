@@ -17,6 +17,7 @@ domains:
   hse: Sécurité (HSE)
   juridique: Juridique, assurance et sous-traitance
   couts: Coûts et tarifs
+  qualite: Qualité des données
 retention:
   - 'Positions GPS (`fleet_gps_position`) : 180 jours par défaut (`MF_GPS_RETENTION_DAYS`), seulement quand `minefleet purge-gps --apply` est exécutée.'
   - 'Positions GPS en quarantaine (`fleet_gps_quarantined_position`) et positions des alertes (`gps_alert`) : **aucune purge**. Elles survivent à la purge des positions.'
@@ -56,6 +57,12 @@ tables:
     domain: couts
     free_text: [note]
     business: [component]
+  data_quality_result:
+    domain: qualite
+    business: [domain, data_source, state]
+  data_quality_run:
+    domain: qualite
+    business: [trigger_source, outcome]
   driver:
     domain: personnel
     personal: [employee_number, last_name, first_name, phone]

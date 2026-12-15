@@ -4,9 +4,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from app.core.config import get_settings
 from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
 from app.dispatch import cycle_statistics
@@ -115,3 +117,89 @@ def test_quartiles_are_computed_once_per_request() -> None:
     for query in (cycle_statistics._ROUTES, cycle_statistics._UNUSUAL):
         for part in ("cycle", "quartile", "unusual"):
             assert f"{part} AS MATERIALIZED (" in query.text
+
+
+def test_zero_minimum_cycle_setting_never_yields_a_zero_usual_duration(
+    client: TestClient,
+    w: World,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lot 13 : MF_ROTATION_MIN_CYCLE=0 (réglage permis) ne doit ni planter ni afficher « 0 s habituel ».
+
+    Une rotation de durée nulle (début du chargement = fin du déchargement) n'est jamais plausible : elle
+    est écartée et annoncée comme trop courte, quel que soit le réglage.
+    """
+    monkeypatch.setattr(get_settings(), "rotation_min_cycle", timedelta(0))
+    mission = _route(client, w, [30])
+    with new_session() as db:
+        set_tenant_context(db, w.t.tenant_id)
+        db.execute(
+            text(
+                "INSERT INTO rotation (tenant_id, mission_id, sequence, vehicle_id, driver_id, "
+                "loading_started_at, loaded_at, unloading_started_at, unloaded_at, status) "
+                "SELECT tenant_id, mission_id, :sequence, vehicle_id, driver_id, "
+                ":at, :at, :at, :at, 'COMPLETED' "
+                "FROM mission WHERE mission_id = :mission"
+            ),
+            [
+                {"mission": UUID(mission), "sequence": 200 + i, "at": DAY + timedelta(hours=i)}
+                for i in range(11)
+            ],
+        )
+        db.commit()
+    response = client.get(URL, headers=w.ops.headers, params=PERIOD)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    (route,) = body["routes"]
+    assert (route["rotations"], route["median_seconds"], body["excluded_short"]) == (1, None, 11)
+    assert body["unusual"] == []
+
+
+def test_late_or_extreme_entry_is_a_fact_to_examine_not_a_confirmed_fault(
+    client: TestClient,
+    w: World,  # noqa: F811
+) -> None:
+    """Lot 13 : un déchargement saisi des jours plus tard reste « à examiner » et ne fausse pas la médiane."""
+    mission = _route(client, w, [30] * 10 + [3 * 24 * 60])
+    body = _read(client, w.ops.headers)
+    (route,) = body["routes"]
+    assert (route["rotations"], route["median_seconds"], route["unusual_rotations"]) == (11, 1800, 1)
+    (unusual,) = body["unusual"]
+    assert (unusual["mission_id"], unusual["duration_seconds"]) == (mission, 3 * 24 * 3600)
+    # Aucun champ de qualification (faute, cause, gravité, sanction) ni personne nommée.
+    assert set(unusual) == {
+        "mission_id",
+        "sequence",
+        "site_id",
+        "origin_name",
+        "destination_name",
+        "unloaded_at",
+        "duration_seconds",
+        "median_seconds",
+        "loading_seconds",
+        "haul_seconds",
+        "unloading_seconds",
+    }
+
+
+def test_exactly_minimum_rotations_is_enough_and_one_less_is_not(client: TestClient, w: World) -> None:  # noqa: F811
+    _route(client, w, [30] * 10)
+    _route(client, w, [30] * 9)
+    body = _read(client, w.ops.headers)
+    assert sorted((r["rotations"], r["median_seconds"]) for r in body["routes"]) == [(9, None), (10, 1800)]
+
+
+def test_other_tenant_rotations_never_enter_the_statistics(client: TestClient, w: World, api: Api) -> None:  # noqa: F811
+    _route(client, w, [30] * 10)
+    foreign = api.tenant()
+    foreign_ops = api.user(foreign, "OPS_MANAGER")
+    assert _read(client, foreign_ops.headers)["routes"] == []
+    assert [r["rotations"] for r in _read(client, w.ops.headers)["routes"]] == [10]
+
+
+def test_period_without_timezone_is_refused(client: TestClient, w: World) -> None:  # noqa: F811
+    """Lot 13 : une borne sans fuseau serait interprétée différemment selon le serveur ; elle est refusée."""
+    response = client.get(
+        URL, headers=w.ops.headers, params={**PERIOD, "period_start": "2026-12-01T00:00:00"}
+    )
+    assert response.status_code == 422

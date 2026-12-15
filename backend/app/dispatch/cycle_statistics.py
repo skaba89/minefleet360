@@ -23,6 +23,10 @@ MINIMUM_ROTATIONS = 10
 IQR_FACTOR = 1.5
 MEDIAN_FACTOR = 1.5
 UNUSUAL_SHOWN = 20
+# Plancher absolu, quel que soit MF_ROTATION_MIN_CYCLE : une rotation de durée nulle n'est jamais plausible
+# (chargement et déchargement au même instant) et une médiane nulle rendrait le ratio « fois la médiane »
+# sans objet. Elle est écartée et annoncée comme trop courte.
+SHORTEST_PLAUSIBLE_SECONDS = 1.0
 
 
 class CycleRoute(BaseModel):
@@ -102,7 +106,7 @@ _UNUSUAL = text(
     _CYCLES + "SELECT u.*, o.name AS origin_name, d.name AS destination_name "
     "FROM unusual u JOIN site_location o ON o.tenant_id = :tenant AND o.site_location_id = u.origin "
     "JOIN site_location d ON d.tenant_id = :tenant AND d.site_location_id = u.destination "
-    "ORDER BY u.seconds / u.q2 DESC, u.mission_id, u.sequence LIMIT :shown"
+    "ORDER BY u.seconds / NULLIF(u.q2, 0) DESC NULLS LAST, u.mission_id, u.sequence LIMIT :shown"
 ).bindparams(bindparam("sites", type_=ARRAY(PG_UUID(as_uuid=True))))
 
 
@@ -131,7 +135,7 @@ def cycle_statistics(
         "start": start,
         "end": end,
         "sites": None if sites is None else sorted(sites),
-        "shortest": settings.rotation_min_cycle.total_seconds(),
+        "shortest": max(settings.rotation_min_cycle.total_seconds(), SHORTEST_PLAUSIBLE_SECONDS),
         "minimum": MINIMUM_ROTATIONS,
         "iqr": IQR_FACTOR,
         "ratio": MEDIAN_FACTOR,

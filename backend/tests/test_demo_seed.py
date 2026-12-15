@@ -1,5 +1,7 @@
 """Générateur DEMO : chargement par les services, cohérence recalculée, isolation, droits, garde-fous."""
 
+import argparse
+import itertools
 import os
 import stat
 import uuid
@@ -83,6 +85,8 @@ def test_qa_profile_covers_every_role_and_module(demo: generator.DemoReport) -> 
         assert c.get(key, 0) > 0, key
     # Lot 3 : traceurs, zones et positions GPS calées sur les rotations.
     assert c["gps_trackers"] == c["assignments"] and c["geofences"] == 5 * c["sites"]
+    # Balise à l'arrêt pour chaque engin sans mission de transport (silhouettes de tous les types).
+    assert c["gps_beacons"] == sum(line.count for t in TENANTS for line in t.fleet if not line.hauls)
     assert c["gps_positions"] > 1000
     # Lot 5 : un plan préventif par engin de transport, aucune échéance fabriquée (moteur non activé).
     assert c["preventive_plans"] == c["assignments"] and "preventive_dues" not in c
@@ -342,3 +346,605 @@ def test_live_fast_return_opens_an_overspeed_alert(
     opened = {a["fleet_number"] for a in page["items"] if a["closed_at"] is None}
     assert opened and opened <= fast
     assert all(float(a["peak_speed_kmh"]) > float(a["speed_limit_kmh"]) for a in page["items"])
+
+
+# --- Qualification P7 (#1000, #1002) : vitesses, alerte d'excès, tour de contrôle, séparation DEMO ---
+
+
+def _tenant_ids() -> dict[str, uuid.UUID]:
+    from app.demo.verify import _tenant
+
+    found = {spec.code: _tenant(spec.code) for spec in TENANTS}
+    return {code: t.tenant_id for code, t in found.items() if t is not None}
+
+
+def _scalar(tenant_id: uuid.UUID, sql: str, **params: object) -> object:
+    from sqlalchemy import text
+
+    from app.core.db import new_session
+    from app.core.tenancy import set_tenant_context
+
+    db = new_session()
+    try:
+        set_tenant_context(db, tenant_id)
+        return db.execute(text(sql), {"tenant": tenant_id, **params}).scalar()
+    finally:
+        db.close()
+
+
+def test_live_speeds_are_the_announced_track_speeds_and_positions_follow_them() -> None:
+    """≈ 31 km/h chargé, ≈ 36 km/h à vide, ≈ 48 km/h pour le retour trop rapide, 0 à l'arrêt ; limite 40 km/h.
+
+    Cohérence temporelle : la distance parcourue entre deux positions émises correspond à la vitesse
+    annoncée."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.demo import live
+    from app.demo.gps import DEMO_SPEED_LIMIT_KMH, DUMP, LOAD
+    from app.fleet.gps_history import haversine_m
+
+    assert DEMO_SPEED_LIMIT_KMH == 40
+    start = datetime(2026, 12, 22, 8, tzinfo=UTC)
+
+    def leg_speed(
+        legs: tuple[live.Leg, ...], origin: tuple[float, float], dest: tuple[float, float]
+    ) -> float:
+        e = live.Emitter(
+            uuid.uuid4(), "T", "BOKE-MINE", "tok", "dev", phase_min=0, active_from=start, legs=legs
+        )
+        elapsed = 0.0
+        for minutes, o, d in legs:
+            if (o, d) == (origin, dest):
+                middle = start + timedelta(minutes=elapsed + minutes / 2)
+                a, b = (
+                    live.position(e, middle, start),
+                    live.position(e, middle + timedelta(seconds=30), start),
+                )
+                assert a[2] == b[2]
+                # Distance réellement parcourue en 30 s, convertie en km/h : égale à la vitesse émise.
+                moved = haversine_m(a[0], a[1], b[0], b[1]) / 30 * 3.6
+                assert abs(moved - a[2]) < 0.5, (moved, a[2])
+                return a[2]
+            elapsed += minutes
+        raise AssertionError((origin, dest))
+
+    assert 30 <= leg_speed(live.LEGS, LOAD, DUMP) <= 32  # route chargée
+    assert 35 <= leg_speed(live.LEGS, DUMP, LOAD) <= 37  # retour à vide
+    assert 30 <= leg_speed(live.FAST_LEGS, LOAD, DUMP) <= 32  # même route chargée pour l'engin rapide
+    assert 47 <= leg_speed(live.FAST_LEGS, DUMP, LOAD) <= 49  # retour trop rapide : seul excès
+    assert leg_speed(live.LEGS, LOAD, LOAD) == leg_speed(live.LEGS, DUMP, DUMP) == 0.0  # attente, chargement
+
+
+def test_live_missions_of_the_loaded_history_stay_under_the_demo_limit() -> None:
+    """Missions en cours du jour J : même au plus court de chaque plage, aucune position au-dessus de 40 km/h.
+
+    Défaut reproduit sur cedd11c : une plage unique de 8 à 20 min par étape faisait parcourir la route chargée
+    (7,2 km) en 8 min, soit jusqu'à 59 km/h, et ouvrait de fausses alertes dans l'historique chargé."""
+    import random
+    from datetime import UTC, datetime, timedelta
+    from decimal import Decimal
+
+    from app.demo.catalog import PROFILES
+    from app.demo.gps import DEMO_SPEED_LIMIT_KMH, GpsMixin
+
+    class Harness(GpsMixin):
+        def __init__(self) -> None:
+            self.rng = random.Random(42)
+            self.profile = PROFILES["qa"]
+            self.start = datetime(2026, 12, 8, tzinfo=UTC)
+            self.points: list[tuple[datetime, float, float, float]] = []
+
+        def _send(self, hauler: object, points: list[tuple[datetime, float, float, float]]) -> None:
+            self.points.extend(points)
+
+    builder = generator._TenantBuilder
+    for steps in builder.LIVE_STEPS:
+        for pick in (min, max):
+            h = Harness()
+            t = datetime(2026, 12, 22, 6, tzinfo=UTC)
+            timeline = []
+            for kind in steps:
+                t += timedelta(minutes=pick(builder.LIVE_STEP_MINUTES[kind]))
+                timeline.append((kind, t))
+            timeline.append(("NOW", t + timedelta(minutes=6)))
+            h.gps_mission({"site": "BOKE-MINE", "km": Decimal(0)}, timeline, returns=False)
+            assert h.points and max(p[3] for p in h.points) <= DEMO_SPEED_LIMIT_KMH, (steps, pick)
+    # Départs échelonnés et bornés : la dernière mission en cours finit avant l'instant présent (150 min).
+    longest = sum(hi for _, hi in builder.LIVE_STEP_MINUTES.values()) + 6
+    assert 7 * (builder.LIVE_STAGGER_SLOTS - 1) + longest < 150
+
+
+def test_loaded_history_is_coherent_and_never_exceeds_the_limit(demo: generator.DemoReport) -> None:
+    """Historique chargé, les trois sociétés : vitesses ≤ 40 km/h, aucune alerte d'excès, horodatages
+    strictement croissants par engin, jamais dans le futur, déplacements compatibles avec le temps écoulé."""
+    from datetime import UTC, datetime, time, timedelta
+
+    from sqlalchemy import func, select
+
+    from app.core.db import new_session
+    from app.core.tenancy import set_tenant_context
+    from app.demo.gps import DEMO_SPEED_LIMIT_KMH
+    from app.fleet.gps_alert_models import GpsAlert
+    from app.fleet.gps_history import haversine_m
+    from app.fleet.gps_models import FleetGpsPosition
+
+    history_end = datetime.combine(ANCHOR, time(0, 0), UTC) + timedelta(days=1)
+    limit = float(DEMO_SPEED_LIMIT_KMH)
+    tenants = _tenant_ids()
+    assert len(tenants) == 3
+    for code, tenant_id in tenants.items():
+        db = new_session()
+        try:
+            set_tenant_context(db, tenant_id)
+            rows = db.execute(
+                select(
+                    FleetGpsPosition.vehicle_id,
+                    FleetGpsPosition.device_id,
+                    FleetGpsPosition.recorded_at,
+                    FleetGpsPosition.received_at,
+                    FleetGpsPosition.latitude,
+                    FleetGpsPosition.longitude,
+                    FleetGpsPosition.speed_kmh,
+                )
+                .where(FleetGpsPosition.recorded_at < history_end)
+                .order_by(FleetGpsPosition.vehicle_id, FleetGpsPosition.recorded_at)
+            ).all()
+            alerts = db.scalar(
+                select(func.count())
+                .select_from(GpsAlert)
+                .where(GpsAlert.kind == "OVERSPEED", GpsAlert.opened_at < history_end)
+            )
+        finally:
+            db.close()
+        assert len(rows) > 100, code
+        assert alerts == 0, code
+        assert all(r.device_id.startswith(("DEMO-TRK-", "DEMO-BAL-")) for r in rows), code
+        assert max(r.speed_kmh or 0.0 for r in rows) <= limit, code
+        # Reçu après la mesure (jamais une mesure datée du futur par rapport à sa réception).
+        assert all(r.received_at >= r.recorded_at for r in rows), code
+        for a, b in itertools.pairwise(rows):
+            if a.vehicle_id != b.vehicle_id:
+                continue
+            seconds = (b.recorded_at - a.recorded_at).total_seconds()
+            assert seconds > 0, (code, a.recorded_at)
+            implied = haversine_m(a.latitude, a.longitude, b.latitude, b.longitude) / seconds * 3.6
+            assert implied <= limit, (code, a.recorded_at, round(implied, 1))
+
+
+def test_speed_limits_are_set_on_demo_sites_only(
+    demo: generator.DemoReport, client: TestClient, api: Api
+) -> None:
+    from app.demo.gps import DEMO_SPEED_LIMIT_KMH
+
+    tenants = _tenant_ids()
+    for spec in TENANTS:
+        limited = _scalar(
+            tenants[spec.code],
+            "SELECT count(*) FROM site_gps_policy WHERE tenant_id = :tenant AND speed_limit_kmh = :limit",
+            limit=DEMO_SPEED_LIMIT_KMH,
+        )
+        assert limited == len(spec.sites), spec.code
+    # Aucune politique d'une société non DEMO n'a été posée par un compte DEMO ;
+    # un nouveau client n'a pas de limite.
+    demo_users = ",".join(
+        str(
+            _scalar(
+                tid,
+                "SELECT string_agg(user_account_id::text, ',') FROM user_account WHERE tenant_id = :tenant",
+            )
+        )
+        for tid in tenants.values()
+    )
+    for code in guards.non_demo_customer_tenants():
+        from app.demo.verify import _tenant
+
+        other = _tenant(code)
+        assert other is not None and not other.is_demo
+        foreign = _scalar(
+            other.tenant_id,
+            "SELECT count(*) FROM site_gps_policy WHERE tenant_id = :tenant "
+            "AND updated_by::text = ANY(string_to_array(:ids, ','))",
+            ids=demo_users,
+        )
+        assert foreign == 0, code
+    t = api.tenant(sites=("S1",))
+    reader = api.user(t, "OPS_MANAGER")
+    policy = client.get(f"{API}/sites/{t.sites['S1']}/gps-policy", headers=reader.headers)
+    assert policy.status_code == 200 and policy.json()["speed_limit_kmh"] is None
+
+
+def _physical_snapshot(tenant_id: uuid.UUID, vehicle_id: uuid.UUID) -> dict[str, object]:
+    """Tout ce qu'une sanction ou une action automatique modifierait : statuts, affectations, ordres de
+    travail,
+    incidents HSE, missions, conducteurs, notifications envoyées."""
+    queries = {
+        "vehicle_status": "SELECT status FROM vehicle WHERE tenant_id = :tenant AND vehicle_id = :vehicle",
+        "vehicle_version": "SELECT row_version FROM vehicle "
+        "WHERE tenant_id = :tenant AND vehicle_id = :vehicle",
+        "assignments": "SELECT string_agg(status || ':' || row_version, ',' ORDER BY vehicle_assignment_id) "
+        "FROM vehicle_assignment WHERE tenant_id = :tenant",
+        "work_orders": "SELECT count(*) FROM work_order WHERE tenant_id = :tenant",
+        "hse_incidents": "SELECT count(*) FROM hse_incident WHERE tenant_id = :tenant",
+        "missions": "SELECT string_agg(status || ':' || row_version, ',' ORDER BY mission_id) FROM mission "
+        "WHERE tenant_id = :tenant",
+        "drivers": "SELECT string_agg(status, ',' ORDER BY driver_id) FROM driver WHERE tenant_id = :tenant",
+        # Personne n'a demandé de notification externe dans l'espace DEMO : aucun message n'est mis en file.
+        "notifications": "SELECT count(*) FROM notification_outbox WHERE tenant_id = :tenant",
+    }
+    return {name: _scalar(tenant_id, sql, vehicle=vehicle_id) for name, sql in queries.items()}
+
+
+def test_overspeed_journey_alert_control_tower_closure_history_and_no_automatic_action(
+    demo: generator.DemoReport, client: TestClient, api: Api
+) -> None:
+    """Parcours S20 de bout en bout, par l'API réelle : l'excès ouvre une alerte qui désigne l'engin et sa
+    vitesse, visible dans la tour de contrôle ; elle se ferme sous la limite, se prend en compte et reste dans
+    l'historique. Aucune décision automatique : ni immobilisation, ni ordre de travail, ni incident, ni
+    changement de mission."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.demo import live
+
+    def send(token: str, payload: bytes) -> int:
+        return client.post(
+            f"{API}/gps/telemetry",
+            content=payload,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        ).status_code
+
+    with dedicated_database():
+        emitters = live.prepare()
+    code = TENANTS[0].code
+    tenant_id = _tenant_ids()[code]
+    sites = {s.code for s in TENANTS[0].sites}
+    fast = next(e for e in emitters if e.legs is live.FAST_LEGS and e.site_code in sites)
+    ops = next(c for c in demo.credentials if c.tenant == code and c.role == "OPS_MANAGER")
+    headers = api.login(ops.tenant, ops.email, ops.password)
+    before = _physical_snapshot(tenant_id, fast.vehicle_id)
+
+    def at(cycle_minute: float, offset_s: int) -> None:
+        """Position de l'engin rapide à la minute `cycle_minute` de son cycle, datée maintenant + offset."""
+        now = datetime.now(UTC) + timedelta(seconds=offset_s)
+        start = now - timedelta(minutes=cycle_minute - fast.phase_min)
+        report = live.FeedReport(trackers=1)
+        live.tick([fast], send, now, start, report)
+        assert report.accepted == report.sent == 1, report.refused
+
+    def overspeed() -> list[dict]:  # type: ignore[type-arg]
+        page = client.get(
+            f"{API}/gps/alerts", params={"kind": "OVERSPEED", "page_size": 100}, headers=headers
+        )
+        assert page.status_code == 200, page.text
+        return [a for a in page.json()["items"] if a["vehicle_id"] == str(fast.vehicle_id)]
+
+    def tower() -> list[dict]:  # type: ignore[type-arg]
+        page = client.get(
+            f"{API}/control-tower/signals",
+            params={"fleet_number": fast.fleet_number, "page_size": 100},
+            headers=headers,
+        )
+        assert page.status_code == 200, page.text
+        return [s for s in page.json()["items"] if s["source"] == "GPS_ALERT" and s["code"] == "OVERSPEED"]
+
+    at(30, 3)  # route chargée, ≈ 31 km/h : sous la limite (referme une alerte laissée par un test précédent)
+    known = {a["gps_alert_id"] for a in overspeed()}
+    assert all(a["closed_at"] is not None for a in overspeed())
+    at(55, 6)  # retour à vide trop rapide, ≈ 48 km/h
+    at(57, 9)
+    opened = [a for a in overspeed() if a["gps_alert_id"] not in known]
+    assert len(opened) == 1
+    alert = opened[0]
+    assert alert["fleet_number"] == fast.fleet_number and alert["fleet_number"].startswith("DEMO-CAM-")
+    assert 47 <= alert["peak_speed_kmh"] <= 49 and float(alert["speed_limit_kmh"]) == 40.0
+    assert alert["closed_at"] is None and alert["acknowledged_at"] is None
+    signals = [s for s in tower() if s["signal_id"] == alert["gps_alert_id"]]
+    assert len(signals) == 1
+    signal = signals[0]
+    assert signal["vehicle_fleet_number"] == fast.fleet_number and signal["state"] == "NEW"
+    assert signal["source_state"] == "ONGOING" and signal["link"].startswith("/flotte-gps/alertes")
+
+    at(5, 12)  # attente au chargement, à l'arrêt : l'alerte se ferme d'elle-même
+    closed = next(a for a in overspeed() if a["gps_alert_id"] == alert["gps_alert_id"])
+    assert closed["closed_at"] is not None and closed["peak_speed_kmh"] == alert["peak_speed_kmh"]
+    ended = [s for s in tower() if s["signal_id"] == alert["gps_alert_id"]]
+    assert [s["source_state"] for s in ended] == ["ENDED"]  # terminée mais jamais prise en compte : à traiter
+
+    ack = client.post(
+        f"{API}/gps/alerts/{alert['gps_alert_id']}/acknowledge",
+        json={"note": "Rappel de la limite au conducteur (démonstration)"},
+        headers=headers,
+    )
+    assert ack.status_code == 200, ack.text
+    assert [s for s in tower() if s["signal_id"] == alert["gps_alert_id"]] == []
+    history = next(a for a in overspeed() if a["gps_alert_id"] == alert["gps_alert_id"])
+    assert history["acknowledged_at"] is not None and history["closed_at"] is not None
+    assert history["opened_at"] < history["closed_at"]
+
+    # Aucune action physique ni sanction automatique : rien d'autre n'a changé dans la société.
+    assert _physical_snapshot(tenant_id, fast.vehicle_id) == before
+
+
+def test_demo_and_physical_data_stay_separate(
+    demo: generator.DemoReport, client: TestClient, api: Api
+) -> None:
+    """Les sociétés DEMO ne portent aucune donnée de provenance PHYSICAL ; leurs positions viennent des seuls
+    traceurs DEMO ; une société réelle ne voit ni leurs alertes, ni leurs engins, ni leurs contrats."""
+    tenants = _tenant_ids()
+    for code, tenant_id in tenants.items():
+        for table in ("iot_gateway", "iot_sensor", "iot_wheel_measurement"):
+            physical = _scalar(
+                tenant_id,
+                f"SELECT count(*) FROM {table} WHERE tenant_id = :tenant AND source_kind = 'PHYSICAL'",  # noqa: S608
+            )
+            assert physical == 0, (code, table)
+        devices = _scalar(
+            tenant_id,
+            "SELECT count(*) FROM fleet_gps_position "
+            "WHERE tenant_id = :tenant AND device_id NOT LIKE 'DEMO-TRK-%' "
+            "AND device_id NOT LIKE 'DEMO-BAL-%'",
+        )
+        assert devices == 0, code
+    ops = next(c for c in demo.credentials if c.tenant == TENANTS[0].code and c.role == "OPS_MANAGER")
+    headers = api.login(ops.tenant, ops.email, ops.password)
+    coverage = client.get(f"{API}/control-tower/signals", headers=headers).json()["sources"]
+    wheel = next(c for c in coverage if c["source"] == "WHEEL_REVIEW")
+    assert wheel["status"] in {"NO_DATA", "NOT_AUTHORIZED"}  # jamais « zéro anomalie » sans capteur physique
+    real = api.tenant(sites=("S1",))
+    for path in ("/gps/alerts", "/legal-contracts", "/vehicles"):
+        page = client.get(f"{API}{path}", headers=real.admin.headers)
+        assert page.status_code in (200, 403), (path, page.text)
+        if page.status_code == 200:
+            assert all("DEMO" not in str(item) for item in page.json()["items"]), path
+
+
+def _draft(client: TestClient, headers: dict[str, str], site_id: object, reference: str) -> uuid.UUID:
+    created = client.post(
+        f"{API}/legal-contracts",
+        headers=headers,
+        json={
+            "site_id": str(site_id),
+            "reference": reference,
+            "title": "Contrat de transport",
+            "contract_type": "TRANSPORT",
+            "counterparty_name": "Client",
+            "document_sha256": "b" * 64,
+        },
+    )
+    assert created.status_code == 201, created.text
+    return uuid.UUID(created.json()["contract_id"])
+
+
+def test_simulated_approval_is_impossible_for_a_real_company(
+    demo: generator.DemoReport, client: TestClient, api: Api, capsys: pytest.CaptureFixture[str], tmp_path
+) -> None:  # type: ignore[no-untyped-def]
+    """#1000 : l'approbation sans document n'existe ni par l'API, ni par la commande `minefleet`, ni par un
+    appel direct au service, pour une société réelle (non `is_demo`)."""
+    import pathlib
+
+    from fastapi.routing import APIRoute
+
+    from app.main import app
+
+    real = api.tenant(sites=("S1",))
+    contract_id = _draft(client, real.admin.headers, real.sites["S1"], "CT-REEL-P7")
+    direction = api.user(real, "DIRECTION")
+    status = lambda: next(  # noqa: E731
+        r["status"]
+        for r in client.get(f"{API}/legal-contracts", headers=real.admin.headers).json()["items"]
+        if r["contract_id"] == str(contract_id)
+    )
+
+    # API : aucune route ne mène au module DEMO ; le circuit réel exige un justificatif vérifié et analysé.
+    def endpoints(routes: list) -> list[APIRoute]:  # type: ignore[type-arg]
+        found: list[APIRoute] = []
+        for r in routes:
+            if isinstance(r, APIRoute):
+                found.append(r)
+            elif hasattr(r, "original_router"):  # routeur inclus (FastAPI récent)
+                found += endpoints(r.original_router.routes)
+        return found
+
+    routes = endpoints(app.routes)
+    assert len(routes) > 100
+    assert not [r.path for r in routes if r.endpoint.__module__.startswith("app.demo")]
+    assert not [r.path for r in routes if "simul" in r.path or "/demo" in r.path]
+    root = pathlib.Path(__file__).resolve().parents[1] / "app"
+    callers = [
+        p for p in root.rglob("*.py") if "simulate_approval" in p.read_text() and p.parent.name != "demo"
+    ]
+    assert callers == []
+    assert (
+        client.post(f"{API}/legal-contracts/{contract_id}/submit", headers=real.admin.headers).status_code
+        == 409
+    )
+    decision = client.post(
+        f"{API}/legal-contracts/{contract_id}/decision",
+        headers=direction.headers,
+        json={"action": "APPROVE", "note": "Approbation directe"},
+    )
+    assert decision.status_code == 409 and status() == "DRAFT"
+
+    # Commande `minefleet` : la seule qui approuve (demo seed) refuse une base qui porte une société réelle,
+    # et aucune sous-commande DEMO ne vise un contrat existant.
+    out = str(tmp_path / "c.tsv")
+    assert main(["demo", "seed", "--profile", "qa", "--credentials-out", out]) == 3
+    assert "non DEMO" in capsys.readouterr().err and status() == "DRAFT"
+    from app.demo import cli as demo_cli
+
+    sub = argparse.ArgumentParser().add_subparsers(dest="command")
+    demo_cli.register(sub)
+    demo_actions = sub.choices["demo"]._actions
+    commands = next(a for a in demo_actions if isinstance(a, argparse._SubParsersAction)).choices
+    assert set(commands) == {"seed", "verify", "live-feed", "reset-credentials", "recovery-plan"}
+
+    # Appel direct au service : deux verrous indépendants (base dédiée, société DEMO).
+    reviewer = _Actor(real.tenant_id, direction.user_id, "CUSTOMER", SystemClock())
+    with pytest.raises(DemoRefused, match="non DEMO"):  # la base porte une société réelle
+        simulate_approval(reviewer, contract_id)
+    with dedicated_database(), pytest.raises(DemoRefused, match="société non DEMO"):  # verrou société seul
+        simulate_approval(reviewer, contract_id)
+    # Un compte DEMO ne peut pas viser le contrat d'une autre société (RLS et filtre tenant).
+    tenants = _tenant_ids()
+    demo_direction = _Actor(
+        tenants["demo-bauxite"],
+        uuid.UUID(
+            str(
+                _scalar(
+                    tenants["demo-bauxite"],
+                    "SELECT user_account_id FROM user_account WHERE tenant_id = :tenant AND email = :email",
+                    email="direction@demo-bauxite.example.com",
+                )
+            )
+        ),
+        "CUSTOMER",
+        SystemClock(),
+    )
+    with dedicated_database(), pytest.raises(DemoRefused, match="contrat absent"):
+        simulate_approval(demo_direction, contract_id)
+    assert status() == "DRAFT"
+    events = _scalar(
+        real.tenant_id,
+        "SELECT count(*) FROM audit_event "
+        "WHERE tenant_id = :tenant AND action = 'demo.contract.simulate_approval'",
+    )
+    assert events == 0
+
+
+def test_simulated_approval_is_refused_in_production_and_to_the_draft_author(
+    demo: generator.DemoReport, client: TestClient, api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Défaut reproduit sur cedd11c : en production, un appel direct approuvait sans document un brouillon
+    d'une société DEMO, et l'auteur du brouillon pouvait l'approuver lui-même."""
+    from app.demo import contracts
+
+    creds = {(c.role, c.site): c for c in demo.credentials if c.tenant == "demo-bauxite"}
+    # TENANT_ADMIN : seul rôle qui crée ET examine un contrat ; sert à éprouver la règle des quatre yeux.
+    admin = creds[("TENANT_ADMIN", None)]
+    headers = api.login("demo-bauxite", admin.email, admin.password)
+    site = next(
+        s for s in client.get(f"{API}/sites", headers=headers).json()["items"] if s["code"] == "BOKE-MINE"
+    )
+    contract_id = _draft(client, headers, site["site_id"], f"DEMO-CT-P7-{uuid.uuid4().hex[:6]}")
+    tenant_id = _tenant_ids()["demo-bauxite"]
+
+    def actor(email: str) -> _Actor:
+        user = _scalar(
+            tenant_id,
+            "SELECT user_account_id FROM user_account WHERE tenant_id = :tenant AND email = :email",
+            email=email,
+        )
+        return _Actor(tenant_id, uuid.UUID(str(user)), "CUSTOMER", SystemClock())
+
+    production = get_settings().model_copy(update={"env": "production"})
+    monkeypatch.setattr(contracts, "get_settings", lambda: production, raising=False)
+    with dedicated_database(), pytest.raises(DemoRefused, match="production"):
+        contracts.simulate_approval(actor("direction@demo-bauxite.example.com"), contract_id)
+    monkeypatch.undo()
+    with dedicated_database(), pytest.raises(DemoRefused, match="même compte"):
+        contracts.simulate_approval(actor(admin.email), contract_id)
+    draft = _scalar(
+        tenant_id,
+        "SELECT status FROM legal_contract WHERE tenant_id = :tenant AND contract_id = :c",
+        c=contract_id,
+    )
+    assert draft == "DRAFT"
+
+
+def test_simulated_contracts_never_claim_a_document_or_a_malware_scan(demo: generator.DemoReport) -> None:
+    """Rien ne prétend qu'un document a été déposé, vérifié ou analysé par l'antivirus : aucune ligne de
+    justificatif, note et audit explicitement « simulés », aucun mot d'analyse dans les textes affichés."""
+    from app.demo import contracts
+
+    claims = ("antivirus", "analys", "scan", "vérifi", "signé", "signature électronique")
+    for code, tenant_id in _tenant_ids().items():
+        documents = _scalar(
+            tenant_id, "SELECT count(*) FROM legal_contract_document WHERE tenant_id = :tenant"
+        )
+        assert documents == 0, code
+        notes = _scalar(
+            tenant_id,
+            "SELECT string_agg(DISTINCT title || ' | ' || coalesce(review_note, '') || ' | ' "
+            "|| counterparty_name, ' || ') FROM legal_contract "
+            "WHERE tenant_id = :tenant AND reference LIKE 'DEMO-CT-%' AND status = 'APPROVED'",
+        )
+        assert notes and "approbation simulée" in str(notes) and contracts.SIMULATED_NOTE in str(notes)
+        assert not [
+            w for w in claims if w in str(notes).lower().replace(contracts.SIMULATED_NOTE.lower(), "")
+        ]
+        audit = _scalar(
+            tenant_id,
+            "SELECT string_agg(reason || ' ' || after_data::text, ' ') FROM audit_event "
+            "WHERE tenant_id = :tenant AND action = 'demo.contract.simulate_approval'",
+        )
+        assert audit and '"simulated": true' in str(audit)
+        assert not [w for w in ("antivirus", "malware", "scan") if w in str(audit).lower()], code
+    assert "aucun document" in contracts.SIMULATED_NOTE and "aucune signature" in contracts.SIMULATED_NOTE
+
+
+def test_map_shows_every_vehicle_type_of_the_dataset_and_parked_engines_never_move(
+    demo: generator.DemoReport, client: TestClient, api: Api
+) -> None:
+    """#1001 sur le jeu DEMO : chaque catégorie d'engin du jeu a une position sur la carte (donc sa
+    silhouette) ; les engins sans mission restent à l'arrêt et `demo live-feed` ne les fait jamais rouler."""
+    import math
+    from datetime import UTC, datetime, timedelta
+
+    from app.demo import live
+
+    # demo-tlm exclue : mots de passe renouvelés par test_reset_credentials_rotates_demo_passwords_only.
+    for spec in TENANTS[:2]:
+        ops = next(c for c in demo.credentials if c.tenant == spec.code and c.role == "OPS_MANAGER")
+        headers = api.login(ops.tenant, ops.email, ops.password)
+        vehicles = client.get(f"{API}/vehicles", headers=headers, params={"page_size": 200}).json()["items"]
+        latest = client.get(f"{API}/vehicles/gps/latest", headers=headers)
+        assert latest.status_code == 200, latest.text
+        located = {p["vehicle_id"] for p in latest.json()}
+        categories = {v["vehicle_category_id"] for v in vehicles}
+        shown = {v["vehicle_category_id"] for v in vehicles if v["vehicle_id"] in located}
+        assert categories == shown, spec.code
+        assert len(categories) == len({line.category for line in spec.fleet}), spec.code
+    tenants = _tenant_ids()
+    for code, tenant_id in tenants.items():
+        moving = _scalar(
+            tenant_id,
+            "SELECT count(*) FROM fleet_gps_position WHERE tenant_id = :tenant "
+            "AND device_id LIKE 'DEMO-BAL-%' AND coalesce(speed_kmh, 0) > 0",
+        )
+        assert moving == 0, code
+    with dedicated_database():
+        emitters = live.prepare()
+    haulers = [e for e in emitters if e.device_id.startswith("DEMO-TRK-")]
+    beacons = [e for e in emitters if e.device_id.startswith("DEMO-BAL-")]
+    assert haulers and len(haulers) + len(beacons) == len(emitters)
+    assert all(e.parked is None for e in haulers)
+    # Les balises sont réémises (signal frais à l'écran) à leur dernière position chargée, vitesse nulle.
+    assert len(beacons) == sum(line.count for t in TENANTS for line in t.fleet if not line.hauls)
+    now = datetime.now(UTC)
+    for e in beacons:
+        assert e.parked is not None
+        points = {live.position(e, now + timedelta(minutes=m), now) for m in (0, 7, 31, 62)}
+        assert points == {(e.parked[0], e.parked[1], 0.0)}, e.fleet_number
+    # Écart entre balises d'un même site : leurs marqueurs ne se recouvrent pas sur la carte.
+    for a, b in itertools.combinations(beacons, 2):
+        if a.site_code == b.site_code:
+            assert a.parked and b.parked
+            dy = (a.parked[0] - b.parked[0]) * 111_320
+            dx = (a.parked[1] - b.parked[1]) * 111_320 * math.cos(math.radians(a.parked[0]))
+            assert math.hypot(dx, dy) > 500, (a.fleet_number, b.fleet_number)
+
+
+def test_cli_seed_without_platform_admin_is_a_clear_refusal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
+) -> None:  # type: ignore[no-untyped-def]
+    """Constat P7 : sur une base neuve sans PLATFORM_ADMIN, `demo seed` affichait une trace Python."""
+    from app.seed import SeedRefused
+
+    def refuse(**_: object) -> None:
+        raise SeedRefused("aucun PLATFORM_ADMIN : exécuter d'abord `minefleet create-platform-admin`")
+
+    monkeypatch.setattr(generator, "seed_demo", refuse)
+    out = str(tmp_path / "c.tsv")
+    assert main(["demo", "seed", "--profile", "qa", "--credentials-out", out]) == 3
+    err = capsys.readouterr().err
+    assert err.startswith("Refusé : aucun PLATFORM_ADMIN") and "Traceback" not in err
+    assert not os.path.exists(out)

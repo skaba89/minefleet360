@@ -349,6 +349,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-quality/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read History */
+        get: operations["read_history_api_v1_data_quality_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/history/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare History
+         * @description Période B (par défaut 30 derniers jours) comparée à A (par défaut même durée, juste avant B).
+         */
+        get: operations["compare_history_api_v1_data_quality_history_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/history/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export History
+         * @description Export journalisé, borné à 5 000 lignes : `X-Export-Truncated` le signale.
+         */
+        get: operations["export_history_api_v1_data_quality_history_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/history/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trend History */
+        get: operations["trend_history_api_v1_data_quality_history_trend_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data-quality/report": {
         parameters: {
             query?: never;
@@ -360,6 +434,26 @@ export interface paths {
         get: operations["read_report_api_v1_data_quality_report_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Run
+         * @description Exécute les contrôles et fige leurs totaux. Clé obligatoire : un rejeu renvoie la même exécution.
+         */
+        post: operations["create_run_api_v1_data_quality_runs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5434,6 +5528,29 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** CompareItem */
+        CompareItem: {
+            a: components["schemas"]["PeriodSide"];
+            /** Anomalies Change */
+            anomalies_change: number | null;
+            b: components["schemas"]["PeriodSide"];
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            /** Masked */
+            masked: boolean;
+        };
+        /** CompareOut */
+        CompareOut: {
+            a: components["schemas"]["PeriodBounds"];
+            b: components["schemas"]["PeriodBounds"];
+            /** Items */
+            items: components["schemas"]["CompareItem"][];
+            /** Site Id */
+            site_id: string | null;
+        };
         /** ComplianceOut */
         ComplianceOut: {
             /** Reasons */
@@ -7169,6 +7286,94 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HistoryResult */
+        HistoryResult: {
+            /** Anomalies */
+            anomalies: number | null;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            /** Data Source */
+            data_source: string;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT";
+            /** Error Code */
+            error_code: ("QUERY_FAILED" | "TIMEOUT") | null;
+            /** Examined */
+            examined: number | null;
+            /** Masked */
+            masked: boolean;
+            /** Period Bound */
+            period_bound: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFORME" | "NON_CONFORME" | "NON_EVALUE" | "NON_AUTORISE" | "DONNEES_INSUFFISANTES" | "INDISPONIBLE";
+            /** Version */
+            version: number;
+        };
+        /** HistoryRow */
+        HistoryRow: {
+            /** Anomalies */
+            anomalies: number | null;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            /** Data Source */
+            data_source: string;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT";
+            /** Error Code */
+            error_code: ("QUERY_FAILED" | "TIMEOUT") | null;
+            /** Examined */
+            examined: number | null;
+            /**
+             * Executed At
+             * Format: date-time
+             */
+            executed_at: string;
+            /** Masked */
+            masked: boolean;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "COMPLETE" | "PARTIAL" | "FAILED";
+            /** Period Bound */
+            period_bound: boolean;
+            /** Period Days */
+            period_days: number;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Site Id */
+            site_id: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFORME" | "NON_CONFORME" | "NON_EVALUE" | "NON_AUTORISE" | "DONNEES_INSUFFISANTES" | "INDISPONIBLE";
+            /** Version */
+            version: number;
+        };
         /**
          * HseSummaryOut
          * @description Indicateurs HSE de la portée lue (période glissante bornée par `since`).
@@ -8781,6 +8986,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Page[HistoryRow] */
+        Page_HistoryRow_: {
+            /** Items */
+            items: components["schemas"]["HistoryRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** Page[IncidentOut] */
         Page_IncidentOut_: {
             /** Items */
@@ -9322,6 +9538,29 @@ export interface components {
             subcontractors: components["schemas"]["SubcontractorPerformance"][];
             /** Tonnage Visible */
             tonnage_visible: boolean;
+        };
+        /** PeriodBounds */
+        PeriodBounds: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /** PeriodSide */
+        PeriodSide: {
+            last: components["schemas"]["HistoryRow"] | null;
+            /** Runs */
+            runs: number;
+            /** States */
+            states: {
+                [key: string]: number;
+            };
         };
         /** PermissionHolder */
         PermissionHolder: {
@@ -10506,6 +10745,60 @@ export interface components {
             nodes: string[];
             /** Segment Ids */
             segment_ids: string[];
+        };
+        /** RunCreate */
+        RunCreate: {
+            /**
+             * Period Days
+             * @default 30
+             */
+            period_days: number;
+            /** Site Id */
+            site_id?: string | null;
+        };
+        /** RunOut */
+        RunOut: {
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "COMPLETE" | "PARTIAL" | "FAILED";
+            /** Period Days */
+            period_days: number;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /** Results */
+            results: components["schemas"]["HistoryResult"][];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Site Id */
+            site_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Trigger Source
+             * @constant
+             */
+            trigger_source: "API";
         };
         /** SensorCreate */
         SensorCreate: {
@@ -11931,6 +12224,66 @@ export interface components {
             revoked_at: string | null;
             /** Token */
             token: string;
+        };
+        /** TrendItem */
+        TrendItem: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "HAUSSE" | "BAISSE" | "STABLE" | "INDETERMINE";
+            /** Masked */
+            masked: boolean;
+            /** Measured Points */
+            measured_points: number;
+            /** Points */
+            points: components["schemas"]["TrendPoint"][];
+        };
+        /** TrendOut */
+        TrendOut: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Items */
+            items: components["schemas"]["TrendItem"][];
+            /** Max Points */
+            max_points: number;
+            /** Site Id */
+            site_id: string | null;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /** TrendPoint */
+        TrendPoint: {
+            /** Anomalies */
+            anomalies: number | null;
+            /** Examined */
+            examined: number | null;
+            /**
+             * Executed At
+             * Format: date-time
+             */
+            executed_at: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CONFORME" | "NON_CONFORME" | "NON_EVALUE" | "NON_AUTORISE" | "DONNEES_INSUFFISANTES" | "INDISPONIBLE";
         };
         /** TyreCreate */
         TyreCreate: {
@@ -14050,6 +14403,157 @@ export interface operations {
             };
         };
     };
+    read_history_api_v1_data_quality_history_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL") | null;
+                /** @description Exécutions à partir de cette date (incluse). */
+                executed_from?: string | null;
+                /** @description Exécutions avant cette date (exclue). */
+                executed_to?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_HistoryRow_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_history_api_v1_data_quality_history_compare_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                a_start?: string | null;
+                a_end?: string | null;
+                b_start?: string | null;
+                b_end?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_history_api_v1_data_quality_history_export_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL") | null;
+                /** @description Exécutions à partir de cette date (incluse). */
+                executed_from?: string | null;
+                /** @description Exécutions avant cette date (exclue). */
+                executed_to?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trend_history_api_v1_data_quality_history_trend_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL") | null;
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_report_api_v1_data_quality_report_get: {
         parameters: {
             query?: {
@@ -14071,6 +14575,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualityReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_run_api_v1_data_quality_runs_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Validation Error */

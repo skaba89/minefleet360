@@ -24,6 +24,12 @@ par exemple dans son conteneur ; Ctrl+C pour arrêter) :
 minefleet demo live-feed --api-url http://127.0.0.1:8000 --interval 15 --duration 60
 ```
 
+Le même flux réémet, à l'arrêt, la position des engins garés (balises `DEMO-BAL-…`) pour qu'ils ne restent pas
+en « Signal ancien ». Un camion sur trois rentre à vide à ≈ 48 km/h : la première alerte « Excès de vitesse »
+(limite fictive de 40 km/h) s'ouvre en général une dizaine de minutes après le lancement ; la lancer donc avant
+la séance. Aucune action automatique n'en découle. Vitesses, limite, tarifs et approbations de contrat de ces
+espaces sont fictifs ; aucun n'est une valeur métier approuvée.
+
 ## Pour le testeur (se connecter)
 
 1. Ouvrir l'URL de l'instance de démonstration.

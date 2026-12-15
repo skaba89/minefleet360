@@ -23,7 +23,7 @@ l'accord entre modules pour les heures, le tonnage et la productivité. Une donn
 | Utilisation | heures moteur / temps disponible sur la plage des relevés | Fiabilité |
 | Productivité | tonnage mesuré / heures moteur, engins ayant les deux | Fiabilité, Sous-traitants |
 | Temps de rotation | moyenne (déchargement − début du chargement) des rotations terminées | Indicateurs dispatch |
-| Durée habituelle d'un trajet | médiane des temps de rotation du même trajet (départ et arrivée), avec 1er et 3e quartiles ; rien sous 10 rotations ; rotations trop courtes écartées et annoncées | Indicateurs dispatch |
+| Durée habituelle d'un trajet | médiane des temps de rotation du même trajet (départ et arrivée), avec 1er et 3e quartiles ; rien sous 10 rotations ; rotations trop courtes (et toujours celles de durée nulle) écartées et annoncées ; voir [DISPATCH_STATISTIQUES_ET_RECOMMANDATIONS.md](DISPATCH_STATISTIQUES_ET_RECOMMANDATIONS.md) | Indicateurs dispatch |
 | Rotation inhabituelle | durée supérieure au 3e quartile + 1,5 écart interquartile **et** à 1,5 fois la médiane du trajet ; fait à examiner, sans cause avancée ni conducteur nommé | Indicateurs dispatch |
 | Consommation | litres entre deux pleins complets / progression du compteur (L/100 km ou L/h) | Carburant |
 | Coût par km, heure, tonne, mission | coût complet de la période / grandeur mesurée ; absent sans dépense enregistrée | Coût complet |
@@ -43,7 +43,8 @@ instantanés (parc, missions, incidents, capteurs) restent au-dessus et en desso
 immédiatement, sans trou ni chevauchement. Les pourcentages s'écartent en points, les autres grandeurs en valeur et en
 pourcentage. Aucun écart n'est affiché si l'une des périodes manque de données, si un coût est un minimum ou si la
 devise change ; une référence nulle ne donne pas de pourcentage. L'écran ne dit pas si une hausse est bonne ou mauvaise.
-La qualité des données contrôle l'état présent : elle n'est pas comparée. Les mois, trimestres et années civils, de
+La qualité des données contrôle l'état présent : elle n'est pas comparée ici ; son historique a sa propre
+comparaison ([DATA_QUALITY.md](DATA_QUALITY.md)). Les mois, trimestres et années civils, de
 durées inégales, et les objectifs ne sont pas proposés. Les données sont arrêtées aux cinq dernières minutes rondes.
 
 ## Différences voulues

@@ -4,6 +4,7 @@ No assignment is created. Existing assignment and mission guards remain authorit
 """
 
 from dataclasses import dataclass
+from typing import ClassVar
 from uuid import UUID
 
 
@@ -17,6 +18,10 @@ class DispatchCandidate:
     facts_fresh: bool
     eta_seconds: int | None
     idle_seconds: int
+    # Raisons lisibles par le régulateur (français), dans l'ordre d'importance ; vides si non renseignées.
+    reasons: tuple[str, ...] = ()
+    # Contrat : une suggestion n'est jamais une affectation. Un régulateur la valide ou l'écarte.
+    requires_human_validation: ClassVar[bool] = True
 
 
 def rank_candidates(

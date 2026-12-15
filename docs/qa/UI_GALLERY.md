@@ -170,3 +170,63 @@ authentifiées réelles, noms et identifiants masqués.
 - En CI, la galerie passe après les autres parcours : les données créées par ceux-ci apparaissent dans les
   captures (toujours fictives).
 - axe ne remplace ni un essai au lecteur d'écran ni un appareil réel.
+
+## Écrans de démonstration (P7, 15 décembre 2026)
+
+Complément pour la présentation privée du 22 décembre : écrans des espaces `demo-…` (GPS, excès de vitesse,
+rotations, contrats, marges) et Smart Wheel sur `fictif-transport`. Galerie **à la demande, hors CI**.
+
+| Fichier | Rôle |
+|---|---|
+| `frontend/e2e-demo/demo-gallery.spec.ts` | parcours, contrôles (h1, débordement, console, axe), captures, rapports |
+| `frontend/e2e/gallery-mask.ts` | expurgation partagée avec `ui-gallery.spec.ts` (déplacée, inchangée) |
+| `frontend/playwright.demo.config.ts` | `MF_DEMO_PORT` (port Vite) et `MF_PW_CHROMIUM_PATH` facultatifs, locaux |
+
+Garde-fous : mêmes règles que ci-dessus ; connexion refusée par le test hors d'un espace `demo-…` ou `fictif-…` ;
+comptes lus dans les fichiers produits par `minefleet demo seed --credentials-out` (`MF_DEMO_ACCOUNTS`) et
+`minefleet seed-fictif` (`MF_E2E_ACCOUNTS`), jamais commités ; traces désactivées ; images dans
+`frontend/artifacts/demo-gallery/` (ignoré par Git), jamais jointes à une PR.
+
+Préparation : base dédiée `minefleet_p7demo…`, `minefleet create-platform-admin`, `minefleet demo seed --profile
+small --seed 42`, `minefleet seed-fictif`, `minefleet seed-fictif-galerie`, `minefleet demo verify` (41/41), API et
+Vite démarrés, puis `minefleet demo live-feed` lancé **au moins 10 minutes** avant la galerie (premier excès de
+vitesse vers la 9e minute). Exécution :
+
+```bash
+cd frontend
+MF_DEMO_ACCOUNTS=<comptes demo> MF_E2E_ACCOUNTS=<comptes fictif> MF_API_URL=http://localhost:<port API> \
+MF_DEMO_PORT=<port Vite> MF_DEMO_GALLERY=1 \
+  npx playwright test --config=playwright.demo.config.ts --trace off demo-gallery.spec.ts
+```
+
+| Écran | Route | Rôle | 390 | 768 | 1440 |
+|---|---|---|---|---|---|
+| Flotte GPS, silhouettes | `/flotte-gps` | OPS_MANAGER (demo-bauxite) | axe `target-size` | OK | axe `target-size` |
+| Alerte excès de vitesse | `/flotte-gps/alertes` | OPS_MANAGER | OK | OK | OK |
+| Tour de contrôle | `/tour-de-controle` | OPS_MANAGER | OK | OK | OK |
+| Temps de rotation | `/indicateurs` | OPS_MANAGER | OK | OK | OK |
+| Contrats fictifs | `/juridique` | DIRECTION | OK | OK | OK |
+| Revenus et marges | `/couts` | FINANCE | OK | OK | OK |
+| Qualité des données, synthèse sans IA | `/qualite-donnees` | OPS_MANAGER | OK | OK | OK |
+| Flotte GPS, réseau coupé | `/flotte-gps` hors ligne | OPS_MANAGER | axe `target-size` | OK | axe `target-size` |
+| Smart Wheel, capteur simulé | `/iot` | OPS_MANAGER (fictif-transport) | OK | OK | OK |
+
+Résultat local du 15 décembre 2026 (API `:8102`, Vite `:5202`, Chromium préinstallé) : 1 test réussi (768 px),
+2 en échec (390 et 1440 px) sur le seul contrôle axe de `/flotte-gps`. Partout ailleurs : `h1` présent, aucun
+débordement, aucune erreur de console, aucun écart axe. Relevés : 12 marqueurs, silhouettes benne, pelle,
+niveleuse, chargeuse et véhicule léger ; alerte « DEMO-CAM-005 — 48.1 km/h au maximum pour 40.0 km/h
+autorisés — En cours » ; signal présent dans la tour de contrôle ; message « dernière position connue » réseau
+coupé. Captures relues : flotte GPS à 1440 px, alerte à 390 px, coûts et marges à 768 px.
+
+Défauts constatés :
+
+- **Marqueurs superposés** (`/flotte-gps`, WCAG 2.5.8 « target-size », sérieux) : quand deux engins sont
+  proches (camions sur la même aire), un marqueur en recouvre un autre et la cible restante fait moins de
+  24 px. Défaut du composant de carte (pas de regroupement ni de décalage), visible aussi avec de vrais
+  traceurs ; **non corrigé** (composant hors périmètre de ce lot). L'ancien recouvrement des engins garés
+  (balises espacées de 90 m) est corrigé : balises espacées de 700 m et réémises par `demo live-feed`.
+- À 1440 px, la carte cadre les deux sites de demo-bauxite et un marqueur peut passer sous les boutons de zoom.
+- La page Alertes GPS ne rappelle pas, à côté de la limite de 40 km/h, qu'il s'agit d'une valeur fictive
+  (seul le bandeau DEMO global le dit).
+- Smart Wheel : l'écran de revue des roues reste vide sur des capteurs `SIMULATED` (comportement voulu) ; les
+  espaces `demo-…` n'ont aucun capteur IoT, d'où la capture sur `fictif-transport`.
