@@ -46,6 +46,12 @@ function quantity(value: string, unit: string): string {
   return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(Number(value))} ${unit}`;
 }
 
+/** Coût unitaire : un total « Partiel » n'est qu'un minimum, son coût unitaire aussi. */
+function unit(v: VehicleCost, value: string | null | undefined): string {
+  if (!value) return "—";
+  return `${money(value, v.currency, 2)}${v.total_status === "PARTIAL" ? " (minimum)" : ""}`;
+}
+
 function Cell({ c }: { c: Component }) {
   return (
     <>
@@ -78,6 +84,8 @@ export function CostsPage() {
   });
   const siteCode = new Map(sites.map((s) => [s.site_id, s.code]));
   const rows = report.data?.vehicles ?? [];
+  // Le tonnage relève des indicateurs dispatch : sans ce droit, le serveur ne le fournit pas (0 n'est pas une mesure).
+  const tonnage = (v: VehicleCost) => can(me.grants, "dispatch.indicators.read", v.site_id);
   if (!allowed) return <AccessDenied />;
   return (
     <section>
@@ -87,7 +95,8 @@ export function CostsPage() {
       <p className="muted small">
         Coût complet = carburant + pièces + main-d'œuvre valorisée + pneus. « Estimé » : carburant au prix moyen pondéré des
         livraisons sur commande de la cuve, pneus amortis au kilomètre mesuré. « Partiel » : certains éléments ne sont pas
-        valorisés (le montant est un minimum). Aucune conversion de devises n'est faite.
+        valorisés (le montant est un minimum, ses coûts unitaires aussi). Aucune conversion de devises n'est faite. Coût par
+        tonne : seulement si toutes les rotations terminées de la période ont une pesée valide.
       </p>
       <div className="filters">
         <label>
@@ -115,7 +124,7 @@ export function CostsPage() {
                   r.vehicles.map((v) => [
                     v.fleet_number, siteCode.get(v.site_id) ?? v.site_id, ...c(v.fuel), ...c(v.parts), ...c(v.labour),
                     ...c(v.tyres), noExpense(v) ? "" : v.total ?? "", noExpense(v) ? "Aucune dépense enregistrée" : STATUS_LABEL[v.total_status], v.currency ?? "", v.missing.join(" ; "),
-                    v.km, v.hours, v.tonnes, v.missions, v.cost_per_km ?? "", v.cost_per_hour ?? "", v.cost_per_tonne ?? "",
+                    v.km, v.hours, tonnage(v) ? v.tonnes : "", v.missions, v.cost_per_km ?? "", v.cost_per_hour ?? "", v.cost_per_tonne ?? "",
                     v.cost_per_mission ?? "", r.period_start, r.period_end,
                   ]),
                 ),
@@ -173,12 +182,13 @@ export function CostsPage() {
                   {v.missing.length > 0 && <div className="small muted">Manque : {v.missing.join(" ; ")}</div>}
                 </td>
                 <td className="small">
-                  <div>/ km : {v.cost_per_km ? money(v.cost_per_km, v.currency, 2) : "—"}</div>
-                  <div>/ heure : {v.cost_per_hour ? money(v.cost_per_hour, v.currency, 2) : "—"}</div>
-                  <div>/ tonne : {v.cost_per_tonne ? money(v.cost_per_tonne, v.currency, 2) : "—"}</div>
-                  <div>/ mission : {v.cost_per_mission ? money(v.cost_per_mission, v.currency, 2) : "—"}</div>
+                  <div>/ km : {unit(v, v.cost_per_km)}</div>
+                  <div>/ heure : {unit(v, v.cost_per_hour)}</div>
+                  <div>/ tonne : {unit(v, v.cost_per_tonne)}</div>
+                  <div>/ mission : {unit(v, v.cost_per_mission)}</div>
                   <div className="muted">
-                    {quantity(v.km, "km")} · {quantity(v.hours, "h")} · {quantity(v.tonnes, "t")} · {v.missions} mission(s)
+                    {quantity(v.km, "km")} · {quantity(v.hours, "h")} ·{" "}
+                    {tonnage(v) ? quantity(v.tonnes, "t") : "tonnage non autorisé"} · {v.missions} mission(s)
                   </div>
                 </td>
               </tr>

@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.audit.contracts import record
@@ -58,6 +58,36 @@ def measured_loads(
             continue
         out[vehicle_id].append(MeasuredLoad(unloaded_at, int(net_kg), bool(valid)))
     return out
+
+
+def rotations_without_valid_weighing(
+    db: Session, vehicle_ids: Iterable[uuid.UUID], start: datetime, end: datetime
+) -> dict[uuid.UUID, int]:
+    """Rotations TERMINÉES déchargées dans [start, end) sans pesée valide, par engin.
+
+    Sans pesée valide : aucune pesée, pesée annulée ou saisie dégradée en attente d'approbation.
+    Leur tonnage n'est pas mesuré : il n'est ni nul ni estimé (RM-071). Même période que `measured_loads`.
+    """
+    ids = list(set(vehicle_ids))
+    if not ids:
+        return {}
+    valid_ticket = exists().where(
+        WeighingTicket.rotation_id == Rotation.rotation_id,
+        ~VOIDED,
+        or_(WeighingTicket.source == "WEIGHBRIDGE", APPROVED),
+    )
+    rows = db.execute(
+        select(Rotation.vehicle_id, func.count())
+        .where(
+            Rotation.vehicle_id.in_(ids),
+            Rotation.status == "COMPLETED",
+            Rotation.unloaded_at >= start,
+            Rotation.unloaded_at < end,
+            ~valid_ticket,
+        )
+        .group_by(Rotation.vehicle_id)
+    ).all()
+    return {vehicle_id: int(count) for vehicle_id, count in rows}
 
 
 def mission_vehicle(auth: Authorized, mission_id: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID] | None:
