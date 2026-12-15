@@ -56,3 +56,22 @@ it("n'envoie rien hors ligne, avant l'enrôlement du second facteur ou si une fi
   expect(screen.getByRole("link").textContent).toBe("1 saisie(s) à envoyer");
   release();
 });
+
+it("au retour du réseau, envoie tout de suite sans attendre la minuterie, puis vérifie toutes les 15 s", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    vi.mocked(countUnrecorded).mockReset();
+    vi.mocked(countUnrecorded).mockResolvedValue({ waiting: 1, rejected: 0 });
+    online = false;
+    const view = render(<MemoryRouter><OfflineQueueStatus /></MemoryRouter>);
+    await act(async () => undefined);
+    expect(syncAccount).not.toHaveBeenCalled();
+    online = true;
+    await act(async () => { view.rerender(<MemoryRouter><OfflineQueueStatus /></MemoryRouter>); });
+    expect(syncAccount).toHaveBeenCalledOnce();
+    await act(async () => { vi.advanceTimersByTime(15_000); });
+    expect(syncAccount).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
