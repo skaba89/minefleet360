@@ -23,6 +23,16 @@ function lines(coords: [number, number][][]) {
   return { type: "Feature" as const, properties: {}, geometry: { type: "MultiLineString" as const, coordinates: coords } };
 }
 
+/**
+ * Classe d'état du marqueur, modifiée une à une. Ne JAMAIS réécrire `className` : MapLibre y a posé
+ * `maplibregl-marker` (position absolue dans le repère de la carte) ; sans elle, le marqueur suit le flux de la page
+ * et ne s'affiche plus à la position relue (même défaut que celui corrigé dans `FleetMap`).
+ */
+function setReplayStateClass(element: HTMLElement, kind: string) {
+  for (const name of [...element.classList]) if (name.startsWith("replay-marker--")) element.classList.remove(name);
+  element.classList.add("replay-marker", `replay-marker--${kind}`);
+}
+
 /** Relecture d'un trajet mesuré sur la carte : lecture, pause, vitesse, curseur ; arrêts et trous visibles. */
 export function TrackReplay({ track, timezone }: { track: ReplayTrack; timezone: string }) {
   const container = useRef<HTMLDivElement>(null);
@@ -64,7 +74,7 @@ export function TrackReplay({ track, timezone }: { track: ReplayTrack; timezone:
           map.addLayer({ id: "parcouru", type: "line", source: "parcouru", paint: { "line-color": "#0667df", "line-width": 4 } });
           map.addLayer({ id: "arrets", type: "circle", source: "arrets", paint: { "circle-radius": 6, "circle-color": "#e5a126", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
           const element = document.createElement("div");
-          element.className = "replay-marker";
+          element.classList.add("replay-marker");
           element.setAttribute("aria-hidden", "true");
           markerRef.current = { marker: new maplibregl.Marker({ element }).setLngLat([0, 0]).addTo(map), element };
           if (!cancelled) setReady(true);
@@ -105,7 +115,7 @@ export function TrackReplay({ track, timezone }: { track: ReplayTrack; timezone:
     const entry = markerRef.current;
     if (!map || !ready || !entry || !frame) return;
     entry.marker.setLngLat([frame.longitude, frame.latitude]);
-    entry.element.className = `replay-marker replay-marker--${frame.kind}`;
+    setReplayStateClass(entry.element, frame.kind);
     const played = segments(track.points.slice(0, frame.index + 1), stamps.slice(0, frame.index + 1), track.gaps);
     if (frame.kind === "interpolated") {
       const tail = played[played.length - 1];
