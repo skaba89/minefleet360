@@ -20,6 +20,7 @@ import {
 import { endpointKind, entryDetails, entryLink, entryTitle, entryTitleWithoutFreeText, erasedAfter, registerQueue } from "../lib/offlineEntryInfo";
 import { useConnectivity } from "../lib/connectivity";
 import { loadInspectionKit } from "../lib/offlineInspectionKit";
+import { onStoragePersistenceChange, storagePersistence, storagePersistenceText } from "../lib/offlineStoragePersistence";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { QueueInspectionForm } from "./HseInspectionOffline";
 
@@ -200,6 +201,10 @@ export function OfflineIncidentQueue({
   revealContent?: boolean;
 }) {
   const online = useConnectivity();
+  // Persistance du stockage demandée au premier enregistrement (D-DEL-15b) : son résultat est montré avec la file.
+  const [persistence, setPersistence] = useState(storagePersistence);
+  useEffect(() => onStoragePersistenceChange(setPersistence), []);
+  const persistenceText = storagePersistenceText(persistence);
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -270,6 +275,9 @@ export function OfflineIncidentQueue({
     <section aria-label="Déclarations saisies sur cet appareil" className="card">
       <h2>Déclarations saisies sur cet appareil</h2>
       {!online && <p className="muted">Hors ligne : les déclarations seront envoyées au retour du réseau.</p>}
+      {persistenceText && entries.some((e) => e.status !== "synchronized") && (
+        <p className="muted small" data-testid="storage-persistence">{persistenceText}</p>
+      )}
       {message && <p className="warn-text" role="status">{message}</p>}
       {error !== null && <ErrorMessage error={error} />}
       {!revealContent && (
@@ -296,7 +304,9 @@ export function OfflineIncidentQueue({
                     {entryDetails(e, timeZone).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
                   </dl>
                   <p className="muted small">
-                    Effacé à la déconnexion, ou si la session expire après le {formatDateTime(erasedAfter(e), timeZone)}.
+                    {erasedAfter(e) === null
+                      ? "Jamais encore envoyé : conservé sur l'appareil jusqu'à son envoi ; effacé seulement à la déconnexion."
+                      : `Effacé à la déconnexion, ou si la session expire après le ${formatDateTime(erasedAfter(e)!, timeZone)}.`}
                   </p>
                 </details>
               )}

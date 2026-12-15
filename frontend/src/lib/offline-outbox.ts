@@ -1,6 +1,7 @@
 /** File IndexedDB de commandes terrain : seules les routes explicitement activées sont acceptées. */
 import { assertOfflinePayloadSafe } from "./offline-payload-guard";
 import { identityKey, type OfflineIdentity } from "./offline-scope";
+import { requestStoragePersistenceOnce } from "./offlineStoragePersistence";
 
 export type OutboxStatus = "pending" | "syncing" | "synchronized" | "rejected";
 
@@ -230,7 +231,11 @@ export function assertAllowedEntry(entry: OutboxEntry): void {
   }
 }
 
-/** Refuse toute écriture métier jusqu'à validation et activation d'une route spécifique. */
+/**
+ * Refuse toute écriture métier jusqu'à validation et activation d'une route spécifique. Une fois la saisie enregistrée,
+ * la persistance du stockage est demandée (une fois par appareil, D-DEL-15b), sans être attendue : la saisie n'en
+ * dépend jamais.
+ */
 export async function enqueue(entry: OutboxEntry): Promise<void> {
   assertAllowedEntry(entry);
   await runTransaction<void>("readwrite", (store, resolve, reject) => {
@@ -238,6 +243,7 @@ export async function enqueue(entry: OutboxEntry): Promise<void> {
     request.onsuccess = () => resolve(undefined);
     request.onerror = () => reject(request.error ?? new Error("Enregistrement impossible"));
   });
+  void requestStoragePersistenceOnce();
 }
 
 /** Le périmètre est toujours imposé par le compte courant, jamais depuis l'entrée stockée. */
@@ -321,17 +327,37 @@ export async function removeEntry(account: { tenantId: string; userId: string },
 }
 
 /**
+ * Saisie dont aucun envoi n'a jamais été essayé (décision déléguée D-DEL-15a) : en attente, aucun essai compté, aucune
+ * erreur ni échéance de rejeu mémorisée. Lu sur les champs existants, sans montée de version IndexedDB. Toute trace
+ * d'envoi (essai compté, `syncing` laissé par un onglet fermé en plein envoi, code d'erreur, échéance) en fait une
+ * saisie tentée.
+ */
+export function neverAttempted(entry: OutboxEntry): boolean {
+  return (
+    entry.status === "pending" &&
+    entry.attempts === 0 &&
+    !entry.errorCode &&
+    (entry.retryAt === undefined || entry.retryAt === null) &&
+    !entry.serverId
+  );
+}
+
+/**
  * Saisie que le serveur n'a pas enregistrée, refus compris : son auteur doit pouvoir la relire et la ressaisir.
- * Au-delà de la durée de rétention, annoncée à l'écran, l'appareil ne la garde plus.
+ * Une saisie jamais tentée est toujours gardée (D-DEL-15a) : l'horloge de l'appareil n'est pas fiable et le serveur n'a
+ * jamais eu l'occasion de la recevoir. Une saisie déjà tentée n'est plus gardée au-delà de la durée de rétention,
+ * annoncée à l'écran.
  */
 export function keptAfterExpiry(entry: OutboxEntry, account: { tenantId: string; userId: string }, nowMs: number): boolean {
-  return sameAccount(entry, account) && entry.status !== "synchronized" && nowMs - Date.parse(entry.createdAt) < OUTBOX_RETENTION_MS;
+  if (!sameAccount(entry, account) || entry.status === "synchronized") return false;
+  return neverAttempted(entry) || nowMs - Date.parse(entry.createdAt) < OUTBOX_RETENTION_MS;
 }
 
 /**
  * Expiration de session : seul le compte qui expire est concerné. Ses saisies non enregistrées sont conservées pour
- * être rejouées ou relues après sa reconnexion (jamais sous un autre compte) ; ses saisies acquittées, et celles qui
- * ont dépassé la rétention annoncée à l'écran, sont supprimées. Les saisies des AUTRES comptes de l'appareil et la
+ * être rejouées ou relues après sa reconnexion (jamais sous un autre compte) ; ses saisies acquittées, et celles déjà
+ * tentées qui ont dépassé la rétention annoncée à l'écran, sont supprimées. Une saisie jamais tentée n'est jamais
+ * supprimée ici (D-DEL-15a). Les saisies des AUTRES comptes de l'appareil et la
  * quarantaine ne sont jamais touchées (tablette partagée, décision n° 12).
  */
 export async function purgeOutboxKeepingPending(

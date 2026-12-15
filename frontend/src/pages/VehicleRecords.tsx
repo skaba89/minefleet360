@@ -241,7 +241,7 @@ function ReadingForm({
       <p className="muted small">
         {reset
           ? "Réservée à l'atelier et à l'exploitation ; la valeur précédente reste dans l'historique et le journal."
-          : "Un relevé ne peut pas être antérieur au précédent, ni en baisse, ni progresser plus vite que le temps écoulé ne le permet. Sans réseau, il est conservé sur l'appareil (7 jours au plus) et envoyé au retour de la connexion."}
+          : "Un relevé ne peut pas être antérieur au précédent, ni en baisse, ni progresser plus vite que le temps écoulé ne le permet. Sans réseau, il est conservé sur l'appareil jusqu'à son envoi au retour de la connexion."}
       </p>
     </ActionForm>
   );

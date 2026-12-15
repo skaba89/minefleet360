@@ -7,6 +7,7 @@ import {
   HSE_INSPECTION_ENDPOINT,
   METER_READING_ENDPOINT,
   MISSION_EVENT_ENDPOINT,
+  neverAttempted,
   OUTBOX_RETENTION_MS,
   WEIGHING_TICKET_ENDPOINT,
   WORK_ORDER_ENDPOINT,
@@ -112,8 +113,12 @@ export function entryDetails(entry: OutboxEntry, timeZone: string): [string, str
   return rows;
 }
 
-/** Date à partir de laquelle une expiration de session effacera la saisie de l'appareil. */
-export const erasedAfter = (entry: OutboxEntry): string => new Date(Date.parse(entry.createdAt) + OUTBOX_RETENTION_MS).toISOString();
+/**
+ * Date à partir de laquelle une expiration de session effacera la saisie de l'appareil ; null pour une saisie jamais
+ * tentée, que l'expiration ne supprime jamais (D-DEL-15a).
+ */
+export const erasedAfter = (entry: OutboxEntry): string | null =>
+  neverAttempted(entry) ? null : new Date(Date.parse(entry.createdAt) + OUTBOX_RETENTION_MS).toISOString();
 
 /** Files affichées qui synchronisent déjà : l'envoi d'arrière-plan leur laisse la main. */
 let activeQueues = 0;

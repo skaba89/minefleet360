@@ -40,9 +40,12 @@ describe("expiration de session", () => {
     expect(keptAfterExpiry({ ...entry, status: "synchronized" }, account, now)).toBe(false);
   });
 
-  it("ne garde ni la saisie d'un autre compte ni une saisie trop ancienne", () => {
+  it("ne garde ni la saisie d'un autre compte ni une saisie déjà tentée trop ancienne", () => {
     expect(keptAfterExpiry(entry, { ...account, userId: "user-b" }, now)).toBe(false);
     expect(keptAfterExpiry(entry, { ...account, tenantId: "tenant-b" }, now)).toBe(false);
-    expect(keptAfterExpiry(entry, account, Date.parse(entry.createdAt) + OUTBOX_RETENTION_MS)).toBe(false);
+    const tried = { ...entry, attempts: 1, errorCode: "NETWORK_ERROR" };
+    expect(keptAfterExpiry(tried, account, Date.parse(entry.createdAt) + OUTBOX_RETENTION_MS)).toBe(false);
+    // D-DEL-15a : la même saisie, jamais tentée, n'est pas supprimée par l'expiration (voir offlineRetention.test.ts).
+    expect(keptAfterExpiry(entry, account, Date.parse(entry.createdAt) + OUTBOX_RETENTION_MS)).toBe(true);
   });
 });

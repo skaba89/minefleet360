@@ -35,6 +35,8 @@ vi.mock("maplibre-gl", () => {
     lngLat = { lng: 0, lat: 0 };
     constructor(options: { element: HTMLElement }) {
       this.element = options.element;
+      // Comme MapLibre : la classe de positionnement absolu est posée par le constructeur du marqueur.
+      this.element.classList.add("maplibregl-marker");
     }
     setLngLat(value: [number, number]) {
       this.lngLat = { lng: value[0], lat: value[1] };
@@ -136,6 +138,23 @@ it("lecture : interpolation signalée comme non mesurée, puis fin et relecture"
     frames.shift()?.(now);
   });
   expect(await screen.findByRole("button", { name: "Rejouer" })).toBeTruthy();
+});
+
+it("garde la classe MapLibre du marqueur quand son état change (D-DEL-18)", async () => {
+  render(<TrackReplay track={track} timezone="Africa/Conakry" />);
+  await screen.findByText("Position mesurée");
+  await waitFor(() => expect(calls.positions.get(marker())).toEqual([-12, 10])); // carte chargée
+  // Sans `maplibregl-marker` (position absolue), le marqueur sort du repère de la carte et s'affiche au mauvais endroit.
+  expect(marker().classList.contains("maplibregl-marker")).toBe(true);
+  expect(marker().classList.contains("replay-marker--measured")).toBe(true);
+  const slider = screen.getByRole("slider");
+  fireEvent.change(slider, { target: { value: "500" } }); // interruption du signal
+  expect(marker().classList.contains("maplibregl-marker")).toBe(true);
+  expect(marker().classList.contains("replay-marker--gap")).toBe(true);
+  // L'état précédent est retiré : une seule classe d'état à la fois.
+  expect(marker().classList.contains("replay-marker--measured")).toBe(false);
+  fireEvent.change(slider, { target: { value: "1000" } });
+  expect([...marker().classList].sort()).toEqual(["maplibregl-marker", "replay-marker", "replay-marker--measured"]);
 });
 
 it("annonce qu'il n'y a rien à relire avec moins de deux mesures", () => {
