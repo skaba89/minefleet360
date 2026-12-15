@@ -36,6 +36,8 @@ def register(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None
 
 
 def run(args: argparse.Namespace) -> int:
+    from app.seed import SeedRefused
+
     try:
         if args.demo_command == "seed":
             return _seed(args)
@@ -47,7 +49,7 @@ def run(args: argparse.Namespace) -> int:
             return _recovery_plan(args)
         if args.demo_command == "reset-credentials":
             return _reset(args)
-    except DemoRefused as exc:
+    except (DemoRefused, SeedRefused) as exc:  # refus attendus : message clair, sans trace d'exécution
         print(f"Refusé : {exc}", file=sys.stderr)
         return 3
     return 1
