@@ -19,7 +19,7 @@ import socket
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
@@ -30,6 +30,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
@@ -249,40 +250,74 @@ def test_reconnexion_apres_coupure_de_toutes_les_connexions_applicatives(
     assert client.get(f"{API}/me", headers=tenant.admin.headers).status_code == 200
 
 
+@contextmanager
+def _mute_postgresql() -> Iterator[socket.socket]:
+    """Serveur TCP local qui accepte la connexion sans jamais répondre (PostgreSQL bloqué)."""
+    mute = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    mute.bind(("127.0.0.1", 0))
+    mute.listen(16)  # la poignée TCP aboutit dans la file, aucune réponse PostgreSQL n'est émise
+    try:
+        with _database_settings(MF_DB_HOST="127.0.0.1", MF_DB_PORT=str(mute.getsockname()[1])):
+            yield mute
+    finally:
+        mute.close()
+
+
+def _bounded_call(mute: socket.socket, call: Callable[[], Any]) -> tuple[Any, float]:
+    """Exécute ``call`` dans un thread ; échoue s'il ne rend pas la main dans le budget de la sonde."""
+    outcome: dict[str, Any] = {}
+
+    def run() -> None:
+        started = time.monotonic()
+        try:
+            outcome["result"] = call()
+        except Exception as exc:  # noqa: BLE001 — l'exception est le résultat observé
+            outcome["result"] = exc
+        outcome["elapsed"] = time.monotonic() - started
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(PROBE_BUDGET_SECONDS + 3)
+    finished_in_time = not worker.is_alive()
+    mute.close()  # débloque l'appel s'il attend encore
+    worker.join(30)
+    assert finished_in_time, "l'appel ne rend pas la main dans le budget de la sonde"
+    assert outcome["elapsed"] < PROBE_BUDGET_SECONDS
+    return outcome["result"], outcome["elapsed"]
+
+
 def test_readiness_bornee_quand_postgresql_ne_repond_pas() -> None:
     """Défaut reproduit sur cedd11c : sans connect_timeout, psycopg attend 130 s par défaut.
 
     La sonde (12 s) concluait alors à une panne réseau, et chaque requête immobilisait un thread du
     serveur pendant plus de deux minutes au lieu d'échouer vite.
     """
-    mute = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    mute.bind(("127.0.0.1", 0))
-    mute.listen(16)  # la poignée TCP aboutit, aucune réponse PostgreSQL n'est jamais émise
-    port = str(mute.getsockname()[1])
-    outcome: dict[str, Any] = {}
+    with _mute_postgresql() as mute:
+        from app.main import create_app
+
+        probe_client = TestClient(create_app())  # sans lifespan : pas de contrôle de rôle au démarrage
+        response, _ = _bounded_call(mute, lambda: probe_client.get(f"{API}/ready"))
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+
+
+def test_compteurs_d_authentification_bornes_quand_postgresql_ne_repond_pas() -> None:
+    """Défaut reproduit sur cedd11c : le pool des compteurs de limitation n'avait pas de connect_timeout."""
+    from app.core import ratelimit
+
+    ratelimit._limiter_engine.cache_clear()
     try:
-        with _database_settings(MF_DB_HOST="127.0.0.1", MF_DB_PORT=port):
-            from app.main import create_app
+        with _mute_postgresql() as mute:
 
-            probe_client = TestClient(create_app())  # sans lifespan : pas de contrôle de rôle au démarrage
+            def connect() -> None:
+                with ratelimit._limiter_engine().connect() as conn:
+                    conn.execute(text("SELECT 1"))
 
-            def call() -> None:
-                started = time.monotonic()
-                outcome["response"] = probe_client.get(f"{API}/ready")
-                outcome["elapsed"] = time.monotonic() - started
-
-            worker = threading.Thread(target=call, daemon=True)
-            worker.start()
-            worker.join(PROBE_BUDGET_SECONDS + 3)
-            finished_in_time = not worker.is_alive()
-            mute.close()  # débloque l'appel s'il attend encore
-            worker.join(30)
-            assert finished_in_time, "la préparation ne rend pas la main dans le budget de la sonde"
-            assert outcome["elapsed"] < PROBE_BUDGET_SECONDS
-            assert outcome["response"].status_code == 503
-            assert outcome["response"].json() == {"status": "unavailable"}
+            error, _ = _bounded_call(mute, connect)
+        assert isinstance(error, OperationalError)
     finally:
-        mute.close()
+        ratelimit._limiter_engine().dispose()
+        ratelimit._limiter_engine.cache_clear()
 
 
 # ---------------------------------------------------------------------------------------------
