@@ -176,8 +176,9 @@ export function Layout() {
             onClick={() => {
               setLogoutFailed(false);
               void (async () => {
-                // La déconnexion volontaire efface la file locale : prévenir si des déclarations n'ont pas
-                // encore été acquittées par le serveur.
+                // La déconnexion volontaire efface la file locale et les brouillons de CE compte seulement
+                // (lot 14 : les saisies des autres comptes de l'appareil restent en place) : prévenir si des
+                // déclarations n'ont pas encore été acquittées par le serveur.
                 const { waiting, rejected } = await countUnrecorded(accountOf(me)).catch(() => ({ waiting: 0, rejected: 0 }));
                 if (
                   waiting + rejected > 0 &&
@@ -185,7 +186,7 @@ export function Layout() {
                     `${[
                       waiting > 0 && `${waiting} déclaration(s) saisie(s) sur cet appareil ne sont pas encore synchronisées`,
                       rejected > 0 && `${rejected} saisie(s) refusée(s) par le serveur restent à relire`,
-                    ].filter(Boolean).join(" et ")}. Tout sera supprimé de cet appareil. Se déconnecter quand même ?`,
+                    ].filter(Boolean).join(" et ")}. Vos saisies et brouillons seront supprimés de cet appareil ; celles des autres comptes y restent. Se déconnecter quand même ?`,
                   )
                 ) {
                   return;
