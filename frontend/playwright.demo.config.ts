@@ -26,7 +26,21 @@ export default defineConfig({
     timezoneId: "Africa/Conakry",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { executablePath } } }],
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: /saisies-demo\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"], launchOptions: { executablePath } },
+    },
+    // Saisies de démonstration : elles modifient les données (mission reprise, pesée approuvée, OT clôturé).
+    // Elles ne démarrent qu'après TOUS les parcours en lecture seule, qui vérifient l'état initial du jeu DEMO.
+    {
+      name: "saisies",
+      testMatch: /saisies-demo\.spec\.ts$/,
+      dependencies: ["chromium"],
+      use: { ...devices["Desktop Chrome"], launchOptions: { executablePath } },
+    },
+  ],
   webServer: {
     command: `npm run dev -- --port ${port}`,
     url: `http://localhost:${port}`,

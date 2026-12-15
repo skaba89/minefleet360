@@ -16,6 +16,7 @@ de rédaction.
 | T | `backend/tests/test_demo_seed.py`, API réelle, profil `qa` : 27 tests réussis |
 | V | `minefleet demo verify` sur une base dédiée chargée par `demo seed --profile small --seed 42` : 41/41 |
 | G | `frontend/e2e-demo/demo-gallery.spec.ts` à 390, 768 et 1440 px, `demo live-feed` lancé (voir `docs/qa/UI_GALLERY.md`) |
+| S | `frontend/e2e-demo/saisies-demo.spec.ts` (projet Playwright `saisies`, lancé après tous les parcours en lecture seule) : S4, S5, S8 joués à l'écran ; ces gestes consomment les scénarios |
 | CI | job `demo-journeys` (`frontend/e2e-demo/parcours-demo.spec.ts`, profil `qa`, lecture seule), réussi sur `cedd11c` le 15 décembre 2026 |
 
 ## Les 24 étapes
@@ -33,14 +34,14 @@ de rédaction.
 | 9 | Prise en compte, clôture, historique de l'alerte | ops-manager | `/flotte-gps/alertes` | vérifié le 15 décembre 2026 (T, par l'API) ; clic « Prendre en compte » à l'écran non rejoué |
 | 10 | Mission terminée et rotations pesées (S3) | dispatcher.boke-mine | `/missions/<id>` | vérifié le 15 décembre 2026 (CI) |
 | 11 | Temps de rotation par trajet (S21) | ops-manager | `/indicateurs` | vérifié le 15 décembre 2026 (G : section affichée) ; valeurs non contrôlées |
-| 12 | Mission bloquée puis reprise (S4) | dispatcher.boffa-port | `/missions` | non vérifié |
-| 13 | Pesée en mode dégradé approuvée (S5) | ops-manager | `/pesees` | non vérifié |
+| 12 | Mission bloquée puis reprise (S4) | dispatcher.boffa-port | `/missions` | automatisé (S, CI) : reprise à l'étape « En route à vide », suspension et reprise dans la chronologie ; rejoué le 15 décembre 2026 sur une base jetable `small` |
+| 13 | Pesée en mode dégradé approuvée (S5) | ops-manager | `/pesees` | automatisé (S, CI) : enrôlement de la double authentification à la première connexion, puis « Approuver » ; rejoué le 15 décembre 2026 sur une base jetable `small` |
 | 14 | Indicateurs de production (S6) | direction | `/indicateurs` | vérifié le 15 décembre 2026 (CI, V) |
 | 15 | Contrat fictif, approbation simulée (S22) | direction | `/juridique` | vérifié le 15 décembre 2026 (T, G) |
 | 16 | Revenus et marges, livraison non pesée (S19) | finance | `/couts`, bas de page | vérifié le 15 décembre 2026 (G, capture relue : BOFFA-PORT « Partiel (minimum) », pesée dégradée exclue) |
 | 17 | Coût complet par engin (S12) | finance | `/couts` | vérifié le 15 décembre 2026 (CI, G) |
 | 18 | Carburant : distribution à quatre yeux (S7) | fuel-manager.boke-mine puis ops-manager | `/carburant` | vérifié le 15 décembre 2026 pour la règle (V) ; saisie à l'écran non vérifiée |
-| 19 | Panne et ordre de travail jusqu'à clôture (S8) | workshop-chief, mechanic.boffa-port | `/atelier` | non vérifié (seul l'OT ouvert est vu par la CI) |
+| 19 | Panne et ordre de travail jusqu'à clôture (S8) | workshop-chief, mechanic.boffa-port | `/atelier` | automatisé (S, CI) : approbation, assignation au mécanicien du site, démarrage, 90 min saisies, compte rendu, aucun bouton de contrôle pour le mécanicien, contrôle conforme par le chef après relecture, « Clôturé » ; rejoué le 15 décembre 2026 sur une base jetable `small` |
 | 20 | Incident HSE, action corrective, inspection non conforme (S9, S17) | dispatcher.boke-mine puis hse | `/hse` | vérifié le 15 décembre 2026 pour l'affichage (CI) et `HSE_ACTIONS_PENDING` (V) ; enchaînement à l'écran non vérifié |
 | 21 | Smart Wheel Safety, capteur simulé | ops-manager de `fictif-transport` | `/iot` | vérifié le 15 décembre 2026 (G, hors espaces DEMO) ; capteurs Smart Wheel dans les espaces `demo-…` : **absent** |
 | 22 | Qualité des données, synthèse sans IA | ops-manager | `/qualite-donnees` | vérifié le 15 décembre 2026 (G : « Texte calculé par l'application, sans intelligence artificielle. ») |

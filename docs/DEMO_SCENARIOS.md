@@ -40,6 +40,9 @@ Les scénarios marqués « à venir » dépendent de données non générées da
   avec pesées valides (S0, S3), indicateurs et coût complet en GNF (S6, S12), trajet GPS avec entrée en aire de
   chargement (S13), panne ouverte à l'atelier (S1/S8), incident critique et inspection non conforme (S9, S17),
   conducteur sans accès au parc (S10), refus inter-sociétés (S11) ;
+- **Saisies automatisées dans le navigateur** (`frontend/e2e-demo/saisies-demo.spec.ts`, même job, après les parcours
+  en lecture seule) : mission suspendue reprise (S4), pesée dégradée approuvée par le responsable des opérations
+  après enrôlement de la double authentification (S5), panne jusqu'à la remise en service sans auto-validation (S8) ;
 - vérifiés par `demo verify` et `tests/test_demo_seed.py` : S7 (quatre yeux), S9 (`HSE_ACTIONS_PENDING`), S10, S11 ;
 - S18, S20, S22, S23 : vérifiés le 15 décembre 2026 par `tests/test_demo_seed.py` (API réelle, profil `qa`) :
   vitesses de piste, limite posée sur les seuls sites DEMO, ouverture, présence dans la tour de contrôle, fermeture,
