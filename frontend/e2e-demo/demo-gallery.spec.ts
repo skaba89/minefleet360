@@ -67,6 +67,8 @@ const ITEMS: readonly Item[] = [
       await expect(row, "lancer `minefleet demo live-feed` avant la galerie").toBeVisible();
       await expect(row).toContainText(/DEMO-CAM-\d{3}/);
       await expect(row).toContainText(/km\/h au maximum pour 40(\.0)? km\/h autorisés/);
+      // Espace DEMO : la limite affichée doit être signalée comme fictive, à côté de la valeur.
+      await expect(row).toContainText("limite fictive (DEMO)");
       notes.push((await row.innerText()).replace(/\s+/g, " ").slice(0, 160));
     },
   },

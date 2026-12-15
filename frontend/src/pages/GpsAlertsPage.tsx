@@ -19,9 +19,15 @@ export const ALERT_KIND: Record<Alert["kind"], string> = {
   SIGNAL_LOST: "Perte de signal",
 };
 
-function detail(a: Alert, tz: string): string {
+/**
+ * Espace de démonstration (`is_demo`, même repère que le bandeau DEMO) : la limite du site a été posée par le jeu de
+ * données fictif, jamais approuvée. Elle est signalée à côté de chaque valeur, jamais sur un espace réel.
+ */
+function detail(a: Alert, tz: string, demo: boolean): string {
   if (a.kind === "SIGNAL_LOST") return `Dernière position mesurée ${formatDateTime(a.last_measured_at, tz)}`;
-  if (a.kind === "OVERSPEED") return `${a.peak_speed_kmh?.toFixed(1)} km/h au maximum pour ${a.speed_limit_kmh} km/h autorisés`;
+  if (a.kind === "OVERSPEED") {
+    return `${a.peak_speed_kmh?.toFixed(1)} km/h au maximum pour ${a.speed_limit_kmh} km/h autorisés${demo ? " — limite fictive (DEMO)" : ""}`;
+  }
   return a.geofence_name ?? "Zone";
 }
 
@@ -66,7 +72,7 @@ function SitePolicy({ siteId }: { siteId: string }) {
         <p>
           {current == null
             ? "Aucune limite : aucune alerte d'excès de vitesse n'est produite sur ce site."
-            : `Alerte au-delà de ${current} km/h mesurés.`}{" "}
+            : `Alerte au-delà de ${current} km/h mesurés${me.is_demo ? " (limite fictive, DEMO)" : ""}.`}{" "}
           {currentDelay == null
             ? "Perte de signal non surveillée."
             : `Perte de signal signalée après ${currentDelay} min sans position (engins disponibles équipés d'un traceur).`}
@@ -236,7 +242,7 @@ export function GpsAlertsPage() {
                       <Link to={`/vehicules/${a.vehicle_id}`}>{a.fleet_number}</Link>
                     </td>
                     <td>{ALERT_KIND[a.kind]}</td>
-                    <td>{detail(a, tz)}</td>
+                    <td>{detail(a, tz, me.is_demo === true)}</td>
                     <td>{formatDateTime(a.opened_at, tz)}</td>
                     <td>{a.closed_at == null ? <strong>En cours</strong> : a.closed_at === a.opened_at ? "—" : formatDateTime(a.closed_at, tz)}</td>
                     <td>

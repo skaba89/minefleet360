@@ -7,7 +7,8 @@ import { get, request } from "../api/client";
 import { GpsAlertsPage } from "./GpsAlertsPage";
 
 let grants: { role_code: string; scope_type: string; site_id: string | null }[] = [];
-vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ user_account_id: "u1", timezone: "Africa/Conakry", grants }) }));
+let isDemo = false;
+vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ user_account_id: "u1", timezone: "Africa/Conakry", grants, is_demo: isDemo }) }));
 vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: "s1", timezoneOf: () => "Africa/Conakry" }) }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), get: vi.fn(), request: vi.fn() }));
 
@@ -24,6 +25,7 @@ function show() {
 }
 
 beforeEach(() => {
+  isDemo = false;
   grants = [{ role_code: "OPS_MANAGER", scope_type: "TENANT", site_id: null }];
   vi.mocked(get).mockReset().mockImplementation(async (path: string) =>
     (path === "/me/alert-notifications"
@@ -123,4 +125,21 @@ it("filtre les alertes par type via l'API sans changer les permissions", async (
       page_size: 100,
     }),
   );
+});
+
+it("espace DEMO : signale que la limite de vitesse est fictive, sur l'alerte et dans les réglages", async () => {
+  isDemo = true;
+  show();
+  expect(await screen.findByText("72.5 km/h au maximum pour 50.0 km/h autorisés — limite fictive (DEMO)")).toBeTruthy();
+  expect(await screen.findByText(/Alerte au-delà de 50.0 km\/h mesurés \(limite fictive, DEMO\)\./)).toBeTruthy();
+  // Seule l'alerte de vitesse porte une limite : l'entrée en zone interdite n'en mentionne aucune.
+  expect(screen.getByText("Zone explosifs")).toBeTruthy();
+  expect(screen.getAllByText(/limite fictive/)).toHaveLength(2);
+});
+
+it("hors espace DEMO : aucune mention de limite fictive sur des données physiques", async () => {
+  show();
+  expect(await screen.findByText("72.5 km/h au maximum pour 50.0 km/h autorisés")).toBeTruthy();
+  expect(await screen.findByText(/Alerte au-delà de 50.0 km\/h mesurés\./)).toBeTruthy();
+  expect(screen.queryByText(/fictive|DEMO/)).toBeNull();
 });
