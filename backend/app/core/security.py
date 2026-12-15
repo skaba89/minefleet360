@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import secrets
+import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -18,15 +19,23 @@ from app.core.errors import AppError
 _hasher = PasswordHasher()
 # Hachage factice : coût comparable quand le compte est inconnu (pas d'oracle temporel d'existence).
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(32))
+# Chaque calcul argon2id réserve 64 Mio (memory_cost par défaut). Sans borne, autant de calculs que de fils du
+# serveur (40 par processus) : 10 connexions simultanées dépassaient la limite mémoire de l'API (768 Mio,
+# docker-compose.prod.yml) et faisaient tuer les processus (docs/PERFORMANCE_HTTP_LOCAL_2026-12.md). Le calcul
+# est déjà limité par le processeur : au-delà de 2 calculs par processus, le débit de connexion ne croît plus.
+MAX_CONCURRENT_PASSWORD_HASHES = 2
+_hash_slots = threading.BoundedSemaphore(MAX_CONCURRENT_PASSWORD_HASHES)
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _hash_slots:
+        return _hasher.hash(password)
 
 
 def verify_password(password_hash: str | None, password: str) -> bool:
     try:
-        return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+        with _hash_slots:
+            return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
 

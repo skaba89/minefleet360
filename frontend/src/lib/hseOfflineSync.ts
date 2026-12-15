@@ -336,6 +336,20 @@ export const defaultSyncDeps: SyncDeps = {
   sessionUser: sessionSubject,
 };
 
+/**
+ * Échéance de rejeu encore à attendre. Une horloge qui avance ne laisse jamais plus que le délai accordé : s'il reste
+ * davantage, l'heure de l'appareil a reculé depuis (correction au retour du réseau, réglage manuel) et le temps
+ * réellement écoulé est inconnu. L'échéance est alors ignorée : un essai de plus, idempotent (même clé), plutôt
+ * qu'une file figée aussi longtemps que l'écart d'horloge. Une saisie enregistrée avant cette règle (sans délai
+ * mémorisé) garde son échéance d'origine.
+ */
+function retryStillDue(entry: OutboxEntry, nowMs: number): boolean {
+  if (!entry.retryAt || entry.retryAt <= nowMs) return false;
+  const granted = entry.retryDelayMs;
+  if (typeof granted === "number" && Number.isFinite(granted) && granted >= 0) return entry.retryAt - nowMs <= granted;
+  return true;
+}
+
 /** Statut HTTP d'un échec : null pour une coupure réseau ou une réponse inexploitable (rejouable). */
 function statusOf(error: unknown): number | null {
   if (error instanceof ApiError) return error.status === 0 ? null : error.status;
@@ -362,7 +376,7 @@ export async function syncAccount(account: Account, deps: SyncDeps = defaultSync
         continue;
       }
       // Une opération « syncing » orpheline (onglet fermé en plein envoi) est rejouable : la clé est stable.
-      if (entry.status === "pending" && entry.retryAt && entry.retryAt > deps.now()) {
+      if (entry.status === "pending" && retryStillDue(entry, deps.now())) {
         return { kind: "done", synchronized, rejected, waiting: queue.length - index };
       }
       if (!authorSession()) return { kind: "reauthenticate" };
@@ -374,6 +388,7 @@ export async function syncAccount(account: Account, deps: SyncDeps = defaultSync
           status: "synchronized",
           attempts: entry.attempts + 1,
           retryAt: null,
+          retryDelayMs: null,
           errorCode: undefined,
           serverId: ack.id,
           serverReference: ack.reference,
@@ -381,23 +396,26 @@ export async function syncAccount(account: Account, deps: SyncDeps = defaultSync
         });
         synchronized += 1;
       } catch (error) {
+        const now = deps.now();
         const outcome = transitionAfterResponse(
           entry.attempts,
           lostVersionRace(entry, error) ? null : statusOf(error),
-          deps.now(),
+          now,
           error instanceof ApiError ? error.retryAfterSeconds ?? undefined : undefined,
         );
         if (outcome.state === "rejected") {
           const code = error instanceof ApiError ? error.code : outcome.errorCode ?? "REJECTED";
           await deps.update({
-            ...entry, status: "rejected", attempts: outcome.attempts, retryAt: null, errorCode: code,
+            ...entry, status: "rejected", attempts: outcome.attempts, retryAt: null, retryDelayMs: null, errorCode: code,
             errorMessage: error instanceof ApiError ? error.message : undefined,
           });
           rejected += 1;
           continue;
         }
         if (outcome.state === "reauthenticate") {
-          await deps.update({ ...entry, status: "pending", attempts: outcome.attempts, retryAt: null, errorCode: "SESSION_EXPIRED" });
+          await deps.update({
+            ...entry, status: "pending", attempts: outcome.attempts, retryAt: null, retryDelayMs: null, errorCode: "SESSION_EXPIRED",
+          });
           return { kind: "reauthenticate" };
         }
         await deps.update({
@@ -405,6 +423,7 @@ export async function syncAccount(account: Account, deps: SyncDeps = defaultSync
           status: "pending",
           attempts: outcome.attempts,
           retryAt: outcome.retryAt,
+          retryDelayMs: outcome.retryAt === null ? null : outcome.retryAt - now,
           errorCode: error instanceof ApiError ? error.code : "NETWORK_ERROR",
         });
         return { kind: "done", synchronized, rejected, waiting: queue.length - index };

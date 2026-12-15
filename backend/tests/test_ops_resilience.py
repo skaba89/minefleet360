@@ -340,6 +340,46 @@ def test_delais_sql_et_pool_existent_et_sont_bornes() -> None:
     assert 0 < pool.size() + pool._max_overflow <= 50  # plafond par worker : pas de connexion illimitée
 
 
+def test_pool_des_ecritures_detachees_borne_comme_le_moteur_applicatif() -> None:
+    """Après fusion des lots 19 et 20 : le pool détaché (refus audités, quarantaine GPS) garde les mêmes
+    délais bornés que le moteur applicatif (ST-85)."""
+    from app.core import db
+
+    session = db.new_detached_session()
+    try:
+        conn = session.connection()
+        statement = _duration_ms(conn.execute(text("SHOW statement_timeout")).scalar_one())
+        lock = _duration_ms(conn.execute(text("SHOW lock_timeout")).scalar_one())
+        pool: Any = conn.engine.pool
+    finally:
+        session.rollback()
+        session.close()
+    assert 0 < statement <= 60_000
+    assert 0 < lock <= statement
+    assert 0 < pool.timeout() <= 30
+    assert 0 < pool.size() + pool._max_overflow <= 10
+
+
+def test_pool_des_ecritures_detachees_borne_quand_postgresql_ne_repond_pas() -> None:
+    from app.core import db
+
+    db._dispose_detached()
+    try:
+        with _mute_postgresql() as mute:
+
+            def write() -> None:
+                session = db.new_detached_session()
+                try:
+                    session.execute(text("SELECT 1"))
+                finally:
+                    session.close()
+
+            error, _ = _bounded_call(mute, write)
+        assert isinstance(error, OperationalError)
+    finally:
+        db._dispose_detached()
+
+
 def test_requete_trop_longue_rend_503_reessayable_sans_detail() -> None:
     from app.main import create_app
 
