@@ -9,6 +9,7 @@ import { CHECK, formatCount, resultText, statusText, statusTone, type QualityChe
 import { can } from "../lib/permissions";
 import { formatDateTime } from "../lib/time";
 import { useSites } from "../site/SiteContext";
+import { DataQualityHistory } from "./DataQualityHistory";
 
 const PERIODS = [7, 30, 90];
 
@@ -88,6 +89,8 @@ export function DataQualityPage() {
   const me = useMe();
   const { sites, siteId, timezoneOf } = useSites();
   const [days, setDays] = useState(30);
+  // Historique à la demande : la page s'ouvre sur l'état présent, sans requête de plus.
+  const [showHistory, setShowHistory] = useState(false);
   const allowed = can(me.grants, "supervision.quality.read", siteId);
   const query = { site_id: siteId, period_days: days };
   const report = useQuery({
@@ -132,6 +135,11 @@ export function DataQualityPage() {
             <ul className="quality-list" aria-label="Contrôles de qualité">
               {data.checks.map((check) => <CheckCard key={check.code} check={check} siteCode={siteCode} />)}
             </ul>
+            {showHistory ? (
+              <DataQualityHistory key={siteId ?? ""} grants={me.grants} siteId={siteId} days={days} timezone={timezoneOf(siteId)} siteCode={siteCode} />
+            ) : (
+              <p><button type="button" onClick={() => setShowHistory(true)}>Voir l'historique</button></p>
+            )}
           </>
         )}
       </DataState>
