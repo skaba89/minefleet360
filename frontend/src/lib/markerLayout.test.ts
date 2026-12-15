@@ -80,3 +80,36 @@ it("tient compte de la largeur des marqueurs étiquetés", () => {
   const layout = layoutMarkers(boxes, { allowClusters: true });
   expect(overlapping(shownRects(boxes, layout))).toEqual([]);
 });
+
+it("déplace le moins possible : deux voisins qui se touchent sont seulement écartés de quelques pixels", () => {
+  const boxes = [box("a", 100, 100), box("b", 140, 100)];
+  const layout = layoutMarkers(boxes, { allowClusters: true });
+  expect(overlapping(shownRects(boxes, layout))).toEqual([]);
+  for (const id of ["a", "b"]) {
+    const [dx, dy] = layout.offsets.get(id)!;
+    expect(Math.hypot(dx, dy)).toBeLessThan(10);
+  }
+});
+
+it("ne laisse aucun marqueur sous un bouton de la carte, ni ne pousse hors du cadre un marqueur qui y était", () => {
+  const bounds = { left: 0, top: 0, right: 400, bottom: 300 };
+  const zoomButtons = { left: 360, top: 10, right: 390, bottom: 70 };
+  const boxes = [box("sous-le-zoom", 370, 60), box("coin", 30, 50), box("coin-2", 35, 50)];
+  const layout = layoutMarkers(boxes, { allowClusters: true, bounds, obstacles: [zoomButtons] });
+  const rects = shownRects(boxes, layout);
+  expect(overlapping(rects)).toEqual([]);
+  for (const r of rects) {
+    expect(r.left < zoomButtons.right && zoomButtons.left < r.right && r.top < zoomButtons.bottom && zoomButtons.top < r.bottom).toBe(false);
+    expect(r.left).toBeGreaterThanOrEqual(0);
+    expect(r.top).toBeGreaterThanOrEqual(0);
+    expect(r.right).toBeLessThanOrEqual(400);
+  }
+});
+
+it("regroupe plutôt qu'écarter quand le cadre est trop petit pour séparer les engins", () => {
+  const bounds = { left: 0, top: 0, right: 60, bottom: 50 };
+  const boxes = [box("a", 30, 46), box("b", 30, 46)];
+  const layout = layoutMarkers(boxes, { allowClusters: true, bounds });
+  expect(layout.clusters).toEqual([{ ids: ["a", "b"], x: 30, y: 46 }]);
+  expect(layout.offsets.size).toBe(0);
+});

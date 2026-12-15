@@ -56,6 +56,10 @@ const ITEMS: readonly Item[] = [
       const hrefs = await icons.evaluateAll((uses) => uses.map((u) => u.getAttribute("href") ?? ""));
       const kinds = [...new Set(hrefs.map((h) => h.split("#")[1]))].sort();
       notes.push(`${hrefs.length} marqueur(s), silhouettes : ${kinds.join(", ")}`);
+      // Chaque marqueur est placé par MapLibre (position absolue) : sinon il suit le flux de la page et n'est plus
+      // sur la position mesurée de l'engin.
+      const positions = await page.locator(".fleet-map button.fleet-marker").evaluateAll((markers) => markers.map((m) => getComputedStyle(m).position));
+      expect(new Set(positions)).toEqual(new Set(["absolute"]));
       await expect(page.getByText("émetteur simulé", { exact: false }).first()).toBeVisible();
     },
   },

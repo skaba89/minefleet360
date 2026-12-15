@@ -5,7 +5,7 @@ import { FleetMap, type MapVehicle } from "./FleetMap";
 
 // jsdom n'a pas de WebGL : MapLibre est simulé ; les marqueurs HTML (vrais boutons) sont rendus dans le conteneur.
 const calls = vi.hoisted(() => ({
-  setData: vi.fn(), fitBounds: vi.fn(), easeTo: vi.fn(), addProtocol: vi.fn(), positions: new Map<HTMLElement, [number, number]>(),
+  setData: vi.fn(), setLeaders: vi.fn(), fitBounds: vi.fn(), easeTo: vi.fn(), addProtocol: vi.fn(), positions: new Map<HTMLElement, [number, number]>(),
   offsets: new Map<HTMLElement, [number, number]>(), zoom: 6, handlers: new Map<string, (() => void)[]>(),
 }));
 vi.mock("maplibre-gl", () => {
@@ -23,13 +23,17 @@ vi.mock("maplibre-gl", () => {
     project([lng, lat]: [number, number]) {
       return { x: (lng + 180) * 1000, y: (90 - lat) * 1000 };
     }
+    unproject([x, y]: [number, number]) {
+      return { lng: x / 1000 - 180, lat: 90 - y / 1000 };
+    }
     getMaxZoom() {
       return 19;
     }
     addSource() {}
     addLayer() {}
-    getSource() {
-      return { setData: calls.setData };
+    getSource(id: string) {
+      // Les traits des engins écartés ont leur propre source : les zones restent observées par `setData`.
+      return { setData: id === "marker-leaders" ? calls.setLeaders : calls.setData };
     }
     fitBounds(...args: unknown[]) {
       calls.fitBounds(...args);
@@ -47,6 +51,8 @@ vi.mock("maplibre-gl", () => {
     lngLat = { lng: 0, lat: 0 };
     constructor(options: { element: HTMLElement }) {
       this.element = options.element;
+      // Comme MapLibre : la classe porte la position absolue du marqueur (maplibre-gl.css).
+      this.element.classList.add("maplibregl-marker");
     }
     setLngLat(value: [number, number]) {
       this.lngLat = { lng: value[0], lat: value[1] };
@@ -91,6 +97,7 @@ beforeEach(() => {
   calls.zoom = 6;
   calls.fitBounds.mockReset();
   calls.setData.mockReset();
+  calls.setLeaders.mockReset();
   calls.easeTo.mockReset();
   calls.addProtocol.mockReset();
 });
@@ -275,13 +282,18 @@ it("écarte deux engins superposés sans changer leur position mesurée, et le s
   expect(calls.positions.get(second)).toEqual([-12.9, 10.1]);
   const [ax, ay] = calls.offsets.get(first)!;
   const [bx, by] = calls.offsets.get(second)!;
-  // Centres séparés d'au moins la diagonale du marqueur (48 × 44 px) : aucune cible recouverte.
-  expect(Math.hypot(ax - bx, ay - by)).toBeGreaterThanOrEqual(Math.hypot(48, 44));
+  // Marqueurs de 48 × 44 px : séparés horizontalement ou verticalement, aucune cible recouverte.
+  expect(Math.abs(ax - bx) >= 48 || Math.abs(ay - by) >= 44).toBe(true);
   for (const marker of [first, second]) {
     expect(marker.className).toContain("fleet-marker--displaced");
     expect(marker.getAttribute("aria-label")).toMatch(/affiché à l'écart de sa position mesurée/);
-    expect(marker.querySelector(".fleet-marker-leader")).not.toBeNull();
   }
+  // Un trait par marqueur écarté, partant de la position mesurée, et un point sur cette position.
+  const leaders = calls.setLeaders.mock.calls.at(-1)![0] as { features: { geometry: { type: string; coordinates: unknown } }[] };
+  const lines = leaders.features.filter((f) => f.geometry.type === "LineString");
+  expect(lines).toHaveLength(2);
+  for (const line of lines) expect((line.geometry.coordinates as [number, number][])[0]).toEqual([-12.9, 10.1]);
+  expect(leaders.features.filter((f) => f.geometry.type === "Point").map((f) => f.geometry.coordinates)).toEqual([[-12.9, 10.1], [-12.9, 10.1]]);
   expect(screen.getByText(/Engins proches/)).toBeTruthy();
 });
 
@@ -290,7 +302,7 @@ it("n'écarte pas des engins éloignés et ne montre alors aucune mention d'éca
   const first = await screen.findByRole("button", { name: /CAM-01/ });
   expect(calls.offsets.get(first) ?? [0, 0]).toEqual([0, 0]);
   expect(first.className).not.toContain("fleet-marker--displaced");
-  expect(first.querySelector(".fleet-marker-leader")).toBeNull();
+  expect((calls.setLeaders.mock.calls.at(-1)![0] as { features: unknown[] }).features).toEqual([]);
   expect(first.getAttribute("aria-label")).not.toMatch(/écart/);
   expect(screen.queryByText(/Engins proches/)).toBeNull();
 });
@@ -335,4 +347,15 @@ it("recalcule la disposition après un zoom de la carte", async () => {
   } finally {
     map.project = original;
   }
+});
+
+it("garde la classe MapLibre de position absolue : le marqueur reste sur sa position mesurée", async () => {
+  const { rerender } = render(<FleetMap vehicles={[truck(), truck({ id: "v2", label: "CAM-02", latitude: 10.3 })]} selectedId={null} onSelect={vi.fn()} />);
+  const first = await screen.findByRole("button", { name: /CAM-01/ });
+  rerender(<FleetMap vehicles={[truck({ state: "offline", stateLabel: "Signal ancien" }), truck({ id: "v2", label: "CAM-02", latitude: 10.3 })]} selectedId="v1" onSelect={vi.fn()} />);
+  // Une réécriture de className retirait `maplibregl-marker` : le marqueur quittait sa position (flux de la page).
+  for (const marker of screen.getAllByRole("button", { name: /^CAM-0/ })) expect(marker.classList.contains("maplibregl-marker")).toBe(true);
+  expect(first.classList.contains("fleet-marker--offline")).toBe(true);
+  expect(first.classList.contains("fleet-marker--moving")).toBe(false);
+  expect(first.classList.contains("fleet-marker--selected")).toBe(true);
 });

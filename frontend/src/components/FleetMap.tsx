@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GpsSignalState } from "../lib/gpsSignal";
 import { createMap, reducedMotion } from "../lib/maplibre";
-import { layoutMarkers, type MarkerBox } from "../lib/markerLayout";
+import { layoutMarkers, type MarkerBox, type Rect } from "../lib/markerLayout";
 import { compass } from "../lib/replay";
 import { fleetIconHref, type FleetIconName } from "../lib/vehicleTypeIcon";
 
@@ -80,25 +80,19 @@ function markerTitle(v: MapVehicle): string {
   return `${v.label} · ${v.stateLabel} · ${v.speedText}${heading} · position mesurée ${v.recordedText}`;
 }
 
+/** Traits des marqueurs écartés : de la position mesurée (point) au centre du marqueur affiché, sous les marqueurs. */
+type LeaderFeature =
+  | { type: "Feature"; properties: Record<string, never>; geometry: { type: "LineString"; coordinates: [number, number][] } }
+  | { type: "Feature"; properties: Record<string, never>; geometry: { type: "Point"; coordinates: [number, number] } };
+
 /**
- * Trait du marqueur écarté vers sa position mesurée (point d'ancrage moins le décalage), terminé par un point.
- * Décoratif : la même information est dans le libellé accessible.
+ * Classes d'état du marqueur. Ne JAMAIS réécrire `className` : MapLibre y a mis `maplibregl-marker`
+ * (position absolue). Sans elle, les marqueurs se suivaient dans le flux de la page et chacun était décalé de la
+ * largeur des précédents : la carte n'affichait plus la position mesurée et les marqueurs se recouvraient.
  */
-function leaderFor(button: HTMLButtonElement, offset: [number, number] | undefined) {
-  let leader = button.querySelector<HTMLSpanElement>(":scope > .fleet-marker-leader");
-  const length = offset ? Math.hypot(offset[0], offset[1]) : 0;
-  if (length < 1) {
-    leader?.remove();
-    return;
-  }
-  if (!leader) {
-    leader = document.createElement("span");
-    leader.className = "fleet-marker-leader";
-    leader.setAttribute("aria-hidden", "true");
-  }
-  leader.style.width = `${length}px`;
-  leader.style.transform = `rotate(${Math.atan2(-offset![1], -offset![0])}rad)`;
-  button.appendChild(leader);
+function setStateClasses(button: HTMLElement, classes: string[]) {
+  for (const name of [...button.classList]) if (name.startsWith("fleet-")) button.classList.remove(name);
+  button.classList.add(...classes);
 }
 
 function geofenceData(geofences: MapGeofence[]) {
@@ -178,6 +172,10 @@ export function FleetMap({
           map.addSource("geofences", { type: "geojson", data: geofenceData([]) });
           map.addLayer({ id: "geofences-fill", type: "fill", source: "geofences", paint: { "fill-color": "#2f6fb0", "fill-opacity": 0.08 } });
           map.addLayer({ id: "geofences-line", type: "line", source: "geofences", paint: { "line-color": "#2f6fb0", "line-width": 1.5 } });
+          // Sous les marqueurs (HTML, toujours au-dessus du canevas) : le trait sort de derrière le marqueur écarté.
+          map.addSource("marker-leaders", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          map.addLayer({ id: "marker-leaders-line", type: "line", source: "marker-leaders", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#132338", "line-width": 2 } });
+          map.addLayer({ id: "marker-leaders-point", type: "circle", source: "marker-leaders", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 4, "circle-color": "#132338", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
           if (!cancelled) setReady(true);
         });
         mapRef.current = map;
@@ -223,7 +221,7 @@ export function FleetMap({
         entry.vehicle = v;
         glide(entry.marker, target);
       }
-      entry.button.className = `fleet-marker fleet-marker--${v.state}${v.id === selectedId ? " fleet-marker--selected" : ""}`;
+      setStateClasses(entry.button, ["fleet-marker", `fleet-marker--${v.state}`, ...(v.id === selectedId ? ["fleet-marker--selected"] : [])]);
       const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       icon.setAttribute("class", "fleet-marker-type-icon");
       icon.setAttribute("viewBox", "0 0 40 32");
@@ -286,14 +284,30 @@ export function FleetMap({
         height: Math.max(button.offsetHeight, MARKER_MIN_HEIGHT),
       });
     }
-    const layout = layoutMarkers(boxes, { allowClusters: map.getZoom() < map.getMaxZoom() - 0.5 });
+    // Cadre de la carte et boutons de zoom (pixels relatifs au conteneur) : rien d'écarté dehors ni dessous.
+    const frame = container.current?.getBoundingClientRect();
+    const bounds: Rect | undefined = frame && frame.width > 0 && frame.height > 0 ? { left: 0, top: 0, right: frame.width, bottom: frame.height } : undefined;
+    const obstacles: Rect[] = frame
+      ? Array.from(container.current!.querySelectorAll(".maplibregl-ctrl")).map((control) => {
+          const r = control.getBoundingClientRect();
+          return { left: r.left - frame.left, top: r.top - frame.top, right: r.right - frame.left, bottom: r.bottom - frame.top };
+        }).filter((r) => r.right > r.left && r.bottom > r.top)
+      : [];
+    const layout = layoutMarkers(boxes, { allowClusters: map.getZoom() < map.getMaxZoom() - 0.5, bounds, obstacles });
     const clustered = new Set(layout.clusters.flatMap((c) => c.ids));
+    const leaders: LeaderFeature[] = [];
     for (const [id, { marker, button, vehicle }] of markers.current) {
       const offset = layout.offsets.get(id);
       marker.setOffset(offset ?? [0, 0]);
       button.hidden = clustered.has(id);
       button.classList.toggle("fleet-marker--displaced", offset !== undefined);
-      leaderFor(button, offset);
+      if (offset) {
+        const box = boxes.find((b) => b.id === id)!;
+        const shown = map.unproject([box.x + offset[0], box.y + offset[1] - box.height / 2]);
+        const measured: [number, number] = [vehicle.longitude, vehicle.latitude];
+        leaders.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [measured, [shown.lng, shown.lat]] } });
+        leaders.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: measured } });
+      }
       const label = markerTitle(vehicle) + (offset ? DISPLACED_NOTE : "");
       button.title = label;
       button.setAttribute("aria-label", label);
@@ -323,7 +337,7 @@ export function FleetMap({
         entry.marker.setLngLat([lng, lat]);
       }
       const selected = selectedRef.current !== null && cluster.ids.includes(selectedRef.current);
-      entry.button.className = `fleet-marker fleet-cluster${selected ? " fleet-marker--selected" : ""}`;
+      setStateClasses(entry.button, ["fleet-marker", "fleet-cluster", ...(selected ? ["fleet-marker--selected"] : [])]);
       entry.button.textContent = String(members.length);
       const label = `${members.length} engins proches : ${members.map((v) => v.label).join(", ")} — zoomer sur ce groupe`;
       entry.button.title = label;
@@ -335,6 +349,7 @@ export function FleetMap({
         clusterMarkers.current.delete(key);
       }
     }
+    (map.getSource("marker-leaders") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: leaders });
     setSpread(layout.offsets.size > 0 || layout.clusters.length > 0);
   };
 
