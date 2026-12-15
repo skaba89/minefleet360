@@ -44,3 +44,41 @@ def test_wrong_scope_and_expired_assignment() -> None:
 
 def test_route_for_unselected_vehicle_is_ignored() -> None:
     assert recommend([facts(4)], [route(5, 60)]) == []
+
+
+def test_each_suggestion_is_explained_and_left_to_a_human() -> None:
+    """Lot 13 : raisons lisibles, issues des seuls faits utilisés ; aucune affectation automatique."""
+    near = replace(route(5, 61), position_recorded_at=NOW - timedelta(seconds=45))
+    result = recommend_from_pool(
+        [facts(4), facts(5)],
+        [route(4, 600), near],
+        tenant_id=TENANT,
+        site_id=SITE,
+        destination_id=DESTINATION,
+        now=NOW,
+    )
+    assert [item.assignment_id for item in result] == [UUID(int=5), UUID(int=4)]
+    assert result[0].reasons == (
+        "Affectation active sur ce site, sans blocage connu au calcul du vivier",
+        "Temps de trajet estimé : 2 min",
+        "Estimation du calculateur d'itinéraire, position relevée il y a 45 s",
+        "Temps d'inactivité non mesuré : aucun départage sur ce critère",
+        "Suggestion à valider par un régulateur : aucune affectation n'est créée",
+    )
+    assert "Temps de trajet estimé : 10 min" in result[1].reasons
+    assert all(item.requires_human_validation for item in result)
+    # Aucune raison ne qualifie une personne ni n'avance de faute.
+    words = " ".join(r for item in result for r in item.reasons).lower()
+    assert not {"faute", "conducteur", "sanction", "retard"} & set(words.replace(":", " ").split())
+
+
+def test_vehicle_already_on_site_is_said_plainly() -> None:
+    (only,) = recommend_from_pool(
+        [facts(4)],
+        [replace(route(4, 0), distance_m=0)],
+        tenant_id=TENANT,
+        site_id=SITE,
+        destination_id=DESTINATION,
+        now=NOW,
+    )
+    assert "Temps de trajet estimé : déjà sur place" in only.reasons
