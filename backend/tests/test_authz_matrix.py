@@ -73,6 +73,13 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
         "responsible_user_id": "00000000-0000-0000-0000-000000000098",
     },
     ("POST", "/gps/alerts/{gps_alert_id}/acknowledge"): {},
+    # Objectifs par site (lot 17) : retrait sans version antérieure → refus métier après l'autorisation.
+    ("POST", "/sites/{site_id}/objectives"): {
+        "indicator": "FUEL_DISTRIBUTED",
+        "action": "WITHDRAW",
+        "expected_version": 0,
+        "reason": "Tour RBAC",
+    },
     ("POST", "/iot/gateways/{gateway_id}/credentials"): {"expires_in_days": 1},
     ("POST", "/iot/wheel-bindings"): {
         "sensor_id": "00000000-0000-4000-8000-0000000000ab",
@@ -288,6 +295,10 @@ SAMPLE_QUERIES: dict[tuple[str, str], dict[str, str]] = {
         "end": "2026-12-02T00:00:00Z",
     },
     ("GET", "/vehicles/{vehicle_id}/gps/track"): {"purpose": "SECURITY"},
+    ("GET", "/sites/{site_id}/objectives/evaluation"): {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-02T00:00:00Z",
+    },
     ("GET", "/gps/geofence-events"): {"purpose": "SECURITY", "site_id": "{site_id}"},
     # Nœuds inconnus → aperçu explicite « indisponible » (200 found=false) ; fenêtre littérale valide.
     ("GET", "/sites/{site_id}/mining/revisions/{revision_id}/route-preview"): {

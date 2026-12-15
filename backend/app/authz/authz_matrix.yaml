@@ -1687,6 +1687,38 @@ permissions:
       - { method: GET, path: /data-quality/history/export, shape: collection, success: 200 }
     audit: { action: data_quality.history.export }
     grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
+  # Objectifs par site (FINAL99 P7, lot 17, docs/OBJECTIFS_SITES.md). La route est ouverte aux lecteurs d'au moins un
+  # indicateur du tableau de bord ; chaque objectif n'est rendu que si le compte lit SON indicateur sur le site
+  # (maintenance.reliability.read, dispatch.indicators.read, fuel.stock.read, cost.vehicle.read ; la productivité
+  # exige les deux premiers, comme son tonnage). Site hors portée : 404.
+  site.objective.read:
+    tranche: 2a
+    kind: read
+    site_bound: true
+    routes:
+      - { method: GET, path: "/sites/{site_id}/objectives", shape: item, success: 200 }
+      - { method: GET, path: "/sites/{site_id}/objectives/evaluation", shape: item, success: 200 }
+    grants:
+      TENANT_ADMIN: [TENANT]
+      DIRECTION: [TENANT]
+      OPS_MANAGER: [TENANT, SITE]
+      DISPATCHER: [SITE]
+      WORKSHOP_CHIEF: [TENANT, SITE]
+      FUEL_MANAGER: [SITE]
+      HSE: [TENANT, SITE]
+      FINANCE: [TENANT, SITE]
+      AUDITOR: [TENANT]
+  # Saisie d'une version (définition ou retrait), en ajout seul, jamais rétroactive. Exige en plus la lecture de
+  # l'indicateur visé sur le site : TENANT_ADMIN ne fixe aujourd'hui que le carburant distribué (seul indicateur
+  # qu'il lit), OPS_MANAGER tous ceux de sa portée.
+  site.objective.manage:
+    tranche: 2a
+    kind: create
+    site_bound: true
+    routes:
+      - { method: POST, path: "/sites/{site_id}/objectives", shape: item, success: 201 }
+    audit: { action: site.objective.create }
+    grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE] }
 
   # Industrial IoT registry: manufacturer labels are tenant-wide reference data.
   iot.registry.read:

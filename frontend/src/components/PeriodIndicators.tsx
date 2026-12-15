@@ -18,13 +18,20 @@ const STALE = 5 * 60_000;
  */
 interface Figure { value?: string; detail: string; raw?: number; unit?: string; digits?: number }
 interface State { isPending: boolean; isError: boolean }
-interface Tile { label: string; to: string; query: State; figure: () => Figure; before?: { query: State; figure: () => Figure } }
+type Objectives = Schemas["EvaluationOut"];
+type IndicatorCode = Schemas["IndicatorEvaluation"]["indicator"];
+interface Tile { label: string; to: string; query: State; figure: () => Figure; before?: { query: State; figure: () => Figure }; code?: IndicatorCode }
 
 const number = (value: number | string, digits = 1) =>
   Number(value).toLocaleString("fr-FR", { maximumFractionDigits: digits });
 
 const measure = (value: number | string, unit: string, detail: string, digits = 1): Figure =>
   ({ value: `${number(value, digits)} ${unit}`, detail, raw: Number(value), unit, digits });
+
+const signed = (value: number, digits: number) => {
+  const text = number(Math.abs(value), digits);
+  return Number(Math.abs(value).toFixed(digits)) === 0 ? text : `${value > 0 ? "+" : "−"}${text}`;
+};
 
 /** Écart entre deux périodes de même durée. Un fait, sans jugement : une hausse n'est ni bonne ni mauvaise en soi. */
 export function evolution(now: Figure, before: Figure): string {
@@ -34,16 +41,53 @@ export function evolution(now: Figure, before: Figure): string {
   if (now.raw === undefined || before.raw === undefined) return `Pas de comparaison, données incomplètes (${previous})`;
   if (now.unit !== before.unit) return `Pas de comparaison, unités différentes (${previous})`;
   const gap = now.raw - before.raw;
-  const signed = (value: number, digits: number) => {
-    const text = number(Math.abs(value), digits);
-    return Number(Math.abs(value).toFixed(digits)) === 0 ? text : `${value > 0 ? "+" : "−"}${text}`;
-  };
   const digits = now.digits ?? 1;
   // Un pourcentage s'écarte en points ; une référence nulle n'a pas d'évolution relative.
   if (now.unit === "%") return `${signed(gap, digits)} point(s) (${previous})`;
   const relative = before.raw > 0 ? `, ${signed((gap / before.raw) * 100, 1)} %` : "";
   return `${signed(gap, digits)} ${now.unit}${relative} (${previous})`;
 }
+
+/**
+ * Écart à l'objectif du site (docs/OBJECTIFS_SITES.md) : valeur, cible et écart, sans jugement ni couleur. Aucun
+ * écart si l'objectif a changé pendant la période, si la donnée manque, si les unités ou devises diffèrent, ou si
+ * l'objectif d'un total vaut pour une autre durée que la période affichée.
+ */
+export function objectiveLine(figure: Figure, evaluation: Objectives["indicators"][number] | undefined, days: number): string | null {
+  if (!evaluation) return null;
+  if (evaluation.status === "NOT_DEFINED") return "Objectif non défini";
+  const target = (v: Schemas["ObjectiveVersion"]) => {
+    const wish = v.direction === "DECREASE" ? "baisse souhaitée" : "hausse souhaitée";
+    return `${number(v.target_value ?? 0, 3)} ${v.unit}${v.period_days ? ` sur ${v.period_days} jours` : ""} (${wish})`;
+  };
+  const o = evaluation.objective;
+  if (evaluation.status === "CHANGED_DURING_PERIOD" || !o || o.target_value == null || !o.unit) {
+    // Pour information seulement : comparer la période entière à un objectif qui ne l'a pas couverte tromperait.
+    const last = evaluation.in_force_at_end;
+    const known = last && last.action === "DEFINE" ? ` (en vigueur à la fin : ${target(last)})` : "";
+    return `Objectif modifié pendant la période : pas d'écart${known}`;
+  }
+  const goal = `Objectif : ${target(o)}`;
+  if (o.period_days && o.period_days !== days) return `${goal} ; pas d'écart sur ${days} jours`;
+  if (figure.value === undefined) return `${goal} ; pas d'écart : donnée absente`;
+  if (figure.raw === undefined) return `${goal} ; pas d'écart : données incomplètes`;
+  if (figure.unit !== o.unit) return `${goal} ; pas d'écart : unités différentes`;
+  const digits = figure.digits ?? 1;
+  const gap = figure.raw - Number(o.target_value);
+  return `${goal} ; écart : ${signed(gap, digits)} ${o.unit === "%" ? "point(s)" : o.unit}`;
+}
+
+/** Tuiles qui ont un objectif possible (les autres, comme la qualité des données, n'en ont pas). */
+const OBJECTIVE_CODE: Record<string, IndicatorCode> = {
+  "Disponibilité technique": "TECHNICAL_AVAILABILITY",
+  "Temps moyen entre pannes": "MTBF",
+  "Délai de remise en service": "MTTR",
+  "Utilisation des engins": "UTILIZATION",
+  "Productivité": "PRODUCTIVITY",
+  "Temps de rotation": "CYCLE_TIME",
+  "Carburant distribué": "FUEL_DISTRIBUTED",
+  "Coût d'exploitation": "OPERATING_COST",
+};
 
 export function costFigure(sites: Schemas["SiteCost"][]): Figure {
   const currencies = new Set(sites.flatMap((s) => (s.currency ? [s.currency] : [])));
@@ -126,6 +170,8 @@ export function PeriodIndicators() {
     costs: can(me.grants, "cost.vehicle.read", siteId),
   };
   const canQuality = can(me.grants, "supervision.quality.read", siteId);
+  // Objectifs : par site seulement ; le serveur ne rend que ceux des indicateurs que le compte lit.
+  const canObjectives = can(me.grants, "site.objective.read", siteId);
   const length = days * 86_400_000;
   const now = usePeriod({ from: iso(end - length), to: iso(end) }, allowed, true);
   // Lue seulement à la demande : elle double le nombre de calculs.
@@ -136,9 +182,16 @@ export function PeriodIndicators() {
     queryFn: () => read("/data-quality/report", { query: { site_id: siteId, period_days: days } }),
   });
 
+  const objectives = useQuery({
+    staleTime: STALE, retry: false, enabled: canObjectives && siteId != null,
+    queryKey: ["period-indicators", "objectives", me.workspace_code, me.user_account_id, siteId, end, days],
+    queryFn: () => read("/sites/{site_id}/objectives/evaluation", { path: { site_id: siteId! }, query: { from: iso(end - length), to: iso(end) } }),
+  });
+  const evaluations = new Map((objectives.data?.indicators ?? []).map((i) => [i.indicator, i]));
+
   const tiles: Tile[] = [];
   const add = <K extends keyof typeof allowed>(name: K, label: string, to: string, figure: (data: (typeof now)[K]["data"]) => Figure) =>
-    tiles.push({ label, to, query: now[name], figure: () => figure(now[name].data), before: { query: before[name], figure: () => figure(before[name].data) } });
+    tiles.push({ label, to, query: now[name], figure: () => figure(now[name].data), before: { query: before[name], figure: () => figure(before[name].data) }, code: OBJECTIVE_CODE[label] });
   if (allowed.reliability) {
     for (const [label, figure] of RELIABILITY) add("reliability", label, "/atelier/fiabilite", (data) => figure(data?.totals));
     // Le serveur ne livre le tonnage qu'aux comptes autorisés à lire les indicateurs dispatch.
@@ -170,6 +223,12 @@ export function PeriodIndicators() {
             Du {formatDateTime(iso(end - length), me.timezone)} au {formatDateTime(iso(end), me.timezone)}
             {compare && `, comparé aux ${days} jours précédents`}.
           </p>
+          {canObjectives && (
+            <p className="muted small">
+              {siteId == null ? "Les objectifs se fixent par site : choisissez un site pour les voir. " : objectives.isError ? "Objectifs indisponibles : lecture en échec. " : ""}
+              <Link to="/objectifs-sites">Objectifs par site</Link>
+            </p>
+          )}
         </div>
         <label>
           Période
@@ -182,11 +241,13 @@ export function PeriodIndicators() {
         </label>
       </div>
       <div className="dashboard-metrics">
-        {tiles.map(({ label, to, query, figure, before: past }) => {
+        {tiles.map(({ label, to, query, figure, before: past, code }) => {
           const shown: Figure = query.isPending ? { detail: "Chargement…" } : query.isError ? { detail: "Indisponible : lecture en échec" } : figure();
+          const goal = code && !query.isPending && !query.isError ? objectiveLine(shown, evaluations.get(code), days) : null;
           return (
             <Link className="metric-card" key={label} to={to}>
               <div><span>{label}</span><strong>{shown.value ?? "—"}</strong><small>{shown.detail}</small>
+                {goal && <small>{goal}</small>}
                 {compare && !query.isPending && !query.isError && <small className="evolution">{!past ? "Constat actuel, sans comparaison" : past.query.isPending ? "Comparaison en cours…" : past.query.isError ? "Période précédente indisponible" : evolution(figure(), past.figure())}</small>}
               </div>
             </Link>

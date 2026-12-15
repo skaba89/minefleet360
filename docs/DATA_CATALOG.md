@@ -2,7 +2,7 @@
 
 > Généré par `scripts/gen_data_catalog.py` (base et `docs/data_catalog.yaml`). Ne pas modifier.
 
-120 tables : 112 isolées par société (RLS forcée), 8 communes, 38 protégées contre la modification par un trigger.
+121 tables : 113 isolées par société (RLS forcée), 8 communes, 39 protégées contre la modification par un trigger.
 
 Ce classement est technique. Il ne vaut pas avis juridique : la revue par un juriste reste à faire.
 
@@ -69,6 +69,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 - `mining_vehicle_profile` : `justification`
 - `mission` : `status_reason`, `notes`
 - `mission_event` : `reason`
+- `site_objective` : `reason`
 - `spare_part_purchase_order` : `supplier_name`
 - `spare_part_replenishment` : `decision_note`
 - `subcontractor` : `legal_name`, `status_reason`, `notes`
@@ -300,3 +301,9 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 |---|---|---|---|
 | `data_quality_result` | oui | oui | — |
 | `data_quality_run` | oui | oui | `requested_by` |
+
+### Objectifs par site
+
+| Table | Isolée | Modification bloquée par trigger | Liens vers une personne |
+|---|---|---|---|
+| `site_objective` | oui | oui | `created_by` |

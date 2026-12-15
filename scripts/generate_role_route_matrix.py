@@ -390,6 +390,8 @@ DETAIL_ROUTE_PERMISSIONS: dict[str, list[str]] = {
     "/hse/:incidentId": ["hse.incident.read", "hse.incident.report"],
     "/hse/inspections/:inspectionId": ["hse.inspection.read", "hse.inspection.perform"],
     "/pneus/:tyreId": ["maintenance.tyre.read"],
+    # Sans entrée de menu (Layout.tsx hors du lot 17) : lien depuis le tableau de bord.
+    "/objectifs-sites": ["site.objective.read"],
     "/mon-compte/securite": [],  # page personnelle : tout compte authentifié (aucune permission)
     "/mon-compte/sessions": ["identity.session.revoke_own"],  # révocation volontaire des sessions
     "*": [],  # 404 UI : toute session authentifiée (garde Protected)

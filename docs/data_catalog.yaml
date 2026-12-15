@@ -18,6 +18,7 @@ domains:
   juridique: Juridique, assurance et sous-traitance
   couts: Coûts et tarifs
   qualite: Qualité des données
+  objectifs: Objectifs par site
 retention:
   - 'Positions GPS (`fleet_gps_position`) : 180 jours par défaut (`MF_GPS_RETENTION_DAYS`), seulement quand `minefleet purge-gps --apply` est exécutée.'
   - 'Positions GPS en quarantaine (`fleet_gps_quarantined_position`) et positions des alertes (`gps_alert`) : **aucune purge**. Elles survivent à la purge des positions.'
@@ -313,6 +314,10 @@ tables:
   site_location:
     domain: organisation
     business: [code, name, kind]
+  site_objective:
+    domain: objectifs
+    free_text: [reason]
+    business: [indicator, action, unit, direction]
   spare_part:
     domain: atelier
     business: [code, name, unit]

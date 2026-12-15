@@ -7,6 +7,7 @@ import { AdminIndex, AdminLayout, AuditAdminPage, SitesAdminPage, UsersAdminPage
 import { AssignmentsPage } from "./pages/AssignmentsPage";
 import { ControlTowerPage } from "./pages/ControlTowerPage";
 import { DataQualityPage } from "./pages/DataQualityPage";
+import { SiteObjectivesPage } from "./pages/SiteObjectivesPage";
 import { MissionDetailPage } from "./pages/MissionDetailPage";
 import { MissionsPage } from "./pages/MissionsPage";
 import { ReliabilityPage } from "./pages/ReliabilityPage";
@@ -116,6 +117,7 @@ export function App() {
           <Route path="mine" element={<MiningReadinessPage />} />
           <Route path="indicateurs" element={<IndicatorsPage />} />
           <Route path="qualite-donnees" element={<DataQualityPage />} />
+          <Route path="objectifs-sites" element={<SiteObjectivesPage />} />
           <Route path="mes-saisies" element={<MyEntriesPage />} />
           <Route path="mon-compte/securite" element={<SecurityPage />} />
           <Route path="mon-compte/sessions" element={<SessionsPage />} />
