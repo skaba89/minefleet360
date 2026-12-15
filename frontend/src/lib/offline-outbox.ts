@@ -19,6 +19,11 @@ export interface OutboxEntry {
   errorMessage?: string;
   /** Prochaine tentative autorisée (ms epoch) après une erreur transitoire. */
   retryAt?: number | null;
+  /**
+   * Délai accordé quand `retryAt` a été fixé (backoff ou `Retry-After`, en ms). Une échéance plus lointaine que ce
+   * délai trahit une horloge d'appareil reculée depuis : elle n'est plus fiable et ne bloque pas la file.
+   */
+  retryDelayMs?: number | null;
   /** Accusé de réception serveur : présent seulement après une réponse 2xx. */
   serverId?: string;
   serverReference?: string;

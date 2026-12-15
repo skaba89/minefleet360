@@ -10,7 +10,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.db import new_session
+from app.core.db import new_detached_session
 from app.core.tenancy import set_tenant_context
 from app.fleet.gps_binding_lookup import resolve_gps_binding
 from app.fleet.gps_contract import GpsPosition
@@ -47,7 +47,8 @@ def ingest_gps_atomically(
         # rollback du refus ne l'annule pas et une panne de trace ne masque
         # jamais le refus contractuel. La séquence anti-rejeu n'avance pas.
         try:
-            with new_session() as quarantine_db:
+            # Pool distinct : la requête détient déjà sa connexion (voir new_detached_session).
+            with new_detached_session() as quarantine_db:
                 set_tenant_context(quarantine_db, tenant_id)
                 quarantine_future_position(
                     quarantine_db,

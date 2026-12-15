@@ -141,6 +141,70 @@ propriétaire certain reste attribuée à son auteur enregistré ; aucun compte 
   brouillons seront supprimés de cet appareil ; celles des autres comptes y restent. » Test :
   `frontend/src/components/Layout.test.tsx`.
 
+## Synchronisation PWA : service worker, mise à jour de version, file d'envoi (lot 15, FINAL99 phase 7)
+
+Qualification faite **en émulation uniquement** : Vitest (worker de production `public/sw.js` exécuté dans un
+environnement simulé, file IndexedDB factice `offlineTestIndexedDb.ts`, client API réel avec `fetch` simulé) et
+Playwright `e2e-field` (Chromium bureau et émulation « Pixel 7 », vrai service worker, build de production servi par
+`vite preview`). Aucun Android physique n'a été utilisé.
+
+### Défauts reproduits sur `6a7969ed` puis corrigés
+
+| Défaut | Avant | Après | Preuve |
+| --- | --- | --- | --- |
+| Shell hors ligne jamais rafraîchi après la première installation | le worker clonait la réponse de navigation **après** l'avoir rendue à la page (corps déjà lu : `clone()` échoue en silence) et `sw.js` ne changeait jamais : un démarrage sans réseau exécutait le code de la **toute première** version installée sur l'appareil | une version complète ouverte en ligne devient le shell du prochain démarrage hors ligne ; `minefleet-shell-v2` purge l'ancien cache à l'activation | `serviceWorker.test.ts`, `e2e-field/sw-update-offline.spec.ts` (échouent sur `6a7969ed` dans Chromium réel) |
+| Fichiers chargés par la page jamais gardés (images importées par le code) | même clone tardif | copie prise avant de rendre la réponse | `serviceWorker.test.ts` |
+| Serveur indisponible (502/503/504, par exemple pendant un déploiement) | la page d'erreur était affichée : saisies locales inaccessibles | le shell en cache est servi ; une 404 reste la réponse du serveur | `serviceWorker.test.ts` |
+| Horloge de l'appareil reculée (correction au retour du réseau, réglage manuel) | une échéance de rejeu calculée avec l'ancienne heure figeait **toute** la file du compte aussi longtemps que l'écart (un jour d'avance = un jour de blocage) | le délai accordé (`retryDelayMs`) est mémorisé avec l'échéance ; s'il reste plus que ce délai, l'heure a reculé : l'envoi est retenté tout de suite, avec la même clé | `hseOfflineSync.clock.test.ts`, `offlineSyncResilience.test.ts` |
+
+Le shell n'est remplacé que par une version **complète** : un script de l'application et chacun de ses fichiers
+téléchargés pour de bon (une page HTML servie en 200 à la place d'un fichier, ou une page qui n'est pas le shell, ne
+compte pas). Une mise à jour interrompue garde donc le shell précédent.
+
+### Garanties testées (émulation)
+
+| Sujet | Garantie | Tests |
+| --- | --- | --- |
+| Données authentifiées | aucune requête `/api/` (lecture, preuve photo, mutation, navigation directe) n'est servie ni conservée par le worker ; le cache ne contient que le shell statique, donc rien de propre à un compte après une déconnexion ou un changement de compte ; l'API répond déjà `Cache-Control: no-store` par défaut | `serviceWorker.test.ts`, `e2e-smoke/login.spec.ts` |
+| Cycle de vie | installation tout ou rien (shell ou fichier injoignable : l'ancien worker reste) ; activation immédiate et purge des caches précédents ; le worker n'accède jamais à IndexedDB (une saisie en attente traverse une mise à jour du worker) | `serviceWorker.test.ts` |
+| Déclencheurs | retour du réseau : envoi immédiat sans attendre la minuterie ; puis vérification toutes les 15 s ; écran de saisie ouvert : il garde la main | `OfflineQueueStatus.test.tsx` |
+| Idempotence | la même `Idempotency-Key` (= identifiant d'opération) part à chaque rejeu jusqu'à l'accusé de réception | `offlineSyncResilience.test.ts`, `hseOfflineSync.test.ts` |
+| Délais | backoff borné (60 s) et `Retry-After` respectés quand l'horloge avance normalement ; délai mémorisé dans la file | `hseOfflineSync.clock.test.ts`, `offlineSyncResilience.test.ts`, `hseOfflineSync.test.ts` |
+| Ordre | une erreur transitoire arrête la passe (ordre de saisie conservé) ; les saisies suivantes repartent dans l'ordre après correction de l'heure | `hseOfflineSync.clock.test.ts`, `hseOfflineSync.test.ts` |
+| Plusieurs onglets | verrou Web Locks exclusif par compte ; sans Web Locks, aucun envoi | `hseOfflineSync.test.ts`, `e2e-field/hse-offline.spec.ts` |
+| Stockage plein | une saisie qui ne peut pas être enregistrée est refusée (jamais avalée) et la file existante reste intacte ; un accusé reçu mais impossible à noter laisse la saisie à envoyer, rejouée ensuite avec la même clé (aucun doublon) | `offlineSyncResilience.test.ts` |
+| Schéma IndexedDB | une saisie en attente traverse la réouverture par une nouvelle version du code ; une base ouverte par une version plus récente (retour arrière) refuse l'écriture au lieu de l'avaler ; montée v1 → v2 avec quarantaine | `offlineSyncResilience.test.ts`, `offlineSharedDevice.test.ts` |
+
+### À vérifier sur un Android réel
+
+- Démarrage hors ligne après une mise à jour : application installée (écran d'accueil), mise en veille prolongée,
+  redémarrage du téléphone, puis ouverture sans réseau.
+- Éviction du stockage par le système (stockage presque plein, application peu utilisée) : Cache Storage et
+  IndexedDB peuvent être effacés par Android ; `navigator.storage.persist()` n'est pas demandé aujourd'hui.
+- Quota réel de stockage plein : le refus d'enregistrer doit être visible pour l'agent.
+- Correction d'heure réelle (réseau opérateur, réglage manuel) pendant qu'une saisie attend.
+- Minuteries suspendues en arrière-plan : la reprise de l'envoi au retour au premier plan (au plus 15 s ici, en
+  émulation).
+- Portail captif ou réseau « lie-fi » : en HTTPS, un portail ne peut pas se faire passer pour l'origine ; le
+  comportement réel du navigateur reste à observer.
+
+### Limites et décisions pour le propriétaire
+
+- **Rétention mesurée à l'horloge de l'appareil.** À l'expiration de session, une saisie non enregistrée dont la date
+  de saisie (heure de l'appareil) dépasse 7 jours est supprimée. Un appareil dont l'heure était très en retard au
+  moment de la saisie, puis corrigée, peut ainsi perdre une saisie récente. Non corrigé (règle de rétention #990) :
+  décision à prendre (par exemple, ne jamais purger une saisie jamais tentée, ou mesurer l'âge depuis la dernière
+  tentative).
+- `Retry-After` en date HTTP est converti avec l'heure de l'appareil ; l'API envoie des secondes, seul un
+  intermédiaire pourrait envoyer une date.
+- Un onglet resté ouvert sur une version antérieure au lot 14 (IndexedDB v1) ne peut plus écrire une fois la base
+  montée en v2 par un autre onglet : l'enregistrement échoue au lieu de réussir en apparence ; recharger l'onglet.
+  Le défaut de shell corrigé ici faisait aussi démarrer hors ligne une version ancienne : les appareils restés hors
+  ligne depuis le déploiement ne recevront le nouveau worker qu'à leur prochaine ouverture en ligne.
+- Retour arrière d'un déploiement : ne jamais livrer un code dont la version IndexedDB est inférieure à celle déjà
+  ouverte sur les appareils (la file deviendrait inaccessible jusqu'à une nouvelle mise à jour).
+- Aucune route, aucun en-tête ni aucune migration serveur n'ont changé ; aucun n'est nécessaire pour ces garanties.
+
 ## Hors périmètre
 
 La synchronisation GPS en arrière-plan, les mutations financières, la modification hors ligne de stocks quantifiés et les résolutions automatiques de conflits ne font pas partie de ce premier lot.

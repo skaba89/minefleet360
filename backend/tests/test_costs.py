@@ -10,10 +10,18 @@ from tests.test_fuel_pumps import _assigned_vehicle_and_driver, _tank
 
 
 def _work_order_with_labour(
-    client: TestClient, api: Api, t: TenantFixture, ops: dict[str, str], vehicle: str, minutes: int
+    client: TestClient,
+    api: Api,
+    t: TenantFixture,
+    ops: dict[str, str],
+    vehicle: str,
+    minutes: int,
+    *,
+    site: str = "MINE",
+    performed_on: date | None = None,
 ) -> str:
     chief = api.user(t, "WORKSHOP_CHIEF")
-    mechanic = api.user(t, "MECHANIC", "SITE", "MINE")
+    mechanic = api.user(t, "MECHANIC", "SITE", site)
     order = client.post(
         f"{API}/work-orders",
         headers=ops,
@@ -33,7 +41,7 @@ def _work_order_with_labour(
     labour = client.post(
         f"{url}/labour",
         headers=mechanic.headers,
-        json={"minutes": minutes, "performed_on": date.today().isoformat()},
+        json={"minutes": minutes, "performed_on": (performed_on or date.today()).isoformat()},
     )
     assert labour.status_code == 201, labour.text
     return str(oid)

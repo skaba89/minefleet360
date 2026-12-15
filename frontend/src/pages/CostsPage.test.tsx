@@ -93,3 +93,34 @@ it("la finance gère les taux horaires", async () => {
   expect(await screen.findByRole("region", { name: "Taux horaires de main-d'œuvre" })).toBeTruthy();
   client.clear();
 });
+
+it("présente le coût unitaire d'un total partiel comme un minimum", async () => {
+  const [first] = report.vehicles;
+  const partial = {
+    ...report,
+    vehicles: [{ ...first!, total: "1300000.00", total_status: "PARTIAL", cost_per_km: "2600.00", cost_per_mission: "650000.00", missions: 2 }],
+  };
+  vi.mocked(read).mockImplementation((async (path: string) => (path.startsWith("/contract-tariffs") ? [] : path === "/finance/revenue" ? { contracts: [], sites: [] } : partial)) as never);
+  const client = show();
+  expect(await screen.findByText(/^\/ km : 2\s600\sGNF \(minimum\)$/)).toBeTruthy();
+  expect(screen.getByText(/^\/ mission : 650\s000\sGNF \(minimum\)$/)).toBeTruthy();
+  expect(screen.getByText(/^\/ tonne : —$/)).toBeTruthy();
+  client.clear();
+});
+
+it("n'affiche pas un tonnage nul à qui ne lit pas les indicateurs dispatch", async () => {
+  grants = [{ role_code: "WORKSHOP_CHIEF", scope_type: "TENANT", site_id: null }];
+  const client = show();
+  const row = (await screen.findByText("CAM-COUTEUX")).closest("tr")!;
+  expect(row.textContent).toContain("tonnage non autorisé");
+  expect(row.textContent).not.toMatch(/0\s?t ·/);
+  client.clear();
+});
+
+it("affiche le tonnage mesuré à qui lit les indicateurs dispatch", async () => {
+  const client = show();
+  const row = (await screen.findByText("CAM-COUTEUX")).closest("tr")!;
+  expect(row.textContent).toContain("0 t ·");
+  expect(row.textContent).not.toContain("tonnage non autorisé");
+  client.clear();
+});

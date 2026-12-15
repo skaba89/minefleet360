@@ -5,6 +5,9 @@
 Elles donnent des ordres de grandeur et des tendances, pas une garantie de production. Aucune prise en charge
 d'une flotte de 1 000 engins n'est revendiquée tant qu'elle n'a pas été mesurée (voir §4).
 
+Suite au 15 décembre 2026 : parcours d'exploitation, connexion, écriture, ingestion GPS et trois défauts sous
+concurrence corrigés, voir [`PERFORMANCE_HTTP_LOCAL_2026-12.md`](PERFORMANCE_HTTP_LOCAL_2026-12.md).
+
 Reproduire : `minefleet demo seed --profile <p> --parallel …`, lancer l'API locale, puis
 `python scripts/perf_demo.py --accounts <fichier> --label <p> --api http://127.0.0.1:8000`.
 
