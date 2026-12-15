@@ -39,14 +39,26 @@ from app.organization.models import Site
 from app.seed import _Actor, _user_id
 
 LOCAL_API = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$")
-# Cycle d'un aller-retour (minutes) : route vers le chargement, chargement, route chargée, déchargement.
-LEGS: tuple[tuple[float, tuple[float, float], tuple[float, float]], ...] = (
-    (14.0, LOAD, LOAD),
-    (22.0, LOAD, DUMP),
-    (6.0, DUMP, DUMP),
-    (20.0, DUMP, LOAD),
+Leg = tuple[float, tuple[float, float], tuple[float, float]]
+# Cycle d'un aller-retour (minutes) : attente et chargement, route chargée (~31 km/h), attente au pont-bascule
+# et déchargement, retour à vide (~36 km/h). Piste de 7,2 km : vitesses fictives mais plausibles pour une
+# piste minière limitée à 40 km/h (limite DEMO posée par `demo seed`, voir gps.DEMO_SPEED_LIMIT_KMH).
+LEGS: tuple[Leg, ...] = (
+    (22.0, LOAD, LOAD),
+    (14.0, LOAD, DUMP),
+    (14.0, DUMP, DUMP),
+    (12.0, DUMP, LOAD),
+)
+# Un engin sur trois rentre à vide trop vite (~48 km/h pendant 9 min) : l'alerte « Excès de vitesse » du
+# moteur d'alertes réel s'ouvre puis se referme. Même durée de cycle : les rotations restent alignées.
+FAST_LEGS: tuple[Leg, ...] = (
+    (22.0, LOAD, LOAD),
+    (14.0, LOAD, DUMP),
+    (17.0, DUMP, DUMP),
+    (9.0, DUMP, LOAD),
 )
 CYCLE = sum(minutes for minutes, _, _ in LEGS)
+assert sum(minutes for minutes, _, _ in FAST_LEGS) == CYCLE
 
 Sender = Callable[[str, bytes], int]
 
@@ -60,6 +72,7 @@ class Emitter:
     device_id: str
     phase_min: float
     active_from: datetime
+    legs: tuple[Leg, ...] = LEGS
     sequence: int = 0
     last: tuple[float, float] | None = None
 
@@ -75,7 +88,7 @@ class FeedReport:
 def position(e: Emitter, now: datetime, start: datetime) -> tuple[float, float, float]:
     """Position sur le cycle chargement ↔ déchargement à l'instant `now` (lat, lon, vitesse km/h)."""
     t = ((now - start).total_seconds() / 60 + e.phase_min) % CYCLE
-    for minutes, origin, dest in LEGS:
+    for minutes, origin, dest in e.legs:
         if t <= minutes:
             f = t / minutes
             east = origin[0] + (dest[0] - origin[0]) * f
@@ -153,6 +166,7 @@ def prepare(settings: Settings | None = None) -> list[Emitter]:
                     device_id,
                     phase_min=(index * 11.0) % CYCLE,
                     active_from=out.active_from,
+                    legs=FAST_LEGS if index % 3 == 1 else LEGS,
                 )
             )
     return emitters
