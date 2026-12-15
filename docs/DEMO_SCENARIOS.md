@@ -26,8 +26,11 @@ Les scénarios marqués « à venir » dépendent de données non générées da
 | S16 | Pneus | workshop-chief, mechanic.boke-mine | 6 pneus par camion, un pneu réformé | Pneus → filtrer « Mis au rebut » ; inspecter un pneu monté | Historique de pose/dépose ; usure et pression enregistrées |
 | S17 | Inspection avant poste non conforme | dispatcher.boke-mine | checklist « avant poste » ; inspection freins non conforme (jour 5) | HSE → Inspections → filtrer « Non conforme » | Point critique en défaut, engin désigné |
 | S13 | Géolocalisation et zones | auditor (ou ops-manager) | traceurs, zones, positions des rotations | Véhicules → DEMO-CAM-002 → Historique de trajet, finalité « Analyse d'exploitation », veille | Tracé, distance, entrée/sortie de l'aire de chargement puis entrée en aire de déchargement et arrêt du signal (mission bloquée) ; consultation journalisée |
-| S18 | Flotte en mouvement | auditor | `demo live-feed` lancé | Flotte GPS | Camions « En mouvement » (≈ 31 km/h chargés, ≈ 36 km/h à vide) ou « À l'arrêt » sur les aires ; engin immobilisé sans signal ; mention « émetteur simulé » |
+| S18 | Flotte en mouvement | auditor | `demo live-feed` lancé ; balise `DEMO-BAL-…` à l'arrêt au parc pour chaque engin sans mission | Flotte GPS | Camions « En mouvement » (≈ 31 km/h chargés, ≈ 36 km/h à vide) ou « À l'arrêt » sur les aires ; pelles, chargeuses, bouteurs, citernes, bus et véhicules légers à l'arrêt au parc, chacun avec sa silhouette ; engin immobilisé sans signal ; mention « émetteur simulé » |
 | S20 | Excès de vitesse | ops-manager (ou auditor) | limite fictive de 40 km/h posée sur chaque site ; `demo live-feed` lancé : un camion sur trois rentre à vide à ≈ 48 km/h pendant 9 min par cycle de 62 min | Alertes GPS, filtre « Excès de vitesse » | Alerte ouverte avec vitesse maximale et limite, refermée quand le camion repasse sous la limite ; aucune alerte dans l'historique chargé ; aucune décision automatique (pas de sanction, pas d'immobilisation) |
+| S21 | Temps de rotation | ops-manager | rotations pesées des 14 derniers jours | Indicateurs, section « Temps de rotation par trajet » | Durée habituelle (médiane) par trajet et nombre de rotations inhabituelles |
+| S22 | Contrat fictif | direction | un contrat fictif par site, « approbation simulée » | Contrats & assurances | Contrat `DEMO-CT-…` « APPROVED », titre « contrat fictif, approbation simulée », aucun justificatif déposé (aucune analyse prétendue) |
+| S23 | Tour de contrôle | ops-manager | `demo live-feed` lancé | Tour de contrôle | L'excès de vitesse en cours apparaît (source GPS, engin désigné) ; il en sort une fois pris en compte |
 | S14 | Hors ligne, préventif | — | à venir | — | — |
 
 État de vérification :
@@ -38,6 +41,12 @@ Les scénarios marqués « à venir » dépendent de données non générées da
   chargement (S13), panne ouverte à l'atelier (S1/S8), incident critique et inspection non conforme (S9, S17),
   conducteur sans accès au parc (S10), refus inter-sociétés (S11) ;
 - vérifiés par `demo verify` et `tests/test_demo_seed.py` : S7 (quatre yeux), S9 (`HSE_ACTIONS_PENDING`), S10, S11 ;
+- S18, S20, S22, S23 : vérifiés le 15 décembre 2026 par `tests/test_demo_seed.py` (API réelle, profil `qa`) :
+  vitesses de piste, limite posée sur les seuls sites DEMO, ouverture, présence dans la tour de contrôle, fermeture,
+  prise en compte et historique de l'alerte, aucune action automatique, historique chargé sans excès ; approbation
+  simulée impossible pour une société réelle, en production et pour l'auteur du brouillon. Écrans capturés à 390,
+  768 et 1440 px par `frontend/e2e-demo/demo-gallery.spec.ts` (voir `docs/qa/UI_GALLERY.md`, dont l'écart
+  d'accessibilité des marqueurs superposés sur la flotte GPS) ;
 - S2, S4, S5, S7, S8, S9, S15, S16 : saisies rejouées dans un navigateur le 14 décembre 2026 sur une instance
   DEMO (société `demo-or-hg`, version `86301f86`) ; répétition ponctuelle, hors CI (les parcours de la CI
   restent en lecture seule).

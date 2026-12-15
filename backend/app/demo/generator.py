@@ -155,6 +155,8 @@ class _TenantBuilder(ValuationMixin, GpsMixin, ContractsMixin):
         self.actors: dict[tuple[str, str | None], _Actor] = {}
         self.user_ids: dict[tuple[str, str | None], uuid.UUID] = {}
         self.haulers: list[dict[str, Any]] = []
+        # Engins de chantier et véhicules de service (sans mission de transport) : balise GPS au parc.
+        self.parked: list[dict[str, Any]] = []
         self.tanks: dict[str, uuid.UUID] = {}
         self.fuel_level: dict[str, Decimal] = {}
         self.capacity = Decimal("120000")
@@ -322,6 +324,10 @@ class _TenantBuilder(ValuationMixin, GpsMixin, ContractsMixin):
                             "meter": Decimal(self.rng.randint(4_000, 18_000)),
                         }
                     )
+                else:
+                    self.parked.append(
+                        {"vehicle_id": vehicle.vehicle_id, "fleet_number": fleet_number, "site": site}
+                    )
 
     def _new_driver(
         self, site: str, number: int, expiry: date, category_id: uuid.UUID, license_cat: str
@@ -483,6 +489,19 @@ class _TenantBuilder(ValuationMixin, GpsMixin, ContractsMixin):
         ("DEPARTED", "ARRIVED_LOADING", "LOADED"),
         ("DEPARTED", "ARRIVED_LOADING", "LOADED", "ARRIVED_UNLOADING"),
     )
+    # Minutes écoulées avant chaque événement d'une mission en cours, mêmes plages que les rotations de
+    # l'historique (`_mission`) : la route chargée (7,2 km) dure au moins 20 min, soit au plus ~24 km/h.
+    # Une plage unique de 8 à 20 min faisait parcourir la piste à plus de 50 km/h, au-delà de la limite
+    # DEMO de 40 km/h : faux excès de vitesse dans l'historique chargé.
+    LIVE_STEP_MINUTES: dict[str, tuple[int, int]] = {
+        "DEPARTED": (8, 20),
+        "ARRIVED_LOADING": (12, 25),
+        "LOADED": (6, 15),
+        "ARRIVED_UNLOADING": (20, 45),
+    }
+    # Décalage entre deux départs, borné : la dernière mission en cours se termine avant l'instant présent
+    # quel que soit le nombre d'engins (profils standard et large), sans position ni événement futur.
+    LIVE_STAGGER_SLOTS = 4
 
     def live_day(self, live_start: datetime) -> None:
         """Missions en cours (chargement, route chargée, déchargement) et une mission planifiée.
@@ -491,7 +510,7 @@ class _TenantBuilder(ValuationMixin, GpsMixin, ContractsMixin):
         blocked = {0 if len(self.haulers) < 2 else 1, len(self.haulers) - 1}
         eligible = [h for i, h in enumerate(self.haulers) if i not in blocked]
         for n, hauler in enumerate(eligible):
-            begin = live_start + timedelta(minutes=7 * n)
+            begin = live_start + timedelta(minutes=7 * (n % self.LIVE_STAGGER_SLOTS))
             if n == len(eligible) - 1 and n > 0:
                 self._start_mission(hauler, begin + timedelta(hours=4), steps=())
                 self.report.add("missions_planned")
@@ -523,7 +542,7 @@ class _TenantBuilder(ValuationMixin, GpsMixin, ContractsMixin):
         t, version = begin, mission.row_version
         timeline: list[tuple[str, datetime]] = []
         for kind in steps:
-            t += timedelta(minutes=self.rng.randint(8, 20))
+            t += timedelta(minutes=self.rng.randint(*self.LIVE_STEP_MINUTES[kind]))
             timeline.append((kind, t))
             self.at(t + timedelta(seconds=5))
             version = _call(
@@ -852,6 +871,7 @@ def _build_tenant_unsafe(
     builder.build(platform)
     builder.simulate()
     builder.live_day(live_start)
+    builder.gps_beacons(live_start)
     return report
 
 

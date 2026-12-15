@@ -1,0 +1,141 @@
+# Présentation privée du 22 décembre 2026 — conduite et état de vérification
+
+Rédigé le 15 décembre 2026 (FINAL99 Phase 7, lots 01 et 03). Ce document ne décrit que ce qui a été
+**exécuté** ; chaque étape porte l'une des trois mentions « vérifié le … » (avec la source), « non vérifié » ou
+« absent ». Toutes les sociétés, personnes, opérations, positions GPS, vitesses, limites, tarifs et approbations
+de contrat montrés sont **fictifs** : aucune de ces valeurs n'est une valeur métier approuvée, aucune position
+n'est présentée comme physique.
+
+Répétitions : **20 décembre — à faire** ; **21 décembre — à faire**. Ni l'une ni l'autre n'a eu lieu à la date
+de rédaction.
+
+## Sources de vérification
+
+| Repère | Ce qui a été exécuté le 15 décembre 2026 |
+|---|---|
+| T | `backend/tests/test_demo_seed.py`, API réelle, profil `qa` : 27 tests réussis |
+| V | `minefleet demo verify` sur une base dédiée chargée par `demo seed --profile small --seed 42` : 41/41 |
+| G | `frontend/e2e-demo/demo-gallery.spec.ts` à 390, 768 et 1440 px, `demo live-feed` lancé (voir `docs/qa/UI_GALLERY.md`) |
+| CI | job `demo-journeys` (`frontend/e2e-demo/parcours-demo.spec.ts`, profil `qa`, lecture seule), réussi sur `cedd11c` le 15 décembre 2026 |
+
+## Les 24 étapes
+
+| # | Étape | Compte | Écran | État |
+|---|---|---|---|---|
+| 1 | Connexion à un espace DEMO | ops-manager, direction, finance | `/connexion` | vérifié le 15 décembre 2026 (G, CI) |
+| 2 | Tableau de bord et point critique | direction | `/` | vérifié le 15 décembre 2026 (CI) |
+| 3 | Tour de contrôle : signaux du moment | ops-manager | `/tour-de-controle` | vérifié le 15 décembre 2026 (T, G) |
+| 4 | Activité du jour : missions en cours (S0) | dispatcher.boke-mine | `/missions` | vérifié le 15 décembre 2026 (CI) |
+| 5 | Parc : engin immobilisé par une panne (S1) | ops-manager | `/vehicules` | vérifié le 15 décembre 2026 (CI : panne ouverte à l'atelier) ; filtre « Immobilisé » non rejoué |
+| 6 | Flotte GPS en mouvement, silhouettes (S18) | ops-manager ou auditor | `/flotte-gps` | vérifié le 15 décembre 2026 (T, G) — écart d'accessibilité des marqueurs superposés, voir « Risques » |
+| 7 | Historique de trajet et zones (S13) | auditor | fiche véhicule → Historique de trajet | vérifié le 15 décembre 2026 (CI : entrée en aire de chargement) |
+| 8 | Ouverture d'une alerte « Excès de vitesse » (S20) | ops-manager | `/flotte-gps/alertes` | vérifié le 15 décembre 2026 (T, G : DEMO-CAM-005, 48.1 km/h pour 40.0 km/h) |
+| 9 | Prise en compte, clôture, historique de l'alerte | ops-manager | `/flotte-gps/alertes` | vérifié le 15 décembre 2026 (T, par l'API) ; clic « Prendre en compte » à l'écran non rejoué |
+| 10 | Mission terminée et rotations pesées (S3) | dispatcher.boke-mine | `/missions/<id>` | vérifié le 15 décembre 2026 (CI) |
+| 11 | Temps de rotation par trajet (S21) | ops-manager | `/indicateurs` | vérifié le 15 décembre 2026 (G : section affichée) ; valeurs non contrôlées |
+| 12 | Mission bloquée puis reprise (S4) | dispatcher.boffa-port | `/missions` | non vérifié |
+| 13 | Pesée en mode dégradé approuvée (S5) | ops-manager | `/pesees` | non vérifié |
+| 14 | Indicateurs de production (S6) | direction | `/indicateurs` | vérifié le 15 décembre 2026 (CI, V) |
+| 15 | Contrat fictif, approbation simulée (S22) | direction | `/juridique` | vérifié le 15 décembre 2026 (T, G) |
+| 16 | Revenus et marges, livraison non pesée (S19) | finance | `/couts`, bas de page | vérifié le 15 décembre 2026 (G, capture relue : BOFFA-PORT « Partiel (minimum) », pesée dégradée exclue) |
+| 17 | Coût complet par engin (S12) | finance | `/couts` | vérifié le 15 décembre 2026 (CI, G) |
+| 18 | Carburant : distribution à quatre yeux (S7) | fuel-manager.boke-mine puis ops-manager | `/carburant` | vérifié le 15 décembre 2026 pour la règle (V) ; saisie à l'écran non vérifiée |
+| 19 | Panne et ordre de travail jusqu'à clôture (S8) | workshop-chief, mechanic.boffa-port | `/atelier` | non vérifié (seul l'OT ouvert est vu par la CI) |
+| 20 | Incident HSE, action corrective, inspection non conforme (S9, S17) | dispatcher.boke-mine puis hse | `/hse` | vérifié le 15 décembre 2026 pour l'affichage (CI) et `HSE_ACTIONS_PENDING` (V) ; enchaînement à l'écran non vérifié |
+| 21 | Smart Wheel Safety, capteur simulé | ops-manager de `fictif-transport` | `/iot` | vérifié le 15 décembre 2026 (G, hors espaces DEMO) ; capteurs Smart Wheel dans les espaces `demo-…` : **absent** |
+| 22 | Qualité des données, synthèse sans IA | ops-manager | `/qualite-donnees` | vérifié le 15 décembre 2026 (G : « Texte calculé par l'application, sans intelligence artificielle. ») |
+| 23 | Rôles et isolation (S2, S10, S11) | driver.boke-mine ; ops-manager sur `demo-tlm` | `/vehicules`, `/connexion` | vérifié le 15 décembre 2026 pour S10 et S11 (CI, V) ; refus `DRIVER_LICENSE_EXPIRED` (S2) non vérifié |
+| 24 | Réseau dégradé : dernière position connue | ops-manager | `/flotte-gps`, réseau coupé | vérifié le 15 décembre 2026 (G) ; préventif hors ligne (S14) : **absent** |
+
+Les étapes 12, 13, 19 et les saisies des étapes 18, 20 et 23 ont été rejouées le 14 décembre 2026 sur une autre
+instance (`DEMO_SCENARIOS.md`), pas dans ce lot : elles restent « non vérifiées » ici et sont à rejouer aux
+répétitions.
+
+Absents (aucune route créée dans ce lot) : écran « Dispatching » distinct (fonction portée par Missions et
+Affectations) ; capteurs Smart Wheel dans les espaces DEMO (seul `fictif-transport` en a, simulés) ; revue des
+roues alimentée (elle ne lit que des mesures `PHYSICAL`, il n'y en a aucune) ; maintenance préventive hors ligne
+(S14) ; silhouettes moto, grue et fourgon (aucune catégorie d'engin correspondante sans migration : 11 des
+15 catégories sont utilisées, 10 silhouettes distinctes à l'écran).
+
+## Guide de navigation
+
+1. Avant la séance (au moins 15 minutes) : base dédiée chargée et `minefleet demo verify` à 41/41 ; lancer
+   `minefleet demo live-feed --api-url <API> --interval 15 --duration 120`. Le premier excès de vitesse s'ouvre
+   environ 9 minutes après le lancement (observé deux fois le 15 décembre). Le flux réémet aussi, à l'arrêt, les
+   engins garés.
+2. Ouvrir l'URL de l'instance, espace `demo-bauxite`. Bandeau « Espace de démonstration … » visible sur chaque
+   page : le montrer en ouverture.
+3. Ordre conseillé : étapes 1 → 3 (tour de contrôle), 6 → 9 (GPS et alerte), 4, 10, 11, 14 (exploitation et
+   production), 15 → 17 (contrats, revenus, coûts), 18 → 20, 22, 23, 24. L'étape 21 se fait dans l'espace
+   `fictif-transport`, dans une autre fenêtre de navigation.
+4. Dire à voix haute, à l'étape 8, que la limite de 40 km/h et les vitesses sont fictives : la page des alertes
+   ne le rappelle pas elle-même (seul le bandeau global le fait).
+5. Ne jamais dire qu'un contrat a été signé ou qu'un justificatif a été analysé : aucun document n'est déposé
+   (« Aucun justificatif déposé pour ce contrat. »), l'approbation est simulée.
+
+## Comptes de démonstration par rôle
+
+Mots de passe : uniquement dans le fichier produit par `minefleet demo seed --credentials-out` (mode 600),
+transmis par canal sûr puis supprimé ; à renouveler par `minefleet demo reset-credentials`. Aucun mot de passe
+ici.
+
+| Rôle | Espace `demo-bauxite` (sites BOKE-MINE, BOFFA-PORT) | Utilisé aux étapes |
+|---|---|---|
+| DIRECTION | `direction@demo-bauxite.example.com` | 1, 2, 14, 15 |
+| OPS_MANAGER | `ops-manager@demo-bauxite.example.com` | 1, 3, 5, 6, 8, 9, 11, 13, 18, 22, 24 |
+| FINANCE | `finance@demo-bauxite.example.com` | 16, 17 |
+| AUDITOR | `auditor@demo-bauxite.example.com` | 6, 7 |
+| DISPATCHER | `dispatcher.boke-mine@…`, `dispatcher.boffa-port@…` | 4, 10, 12, 20 |
+| FUEL_MANAGER | `fuel-manager.boke-mine@…` | 18 |
+| WORKSHOP_CHIEF / MECHANIC | `workshop-chief@…`, `mechanic.boffa-port@…` | 19 |
+| HSE | `hse@…` | 20 |
+| DRIVER | `driver.boke-mine@…` | 23 |
+| TENANT_ADMIN | `admin@demo-bauxite.example.com` | paramétrage, si demandé |
+
+Mêmes rôles dans `demo-or-hg` (site SIGUIRI-MINE) et `demo-tlm` (sites KAMSAR-DEPOT, CONAKRY-ATELIER), sur le
+modèle `<rôle>@<espace>.example.com` ou `<rôle>.<site>@<espace>.example.com`. Étape 21 : compte OPS_MANAGER de
+`fictif-transport` (sortie de `minefleet seed-fictif`).
+
+## Parcours sans passerelle IA
+
+La passerelle IA est coupée par défaut (`MF_AI_GATEWAY_ENABLED=false`, `docs/AI_GATEWAY.md`) et aucun échange
+réel n'a jamais eu lieu. Toute la présentation se fait sans elle : le seul usage, « Rédiger une synthèse » sur
+Qualité des données, affiche alors le texte calculé par l'application (étape 22, vérifié). Ne pas activer la
+passerelle pour la séance (activation soumise à l'accord du propriétaire).
+
+## Parcours en réseau dégradé
+
+- Flotte GPS : à la coupure, la carte et la liste gardent la dernière position connue avec le message « hors
+  connexion : dernière position connue, non actualisée » (étape 24, vérifié à trois largeurs).
+- Si l'API devient injoignable : ne pas improviser de saisie ; passer aux captures de la galerie réalisées la
+  veille sur la même instance (à produire à la répétition du 21 décembre ; ne jamais les diffuser).
+- Si `demo live-feed` s'arrête : les camions passent en « Signal ancien » après quelques minutes ; le relancer
+  (aucun effet sur les données chargées). Une alerte ouverte se referme dès que le camion repasse sous la limite.
+
+## Retour à un candidat stable
+
+1. Arrêter `demo live-feed`.
+2. Revenir au code candidat (ci-dessous), migrations `alembic upgrade head` (tête 0110, aucune migration dans ce
+   lot).
+3. Recréer la base dédiée, `minefleet create-platform-admin`, `minefleet demo seed --profile small --seed 42`
+   (4 à 8 minutes mesurées le 15 décembre), `minefleet seed-fictif`, `minefleet seed-fictif-galerie`, puis
+   `minefleet demo verify` : 41/41 attendu.
+4. Relancer API, interface et `demo live-feed`, attendre l'ouverture de l'alerte.
+
+## Candidat proposé
+
+- **Proposé** : la tête de la branche `feature/final99-p7-demo-qualif` une fois ses 9 contrôles CI réussis et
+  la PR acceptée par le propriétaire. Le SHA exact et l'état des contrôles sont reportés dans la PR (un fichier
+  ne peut pas contenir le SHA du commit qui le crée).
+- **Repli** : `cedd11c` (`main`, #1002), 9 contrôles CI réussis le 15 décembre 2026. Défauts connus sur ce repli :
+  engins sans mission absents de la carte, risque latent
+  d'excès de vitesse fictif dans l'historique chargé selon la graine, approbation simulée non liée à la base
+  DEMO ni au principe des quatre yeux (corrigés dans la branche proposée).
+
+## Risques pour la séance
+
+- Accessibilité : sur `/flotte-gps`, deux engins proches superposent leurs marqueurs (axe « target-size »,
+  sérieux, à 390 et 1440 px) ; défaut du composant de carte, non corrigé.
+- Valeurs fictives (limite de 40 km/h, tarifs à la tonne) : à présenter comme telles, oralement.
+- Les répétitions des 20 et 21 décembre restent à faire ; aucune étape « non vérifiée » ne doit être montrée sans
+  avoir été rejouée à ces répétitions.
