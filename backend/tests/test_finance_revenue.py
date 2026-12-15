@@ -1,11 +1,14 @@
 """Revenus par contrat (tarif × quantité mesurée) et marge par site (contrôle de gestion, tranche 3)."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
+from app.core.config import get_settings
 from app.finance.revenue import margin_reliability
 from tests.conftest import API, Api
 from tests.test_assignment import World, w  # noqa: F401  (fixture w)
@@ -230,3 +233,96 @@ def test_site_margin_carries_its_reliability(client: TestClient, w: World, api: 
     (site,) = [s for s in _report(client, finance)["sites"] if s["site_id"] == str(w.t.sites["S1"])]
     assert (site["margin_status"], site["margin_bound"]) == ("PARTIAL", "AT_LEAST")
     assert site["revenue_status"] == "PARTIAL"  # jamais « complet » quand une mission n'a pas de contrat
+
+
+def _paper_ticket_yesterday(client: TestClient, w: World, mission_id: str) -> None:  # noqa: F811
+    """Ticket papier de la veille (chargement à 23 h, fin de mission après minuit) : posé en base.
+
+    L'API borne l'antidatage d'une pesée au chargement, enregistré « maintenant » dans ces tests : le ticket
+    est inséré directement, cohérent avec sa rotation (contrôlé par tg_weighing_ticket_guard).
+    """
+    bridge = _weighbridge(client, w)
+    engine = create_engine(get_settings().database_url(), pool_size=1, max_overflow=0)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(w.t.tenant_id)})
+            conn.execute(
+                text(
+                    "INSERT INTO weighing_ticket (tenant_id, site_id, mission_id, rotation_id, "
+                    "vehicle_id, weighbridge_location_id, ticket_number, source, weighed_at, gross_kg, "
+                    "tare_kg, recorded_by) SELECT r.tenant_id, m.site_id, r.mission_id, r.rotation_id, "
+                    "r.vehicle_id, :bridge, :number, 'WEIGHBRIDGE', now() - interval '1 day', 52000, 18000, "
+                    ":who "
+                    "FROM rotation r JOIN mission m ON m.mission_id = r.mission_id WHERE r.mission_id = :m"
+                ),
+                {
+                    "bridge": bridge,
+                    "number": f"P-{uuid.uuid4().hex[:8]}",
+                    "who": str(w.ops.user_id),
+                    "m": mission_id,
+                },
+            )
+    finally:
+        engine.dispose()
+
+
+def _amended(client: TestClient, w: World, api: Api, before: str, after: str) -> str:  # noqa: F811
+    """Contrat dont le mode de tarification change aujourd'hui (avenant) : `before`, puis `after`."""
+    prices = {"TONNE": "25000.0000", "MISSION": "500000.0000"}
+    contract = _billable(client, w, api, {"basis": before, "unit_price": prices[before]})
+    finance = api.user(w.t, "FINANCE")
+    body = {
+        "contract_id": contract,
+        "basis": after,
+        "unit_price": prices[after],
+        "currency": "GNF",
+        "valid_from": datetime.now(UTC).date().isoformat(),
+    }
+    resp = client.post(f"{API}/contract-tariffs", headers=finance.headers, json=body)
+    assert resp.status_code == 201, resp.text
+    return contract
+
+
+def test_a_mission_is_never_billed_twice_when_the_tariff_basis_changes(
+    client: TestClient,
+    w: World,  # noqa: F811
+    api: Api,
+) -> None:
+    """Défaut reproduit sur cedd11c : pesée sous un tarif à la tonne (veille), fin sous un forfait.
+
+    Avant correction, la même mission rapportait 34 t × 25 000 + 500 000 = 1 350 000 GNF, statut « complet » :
+    double facturation. Aucun mode n'est choisi à la place du métier : la mission n'est pas valorisée,
+    et c'est signalé.
+    """
+    contract = _amended(client, w, api, "TONNE", "MISSION")
+    mid = _trip(client, w, contract)  # livrée et terminée aujourd'hui, sans pesée par l'API
+    _paper_ticket_yesterday(client, w, mid)
+    (row,) = [
+        c
+        for c in _report(client, api.user(w.t, "FINANCE").headers)["contracts"]
+        if c["contract_id"] == contract
+    ]
+    assert row["amount"] is None and row["status"] == "INSUFFICIENT", row
+    assert row["tonnes"] == "34.000" and row["missions_completed"] == 1
+    assert any("mode de tarification changé" in m for m in row["missing"]), row["missing"]
+
+
+def test_a_mission_is_never_silently_unbilled_when_the_tariff_basis_changes(
+    client: TestClient,
+    w: World,  # noqa: F811
+    api: Api,
+) -> None:
+    """Défaut reproduit sur cedd11c : pesée sous un forfait (veille), fin sous un tarif à la tonne.
+
+    Avant correction, aucun des deux faits n'était valorisé et le contrat sortait « complet », sans motif.
+    """
+    contract = _amended(client, w, api, "MISSION", "TONNE")
+    mid = _trip(client, w, contract)
+    _paper_ticket_yesterday(client, w, mid)
+    (row,) = [
+        c
+        for c in _report(client, api.user(w.t, "FINANCE").headers)["contracts"]
+        if c["contract_id"] == contract
+    ]
+    assert row["status"] != "COMPLETE" and row["amount"] is None, row
+    assert any("mode de tarification changé" in m for m in row["missing"]), row["missing"]
