@@ -30,6 +30,9 @@ Dénominateurs (définitions communes : `docs/INDICATORS.md`) : km et heures = p
 de la période, coupée à chaque remise à zéro ; tonnes = pesées valides des rotations terminées, à la date de
 déchargement ; missions = missions terminées dans la période. Un coût unitaire n'est affiché que si une dépense est
 enregistrée, si le total n'est pas « Données insuffisantes » et si le dénominateur est positif.
+Coût par tonne : seulement si toutes les rotations terminées de la période ont une pesée valide, et seulement
+pour qui lit aussi les indicateurs dispatch du site. Règles complètes et cas « non calculable » :
+`docs/COUTS_UNITAIRES.md`.
 
 ## API et autorisations
 

@@ -18,13 +18,20 @@ Méthodes :
 Dénominateurs (docs/INDICATORS.md, mêmes définitions que la fiabilité et les indicateurs dispatch) : km et
 heures = progression des compteurs entre relevés de la période, coupée à chaque remise à zéro ; tonnes =
 pesées valides des rotations terminées, à la date de déchargement ; missions terminées. Sans aucune dépense
-enregistrée, aucun coût unitaire n'est donné : il est inconnu, pas nul.
+enregistrée, aucun coût unitaire n'est donné : il est inconnu, pas nul. Règles détaillées et cas « non
+calculable » : docs/COUTS_UNITAIRES.md.
+- Une journée de main-d'œuvre appartient à la période qui contient son minuit UTC (aucun double compte entre
+  deux périodes contiguës, quelle que soit l'heure de coupure).
+- Tonnage visible seulement avec `dispatch.indicators.read` sur le site de l'engin (même règle que la
+  fiabilité) ; sinon tonnes à 0 et coût par tonne absent.
+- Coût par tonne absent si une rotation terminée de la période n'a pas de pesée valide (en attente, annulée
+  ou absente) : un tonnage non mesuré n'est pas un tonnage nul.
 """
 
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import pairwise
 from typing import Any, Literal
@@ -33,8 +40,9 @@ from pydantic import BaseModel
 from sqlalchemy import and_, exists, func, select
 
 from app.authz.dependencies import Authorized
+from app.authz.principal import evaluate
 from app.costs.models import LabourRate
-from app.dispatch.contracts import measured_loads
+from app.dispatch.contracts import measured_loads, rotations_without_valid_weighing
 from app.dispatch.models import Mission, MissionEvent
 from app.fleet.contracts import metered_progress
 from app.fleet.models import Vehicle, VehicleMeterReading
@@ -157,6 +165,20 @@ def _ratio(total: Decimal | None, status: Status, quantity: Decimal) -> Decimal 
     return (total / quantity).quantize(CENT)
 
 
+def _labour_days(start: datetime, end: datetime) -> tuple[date, date]:
+    """Journées [première, après-dernière) dont le minuit UTC tombe dans [start, end).
+
+    Bornes à minuit UTC : [start.date(), end.date()). Une borne en cours de journée rattache la journée à la
+    période qui contient son minuit : deux périodes contiguës ne comptent jamais deux fois la même journée.
+    """
+
+    def first_day_from(instant: datetime) -> date:
+        utc = instant.astimezone(UTC)
+        return utc.date() if utc.time() == datetime.min.time() else utc.date() + timedelta(days=1)
+
+    return first_day_from(start), first_day_from(end)
+
+
 def _fuel_prices(
     auth: Authorized, tank_ids: set[uuid.UUID], end: datetime
 ) -> dict[uuid.UUID, tuple[Decimal, str] | None]:
@@ -276,16 +298,15 @@ def vehicle_costs(
 
     # Main-d'œuvre : minutes de la période × taux en vigueur (dates de saisie incluses dans [début, fin)).
     rates = list(db.execute(select(LabourRate)).scalars())
-    last_day = end.date() if end.time() != datetime.min.time() else None
-    day_filter = (
-        WorkOrderLabour.performed_on <= last_day
-        if last_day is not None
-        else WorkOrderLabour.performed_on < end.date()
-    )
+    first_day, after_day = _labour_days(start, end)
     for vid, site_id, minutes, day in db.execute(
         select(WorkOrder.vehicle_id, WorkOrder.site_id, WorkOrderLabour.minutes, WorkOrderLabour.performed_on)
         .join(WorkOrder, WorkOrder.work_order_id == WorkOrderLabour.work_order_id)
-        .where(WorkOrder.vehicle_id.in_(ids), WorkOrderLabour.performed_on >= start.date(), day_filter)
+        .where(
+            WorkOrder.vehicle_id.in_(ids),
+            WorkOrderLabour.performed_on >= first_day,
+            WorkOrderLabour.performed_on < after_day,
+        )
     ).all():
         acc = labour[vid]
         acc.activity = True
@@ -352,7 +373,15 @@ def vehicle_costs(
         .order_by(VehicleMeterReading.read_at, VehicleMeterReading.recorded_at)
     ).all():
         meters[(vid, kind)].append((value, reset_reason))
-    loads = measured_loads(db, ids, start, end)
+    # Tonnage : seulement là où l'appelant lit aussi les indicateurs dispatch (même règle que la fiabilité).
+    tonnage_scope = evaluate(auth.principal, "dispatch.indicators.read")
+    tonnage_ids = (
+        set()
+        if tonnage_scope is None
+        else {v.vehicle_id for v in vehicles if tonnage_scope.covers_site(v.site_id)}
+    )
+    loads = measured_loads(db, tonnage_ids, start, end)
+    unmeasured = rotations_without_valid_weighing(db, tonnage_ids, start, end)
     missions = dict(
         db.execute(
             select(Mission.vehicle_id, func.count(func.distinct(Mission.mission_id)))
@@ -411,7 +440,8 @@ def vehicle_costs(
                 missions=count,
                 cost_per_km=_ratio(unit_total, status, km),
                 cost_per_hour=_ratio(unit_total, status, hours),
-                cost_per_tonne=_ratio(unit_total, status, weight),
+                # Tonnage incomplet (rotation sans pesée valide) : un minimum de tonnes, pas un dénominateur.
+                cost_per_tonne=None if unmeasured.get(v.vehicle_id) else _ratio(unit_total, status, weight),
                 cost_per_mission=_ratio(unit_total, status, Decimal(count)),
             )
         )
