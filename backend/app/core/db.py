@@ -24,6 +24,17 @@ class Base(DeclarativeBase):
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
 
+# Délais bornés du moteur applicatif (ST-85, docs/ops/RUNBOOK_RESILIENCE.md). Valeurs techniques À VALIDER
+# en recette sous charge réelle ; à déplacer dans Settings (config.py, fichier transversal) le cas échéant.
+# Établissement de connexion : sans ce délai, psycopg attend 130 s un serveur muet ; la sonde /ready
+# (12 s) conclut alors à une panne réseau et chaque requête immobilise un thread plus de deux minutes.
+DB_CONNECT_TIMEOUT_SECONDS = 5
+# Durée maximale d'une instruction SQL : au-delà, PostgreSQL l'annule (57014 → 503 SERVICE_BUSY).
+# Aucune requête ne doit tenir une connexion sans limite (docs/STRATEGIE_QUALITE_CI.md).
+DB_STATEMENT_TIMEOUT_MS = 30_000
+# Attente d'une connexion libre du pool (défaut SQLAlchemy, rendu explicite et testé).
+DB_POOL_TIMEOUT_SECONDS = 30
+
 
 def get_engine() -> Engine:
     global _engine, _session_factory
@@ -38,8 +49,11 @@ def get_engine() -> Engine:
                 # JIT coupé : la compilation, refaite à chaque appel, coûtait 3,5 s sur 3,9 s à la Tour de
                 # contrôle pour 0,4 s de lecture (même document).
                 "options": f"-c lock_timeout={settings.db_lock_timeout_ms}"
-                " -c plan_cache_mode=force_custom_plan -c jit=off"
+                f" -c statement_timeout={DB_STATEMENT_TIMEOUT_MS}"
+                " -c plan_cache_mode=force_custom_plan -c jit=off",
+                "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS,
             },
+            pool_timeout=DB_POOL_TIMEOUT_SECONDS,
             pool_pre_ping=True,
             hide_parameters=True,  # jamais de valeur (PII) dans les messages d'exception (SEC1B-01)
             pool_reset_on_return="rollback",
