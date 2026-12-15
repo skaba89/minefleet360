@@ -22,6 +22,24 @@ const KIND: Record<string, string> = {
   [WEIGHING_TICKET_ENDPOINT]: "Ticket de pesée",
 };
 
+/** Nature d'une saisie seule, sans aucun texte saisi (mode hors ligne non authentifié, quarantaine). */
+export function endpointKind(endpoint: string | null): string {
+  if (endpoint === HSE_INCIDENT_ENDPOINT) return "Incident HSE";
+  return (endpoint && KIND[endpoint]) || "Saisie";
+}
+
+/**
+ * Titre sans texte libre : pour un incident, sa nature et sa catégorie seulement (le titre saisi peut décrire des
+ * faits ou des personnes) ; pour les autres saisies, le libellé local construit par l'application (checklist,
+ * numéro de mission, cuve…), qui ne contient rien de rédigé par l'agent.
+ */
+export function entryTitleWithoutFreeText(entry: OutboxEntry): string {
+  if (entry.endpoint === HSE_INCIDENT_ENDPOINT) {
+    return `Incident HSE — ${label(HSE_CATEGORY, entry.payload.category as string | undefined)}`;
+  }
+  return entryTitle(entry);
+}
+
 export function entryTitle(entry: OutboxEntry): string {
   if (entry.endpoint === HSE_INCIDENT_ENDPOINT) {
     return `${String(entry.payload.title ?? "Incident")} — ${label(HSE_CATEGORY, entry.payload.category as string | undefined)}`;

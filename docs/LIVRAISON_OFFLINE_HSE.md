@@ -40,7 +40,8 @@ ouverte avec du réseau, la file part toutes les 15 secondes, même si l'agent a
 fermé, rien ne part : il faut rouvrir l'application. Un refus n'est jamais résolu automatiquement ni écrasé : l'agent
 relit sa saisie, la refait si nécessaire, puis la retire après confirmation.
 
-Appareil partagé : l'expiration de session d'un compte efface les saisies des autres comptes, comme avant.
+Appareil partagé : corrigé par le lot 14 (FINAL99 phase 7) ; l'expiration ou la déconnexion d'un compte ne touche plus
+les saisies des autres comptes. Politique complète : `docs/OFFLINE_FIELD_ACCEPTANCE.md`, section « Tablettes partagées ».
 
 ## Sécurité et données locales
 
@@ -49,8 +50,9 @@ Appareil partagé : l'expiration de session d'un compte efface les saisies des a
 - **Changement assumé vs PR #296** : à l'**expiration** de session, les déclarations *en attente* du compte qui
   expire sont conservées (une purge totale détruirait des déclarations de sécurité), ainsi que les saisies *refusées*
   (FINAL99 P07-B) : leur contenu reste lisible pour être ressaisi. Tout le reste est purgé, et tout ce qui dépasse
-  7 jours ; l'écran annonce cette date. La **déconnexion volontaire** purge toujours tout, après un avertissement listant les
-  déclarations non envoyées.
+  7 jours ; l'écran annonce cette date. La **déconnexion volontaire** purge toutes les saisies **du compte qui se
+  déconnecte**, après un avertissement listant ses déclarations non envoyées ; depuis le lot 14, celles des autres comptes
+  de l'appareil restent en place (voir « Tablettes partagées » dans `docs/OFFLINE_FIELD_ACCEPTANCE.md`).
 - Profil terrain (`localStorage`) : espace, identifiant de compte, nom affiché, fuseau, sites où le compte peut
   déclarer. Pas d'e-mail ni de jeton. Supprimé à la déconnexion volontaire. Il ne donne aucun accès serveur.
 

@@ -35,6 +35,7 @@ describe("envoi d'une opération hors ligne vers sa route", () => {
       method: "POST",
       body: { site_id: "site-1" },
       idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      asUser: "user-a",
     });
   });
 
@@ -64,6 +65,7 @@ describe("envoi d'une opération hors ligne vers sa route", () => {
       method: "POST",
       body: { meter_kind: "ODOMETER_KM", value: 1050.5, read_at: "2026-11-16T05:00:00Z" },
       idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      asUser: "user-a",
     });
   });
 
@@ -84,6 +86,7 @@ describe("envoi d'une opération hors ligne vers sa route", () => {
       method: "POST",
       body: breakdown.payload,
       idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      asUser: "user-a",
     });
   });
 
@@ -104,7 +107,7 @@ describe("envoi d'une opération hors ligne vers sa route", () => {
     };
     const ack = await defaultSyncDeps.send(step);
     expect(ack.id).toBe("33333333-3333-4333-8333-333333333333");
-    expect(request).toHaveBeenNthCalledWith(1, "/missions/33333333-3333-4333-8333-333333333333", { method: "GET" });
+    expect(request).toHaveBeenNthCalledWith(1, "/missions/33333333-3333-4333-8333-333333333333", { method: "GET", asUser: "user-a" });
     expect(request).toHaveBeenNthCalledWith(2, "/missions/33333333-3333-4333-8333-333333333333/events", {
       method: "POST",
       body: {
@@ -115,6 +118,7 @@ describe("envoi d'une opération hors ligne vers sa route", () => {
         expected_vehicle_assignment_id: "44444444-4444-4444-8444-444444444444",
       },
       ifMatch: '"7"',
+      asUser: "user-a",
     });
   });
 
@@ -143,6 +147,7 @@ describe("envoi d'une opération hors ligne vers sa route", () => {
       method: "POST",
       body: issue.payload,
       idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      asUser: "user-a",
     });
   });
 
@@ -172,6 +177,7 @@ describe("envoi d'une opération hors ligne vers sa route", () => {
       method: "POST",
       body: ticket.payload,
       idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      asUser: "user-a",
     });
   });
 
