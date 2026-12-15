@@ -45,7 +45,10 @@ pourcentage. Aucun écart n'est affiché si l'une des périodes manque de donné
 devise change ; une référence nulle ne donne pas de pourcentage. L'écran ne dit pas si une hausse est bonne ou mauvaise.
 La qualité des données contrôle l'état présent : elle n'est pas comparée ici ; son historique a sa propre
 comparaison ([DATA_QUALITY.md](DATA_QUALITY.md)). Les mois, trimestres et années civils, de
-durées inégales, et les objectifs ne sont pas proposés. Les données sont arrêtées aux cinq dernières minutes rondes.
+durées inégales, ne sont pas proposés. Les données sont arrêtées aux cinq dernières minutes rondes.
+
+**Objectifs par site** (lot 17) : saisis par un responsable, jamais proposés ; avec un site choisi, chaque tuile donne
+la cible et l'écart, ou « Objectif non défini », sans jugement ([OBJECTIFS_SITES.md](OBJECTIFS_SITES.md)).
 
 ## Différences voulues
 
