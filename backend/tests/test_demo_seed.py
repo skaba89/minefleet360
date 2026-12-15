@@ -268,3 +268,77 @@ def test_live_feed_sends_positions_through_the_tracker_api(
     assert report.sent == report.trackers and report.accepted == report.sent, report.refused
     with pytest.raises(DemoRefused):
         live.http_sender("https://minefleet.example.com")
+
+
+def test_live_speeds_stay_under_the_demo_limit_except_the_fast_return() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.demo import live
+    from app.demo.gps import DEMO_SPEED_LIMIT_KMH
+
+    start = datetime(2026, 12, 22, 8, tzinfo=UTC)
+
+    def speeds(legs: tuple[live.Leg, ...]) -> list[float]:
+        e = live.Emitter(
+            uuid.uuid4(), "T", "BOKE-MINE", "tok", "dev", phase_min=0, active_from=start, legs=legs
+        )
+        return [
+            live.position(e, start + timedelta(minutes=m / 2), start)[2] for m in range(int(live.CYCLE * 2))
+        ]
+
+    normal, fast = speeds(live.LEGS), speeds(live.FAST_LEGS)
+    limit = float(DEMO_SPEED_LIMIT_KMH)
+    assert 30 <= max(normal) <= limit  # vitesses de piste plausibles, sous la limite DEMO
+    assert (
+        max(fast) > limit and 16 <= sum(v > limit for v in fast) <= 18
+    )  # ~9 min au-dessus, puis sous la limite
+
+
+def test_demo_sites_carry_a_speed_limit_and_history_never_exceeds_it(
+    demo: generator.DemoReport, client: TestClient, api: Api
+) -> None:
+    from app.demo.gps import DEMO_SPEED_LIMIT_KMH
+
+    assert demo.counts["gps_speed_limits"] == sum(len(t.sites) for t in TENANTS)
+    ops = next(c for c in demo.credentials if c.tenant == TENANTS[0].code and c.role == "OPS_MANAGER")
+    headers = api.login(ops.tenant, ops.email, ops.password)
+    sites = client.get(f"{API}/sites", headers=headers).json()["items"]
+    for site in sites:
+        policy = client.get(f"{API}/sites/{site['site_id']}/gps-policy", headers=headers).json()
+        assert float(policy["speed_limit_kmh"]) == float(DEMO_SPEED_LIMIT_KMH), site["code"]
+    alerts = client.get(f"{API}/gps/alerts", params={"kind": "OVERSPEED"}, headers=headers).json()
+    assert alerts["total"] == 0, [
+        (a["fleet_number"], a["peak_speed_kmh"], a["opened_at"]) for a in alerts["items"]
+    ]  # l'historique reste sous la limite : seules les émissions en direct alertent
+
+
+def test_live_fast_return_opens_an_overspeed_alert(
+    demo: generator.DemoReport, client: TestClient, api: Api
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.demo import live
+
+    def send(token: str, payload: bytes) -> int:
+        return client.post(
+            f"{API}/gps/telemetry",
+            content=payload,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        ).status_code
+
+    with dedicated_database():
+        emitters = live.prepare()
+    fast = {e.fleet_number for e in emitters if e.legs is live.FAST_LEGS}
+    assert fast and len(fast) < len(emitters)
+    report = live.FeedReport(trackers=len(emitters))
+    now = datetime.now(UTC)
+    # Phase de l'engin d'indice 1 : 11 min ; 46 min plus tard il est à 57 min du cycle, sur le retour rapide.
+    live.tick(emitters, send, now, now - timedelta(minutes=46), report)
+    assert report.accepted == report.sent, report.refused
+    # Premier espace DEMO : ses mots de passe ne sont pas renouvelés par les autres tests du module.
+    ops = next(c for c in demo.credentials if c.tenant == TENANTS[0].code and c.role == "OPS_MANAGER")
+    headers = api.login(ops.tenant, ops.email, ops.password)
+    page = client.get(f"{API}/gps/alerts", params={"kind": "OVERSPEED"}, headers=headers).json()
+    opened = {a["fleet_number"] for a in page["items"] if a["closed_at"] is None}
+    assert opened and opened <= fast
+    assert all(float(a["peak_speed_kmh"]) > float(a["speed_limit_kmh"]) for a in page["items"])

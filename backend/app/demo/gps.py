@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.core.security import CompositeToken, parse_composite_token
 from app.demo.runtime import as_actor, call, route
-from app.fleet import gps_history, gps_live_service
+from app.fleet import gps_alert_router, gps_history, gps_live_service
 from app.fleet.gps_gateway_ingestion import TrustedGatewayContext
 from app.fleet.gps_live_schemas import TrackerCreateIn
 from app.fleet.gps_payload_ingestion import accept_gps_telemetry_payload
@@ -51,6 +51,10 @@ SITE_CENTERS: dict[str, tuple[float, float]] = {
 LOAD = (-3200.0, 900.0)
 DUMP = (3600.0, -1500.0)
 PARK = (0.0, 0.0)
+# Limite de vitesse DEMO posée sur chaque site (fictive) : alimente l'alerte « Excès de vitesse ».
+DEMO_SPEED_LIMIT_KMH = Decimal("40")
+# Durée supposée d'un tronçon de route encore en cours au chargement des données (~20 km/h sur la piste).
+IN_PROGRESS_LEG = timedelta(minutes=22)
 FUEL = (180.0, 120.0)
 WORKSHOP = (-220.0, -160.0)
 
@@ -142,6 +146,14 @@ class GpsMixin:
                     ),
                 )
                 self.report.add("geofences")
+            route(
+                ops,
+                "fleet.gps_policy.manage",
+                gps_alert_router.put_gps_policy,
+                self.site_ids[site.code],
+                gps_alert_router.GpsPolicyIn(speed_limit_kmh=DEMO_SPEED_LIMIT_KMH),
+            )
+            self.report.add("gps_speed_limits")
         for hauler in self.haulers:
             device_id = f"DEMO-TRK-{hauler['fleet_number']}"
             out = call(
@@ -171,20 +183,26 @@ class GpsMixin:
     ) -> None:
         """Positions le long de la mission ; retour au parc après la dernière rotation si `returns`."""
         site = hauler["site"]
-        legs: list[tuple[datetime, datetime, tuple[float, float], tuple[float, float], bool]] = []
+        # (début, fin du tronçon, origine, destination, à l'arrêt, dernière position émise)
+        legs: list[tuple[datetime, datetime, tuple[float, float], tuple[float, float], bool, datetime]] = []
         for (kind, t0), (next_kind, t1) in itertools.pairwise(timeline):
             if kind == "UNLOADED" and next_kind in ("COMPLETED", "SUSPENDED"):
-                legs.append((t0, t1, DUMP, PARK if returns else DUMP, not returns))
+                legs.append((t0, t1, DUMP, PARK if returns else DUMP, not returns, t1))
             elif kind in self.PHASES:
                 origin, dest, still = self.PHASES[kind]
-                legs.append((t0, t1, origin, dest, still))
+                if next_kind == "NOW" and not still:
+                    # Tronçon en cours : durée de route plausible, positions arrêtées à l'instant présent
+                    # (sinon la piste entière serait parcourue en quelques minutes, à plus de 70 km/h).
+                    legs.append((t0, t0 + IN_PROGRESS_LEG, origin, dest, still, t1))
+                else:
+                    legs.append((t0, t1, origin, dest, still, t1))
         points: list[tuple[datetime, float, float, float]] = []
-        for t0, t1, origin, dest, still in legs:
+        for t0, t1, origin, dest, still, until in legs:
             duration = (t1 - t0).total_seconds()
             if duration <= 0:
                 continue
             t = t0
-            while t < t1:
+            while t < min(t1, until):
                 f = (t - t0).total_seconds() / duration
                 where = (origin[0] + (dest[0] - origin[0]) * f, origin[1] + (dest[1] - origin[1]) * f)
                 lat, lon = self.point(site, where, jitter_m=12.0 if still else 25.0)
