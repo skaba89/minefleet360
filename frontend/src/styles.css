@@ -166,18 +166,20 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 /* Carte des engins (MapLibre, fond auto-hébergé) : marqueurs HTML étiquetés, état du signal par couleur. */
 .fleet-map { margin-top:0; padding:.5rem; }.fleet-map-canvas { width:100%; height:clamp(320px,55vh,620px); border-radius:5px; overflow:hidden; }
 /* Zone tactile 44 px (garde-fou responsive) : le marqueur reste un cercle, simplement plus grand. */
-.fleet-marker { min-width:44px; min-height:44px; padding:0; border-radius:22px; border:2px solid #fff; font-size:.72rem; font-weight:700; color:#fff; background:var(--marker-unknown); box-shadow:0 1px 4px rgba(19,35,56,.35); cursor:pointer; white-space:nowrap; }
-.fleet-marker--moving { background:var(--marker-moving); }.fleet-marker--stopped { background:#e5a126; color:#132338; }.fleet-marker--unknown { background:var(--marker-unknown); }
-.fleet-marker--offline { background:var(--marker-offline); }.fleet-marker--selected { outline:3px solid var(--focus); outline-offset:1px; z-index:2; }
+/* Pastille blanche : silhouette de l'engin en couleur ; l'état du signal est porté par le contour (et répété dans le titre et la liste). */
+.fleet-marker { min-width:48px; min-height:44px; padding:0 .2rem; border-radius:22px; border:3px solid var(--marker-unknown); font-size:.72rem; font-weight:700; color:#132338; background:#fff; box-shadow:0 1px 5px rgba(19,35,56,.4); cursor:pointer; white-space:nowrap; }
+.fleet-marker--moving { border-color:var(--marker-moving); }.fleet-marker--stopped { border-color:#e5a126; }.fleet-marker--unknown { border-color:var(--marker-unknown); }
+.fleet-marker--offline { border-color:var(--marker-offline); }.fleet-marker--offline .fleet-marker-type-icon { opacity:.6; }.fleet-marker--selected { outline:3px solid var(--focus); outline-offset:1px; z-index:2; }
 .fleet-marker:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
 .fleet-marker-label { display:none; }.fleet-map--labels .fleet-marker, .fleet-marker--selected, .fleet-marker:hover, .fleet-marker:focus-visible { padding:.15rem .45rem; }
 .fleet-map--labels .fleet-marker-label, .fleet-marker--selected .fleet-marker-label, .fleet-marker:hover .fleet-marker-label, .fleet-marker:focus-visible .fleet-marker-label { display:inline; }
 .fleet-marker { display:inline-flex; align-items:center; justify-content:center; gap:.2rem; }
-.fleet-marker-type-icon { display:block; width:29px; height:24px; flex:none; color:inherit; }
-.fleet-marker--selected .fleet-marker-type-icon { width:32px; height:26px; }
-.fleet-category-preview-icon { display:inline-flex; width:48px; height:38px; background:#173e55; color:#fff; border-radius:7px; vertical-align:middle; align-items:center; justify-content:center; padding:4px; }
+.fleet-marker-type-icon { display:block; width:36px; height:29px; flex:none; }
+.fleet-marker--selected .fleet-marker-type-icon { width:40px; height:32px; }
+.fleet-category-preview-icon { display:inline-flex; width:48px; height:38px; background:#fff; border:1px solid #c9d2dc; color:#132338; border-radius:7px; vertical-align:middle; align-items:center; justify-content:center; padding:4px; }
 .fleet-category-preview-icon svg { display:block; width:100%; height:100%; }
 .fleet-marker-arrow { display:inline-block; width:0; height:0; border-left:4px solid transparent; border-right:4px solid transparent; border-bottom:9px solid currentColor; }
+.fleet-marker--moving .fleet-marker-arrow { color:var(--marker-moving); }
 /* Relecture de trajet : marqueur plein = mesure, pointillé = entre deux mesures, gris = signal interrompu. */
 .track-replay { padding:.5rem; }.track-replay-canvas { width:100%; height:clamp(300px,50vh,560px); border-radius:5px; overflow:hidden; }
 .track-replay-controls { display:flex; flex-wrap:wrap; align-items:end; gap:.8rem; margin:.7rem 0 .3rem; }.track-replay-slider { flex:1 1 220px; }.track-replay-slider input { width:100%; }
