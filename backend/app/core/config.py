@@ -14,6 +14,10 @@ from sqlalchemy.engine import URL
 
 Environment = Literal["local", "test", "ci", "staging", "production"]
 
+# Délai d'exécution SQL du moteur applicatif (app/core/db.py, DB_STATEMENT_TIMEOUT_MS, ST-85) : borne haute
+# de MF_DB_LOCK_TIMEOUT_MS. Copie, car db.py importe ce module ; l'égalité est vérifiée par un test.
+DB_STATEMENT_TIMEOUT_MS = 30_000
+
 
 def _is_private_or_https(url: str) -> bool:
     """HTTP en clair réservé à un nom de conteneur (sans point) ou à une adresse privée."""
@@ -117,7 +121,8 @@ class Settings(BaseSettings):
     document_entry_error_window: timedelta = timedelta(hours=24)
 
     # Délai max d'attente d'un verrou : échec rapide (409/500) plutôt qu'un blocage indéfini.
-    db_lock_timeout_ms: int = 5000
+    # D-DEL-09 : strictement positif (0 désactiverait le délai) et jamais au-delà du délai d'exécution.
+    db_lock_timeout_ms: int = Field(default=5000, gt=0, le=DB_STATEMENT_TIMEOUT_MS)
 
     cookie_secure: bool = True
     allowed_origins: str = ""  # liste séparée par des virgules
