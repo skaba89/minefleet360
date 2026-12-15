@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.audit.models import AuditEvent
-from app.core.db import new_session
+from app.core.db import new_detached_session
 from app.core.request_context import get_request_meta
 from app.core.tenancy import set_tenant_context
 
@@ -73,8 +73,11 @@ def record(
 
 
 def record_detached(*, tenant_id: uuid.UUID, **kwargs: Any) -> None:
-    """Événement validé dans sa propre transaction (refus 403, refus de sécurité, échec de connexion)."""
-    session = new_session()
+    """Événement validé dans sa propre transaction (refus 403, refus de sécurité, échec de connexion).
+
+    Pool distinct : l'appelant détient déjà une connexion du pool principal (voir new_detached_session).
+    """
+    session = new_detached_session()
     try:
         set_tenant_context(session, tenant_id)
         record(session, tenant_id=tenant_id, **kwargs)

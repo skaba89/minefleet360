@@ -83,7 +83,9 @@ def _authorized_categories(auth: Authorized, drivers: list[Driver]) -> dict[uuid
     zones: dict[uuid.UUID, Any] = {}
     for q in rows:
         site = site_of[q.driver_id]
-        tz = zones.setdefault(site, site_timezone(auth.db, site))
+        if site not in zones:  # une requête par site, pas par habilitation (setdefault évaluait l'appel)
+            zones[site] = site_timezone(auth.db, site)
+        tz = zones[site]
         validity = derive_validity(
             stored_status=q.status,
             valid_from=q.valid_from,
@@ -585,7 +587,9 @@ def expirations(auth: Authorized, within_days: int) -> list[ExpirationItem]:
         valid_from: Any,
     ) -> None:
         driver = drivers[driver_id]
-        tz = zones.setdefault(driver.site_id, site_timezone(db, driver.site_id))
+        if driver.site_id not in zones:  # une requête par site, pas par document
+            zones[driver.site_id] = site_timezone(db, driver.site_id)
+        tz = zones[driver.site_id]
         validity = derive_validity(
             stored_status=status,
             valid_from=valid_from,
