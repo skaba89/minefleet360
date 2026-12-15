@@ -136,9 +136,10 @@ propriétaire certain reste attribuée à son auteur enregistré ; aucun compte 
   la saisie d'un autre » repose donc sur le navigateur. Proposition : accepter un en-tête facultatif
   `X-Offline-Author` (UUID de l'auteur enregistré localement) sur les routes hors ligne et répondre 409
   `OFFLINE_AUTHOR_MISMATCH` s'il diffère du compte du jeton, pour une défense en profondeur côté serveur.
-- Le message de confirmation de la déconnexion (`frontend/src/components/Layout.tsx`, navigation) dit encore « Tout
-  sera supprimé de cet appareil » : il surestime l'effacement (seules les saisies du compte le sont). Proposition :
-  « Vos saisies seront supprimées de cet appareil ; celles des autres comptes sont conservées. »
+- Message de confirmation de la déconnexion (`frontend/src/components/Layout.tsx`) : il disait « Tout sera supprimé
+  de cet appareil », ce qui surestimait l'effacement. Corrigé (FINAL99 phase 7, démonstration UX) : « Vos saisies et
+  brouillons seront supprimés de cet appareil ; celles des autres comptes y restent. » Test :
+  `frontend/src/components/Layout.test.tsx`.
 
 ## Synchronisation PWA : service worker, mise à jour de version, file d'envoi (lot 15, FINAL99 phase 7)
 

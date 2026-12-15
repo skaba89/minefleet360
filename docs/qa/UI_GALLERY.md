@@ -201,14 +201,14 @@ MF_DEMO_PORT=<port Vite> MF_DEMO_GALLERY=1 \
 
 | Écran | Route | Rôle | 390 | 768 | 1440 |
 |---|---|---|---|---|---|
-| Flotte GPS, silhouettes | `/flotte-gps` | OPS_MANAGER (demo-bauxite) | axe `target-size` | OK | axe `target-size` |
+| Flotte GPS, silhouettes | `/flotte-gps` | OPS_MANAGER (demo-bauxite) | OK (axe `target-size` avant correction) | OK | OK |
 | Alerte excès de vitesse | `/flotte-gps/alertes` | OPS_MANAGER | OK | OK | OK |
 | Tour de contrôle | `/tour-de-controle` | OPS_MANAGER | OK | OK | OK |
 | Temps de rotation | `/indicateurs` | OPS_MANAGER | OK | OK | OK |
 | Contrats fictifs | `/juridique` | DIRECTION | OK | OK | OK |
 | Revenus et marges | `/couts` | FINANCE | OK | OK | OK |
 | Qualité des données, synthèse sans IA | `/qualite-donnees` | OPS_MANAGER | OK | OK | OK |
-| Flotte GPS, réseau coupé | `/flotte-gps` hors ligne | OPS_MANAGER | axe `target-size` | OK | axe `target-size` |
+| Flotte GPS, réseau coupé | `/flotte-gps` hors ligne | OPS_MANAGER | OK (axe `target-size` avant correction) | OK | OK (idem) |
 | Smart Wheel, capteur simulé | `/iot` | OPS_MANAGER (fictif-transport) | OK | OK | OK |
 
 Résultat local du 15 décembre 2026 (API `:8102`, Vite `:5202`, Chromium préinstallé) : 1 test réussi (768 px),
@@ -218,7 +218,8 @@ niveleuse, chargeuse et véhicule léger ; alerte « DEMO-CAM-005 — 48.1 km/h 
 autorisés — En cours » ; signal présent dans la tour de contrôle ; message « dernière position connue » réseau
 coupé. Captures relues : flotte GPS à 1440 px, alerte à 390 px, coûts et marges à 768 px.
 
-Défauts constatés :
+Défauts constatés le 15 décembre (état de `6a7969ed`) ; les trois premiers sont corrigés par le flux
+« démonstration UX » (voir « Corrections du 15 décembre » ci-dessous) :
 
 - **Marqueurs superposés** (`/flotte-gps`, WCAG 2.5.8 « target-size », sérieux) : quand deux engins sont
   proches (camions sur la même aire), un marqueur en recouvre un autre et la cible restante fait moins de
@@ -230,3 +231,27 @@ Défauts constatés :
   (seul le bandeau DEMO global le dit).
 - Smart Wheel : l'écran de revue des roues reste vide sur des capteurs `SIMULATED` (comportement voulu) ; les
   espaces `demo-…` n'ont aucun capteur IoT, d'où la capture sur `fictif-transport`.
+
+### Corrections du 15 décembre (flux « démonstration UX »)
+
+- **Cause racine des marqueurs superposés** : `FleetMap.tsx` réécrivait `className` de chaque marqueur et retirait
+  la classe `maplibregl-marker` (position absolue) posée par MapLibre. Les marqueurs suivaient alors le flux de la
+  page : chacun était décalé de la largeur des précédents, n'était plus sur sa position mesurée et pouvait en
+  recouvrir un autre. Corrigé (classes d'état modifiées une à une) ; la galerie vérifie désormais que chaque
+  marqueur est en position absolue.
+- **Engins réellement proches** (même aire) : disposition calculée à l'écran (`frontend/src/lib/markerLayout.ts`).
+  La position géographique du marqueur reste la mesure ; seul un décalage en pixels est appliqué. Un marqueur
+  écarté a un contour pointillé, un trait (sous les marqueurs) le relie à un point sur sa position mesurée, et son
+  libellé accessible le dit. Au-delà de 8 engins qui se recouvrent, ou si l'écartement ne tient pas dans le cadre,
+  un bouton rond porte le nombre d'engins et zoome sur eux ; au zoom maximal, les engins sont toujours écartés.
+  Aucun marqueur écarté n'est laissé sous les boutons de zoom ni poussé hors du cadre. Mention sous la carte.
+- **Limite fictive** : en espace `is_demo`, l'alerte d'excès de vitesse affiche « … km/h autorisés — limite
+  fictive (DEMO) » et les réglages du site « (limite fictive, DEMO) » ; aucune mention hors espace DEMO.
+
+Résultat local du 15 décembre (base dédiée, API `:8109`, Vite `:5209`, Chromium préinstallé, `demo live-feed`
+lancé avant la galerie) : 3 tests réussis sur 3 (390, 768, 1440 px) ; 9 écrans par largeur, aucun écart axe,
+aucun débordement, aucune erreur de console. Avant correction, sur la même base : `target-size` (1 nœud) à 390 px
+sur `/flotte-gps`. Captures relues : flotte GPS à 390, 768 et 1440 px (engins de chaque site disposés en cercle
+autour de leur position mesurée, boutons de zoom dégagés), alerte à 390 et 1440 px. Galerie P09-D
+(`ui-gallery.spec.ts`) : 3 tests réussis sur 3 sur la même pile.
+

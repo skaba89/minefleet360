@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GpsSignalState } from "../lib/gpsSignal";
 import { createMap, reducedMotion } from "../lib/maplibre";
+import { layoutMarkers, type MarkerBox, type Rect } from "../lib/markerLayout";
 import { compass } from "../lib/replay";
 import { fleetIconHref, type FleetIconName } from "../lib/vehicleTypeIcon";
 
@@ -31,6 +32,11 @@ export interface MapGeofence {
 const MOVE_MS = 800;
 /** En dessous de ce zoom, les engins sont des points (étiquette au survol, au focus ou à la sélection). */
 const LABEL_ZOOM = 11;
+/** Taille minimale d'un marqueur (styles.css) : sert quand le navigateur ne l'a pas encore mesuré. */
+const MARKER_MIN_WIDTH = 48;
+const MARKER_MIN_HEIGHT = 44;
+/** Mention ajoutée au libellé d'un marqueur affiché à l'écart de sa position mesurée. */
+const DISPLACED_NOTE = " · affiché à l'écart de sa position mesurée (engins proches)";
 
 function validPosition(v: MapVehicle): boolean {
   return Number.isFinite(v.latitude) && Number.isFinite(v.longitude) && Math.abs(v.latitude) <= 85.051129 && Math.abs(v.longitude) <= 180;
@@ -74,6 +80,21 @@ function markerTitle(v: MapVehicle): string {
   return `${v.label} · ${v.stateLabel} · ${v.speedText}${heading} · position mesurée ${v.recordedText}`;
 }
 
+/** Traits des marqueurs écartés : de la position mesurée (point) au centre du marqueur affiché, sous les marqueurs. */
+type LeaderFeature =
+  | { type: "Feature"; properties: Record<string, never>; geometry: { type: "LineString"; coordinates: [number, number][] } }
+  | { type: "Feature"; properties: Record<string, never>; geometry: { type: "Point"; coordinates: [number, number] } };
+
+/**
+ * Classes d'état du marqueur. Ne JAMAIS réécrire `className` : MapLibre y a mis `maplibregl-marker`
+ * (position absolue). Sans elle, les marqueurs se suivaient dans le flux de la page et chacun était décalé de la
+ * largeur des précédents : la carte n'affichait plus la position mesurée et les marqueurs se recouvraient.
+ */
+function setStateClasses(button: HTMLElement, classes: string[]) {
+  for (const name of [...button.classList]) if (name.startsWith("fleet-")) button.classList.remove(name);
+  button.classList.add(...classes);
+}
+
 function geofenceData(geofences: MapGeofence[]) {
   return {
     type: "FeatureCollection" as const,
@@ -98,7 +119,12 @@ export function FleetMap({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  const markers = useRef(new Map<string, { marker: Marker; button: HTMLButtonElement }>());
+  const markers = useRef(new Map<string, { marker: Marker; button: HTMLButtonElement; vehicle: MapVehicle }>());
+  const clusterMarkers = useRef(new Map<string, { marker: Marker; button: HTMLButtonElement; ids: string[] }>());
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const relayoutRef = useRef<() => void>(() => {});
+  const [spread, setSpread] = useState(false);
   const fitted = useRef(false);
   const locationMarker = useRef<Marker | null>(null);
   const locationRequest = useRef(0);
@@ -126,12 +152,30 @@ export function FleetMap({
         }
         setWithBasemap(available);
         const toggleLabels = () => container.current?.classList.toggle("fleet-map--labels", map.getZoom() >= LABEL_ZOOM);
-        map.on("zoomend", toggleLabels);
+        // Pendant un zoom, la disposition des engins proches suit à chaque image ; à la fin, les étiquettes
+        // apparaissent ou disparaissent, ce qui change la taille des marqueurs : nouvelle disposition.
+        let frame: number | null = null;
+        map.on("zoom", () => {
+          if (frame !== null || typeof requestAnimationFrame !== "function") return;
+          frame = requestAnimationFrame(() => {
+            frame = null;
+            relayoutRef.current();
+          });
+        });
+        map.on("zoomend", () => {
+          toggleLabels();
+          relayoutRef.current();
+        });
+        map.on("resize", () => relayoutRef.current());
         map.on("load", () => {
           toggleLabels();
           map.addSource("geofences", { type: "geojson", data: geofenceData([]) });
           map.addLayer({ id: "geofences-fill", type: "fill", source: "geofences", paint: { "fill-color": "#2f6fb0", "fill-opacity": 0.08 } });
           map.addLayer({ id: "geofences-line", type: "line", source: "geofences", paint: { "line-color": "#2f6fb0", "line-width": 1.5 } });
+          // Sous les marqueurs (HTML, toujours au-dessus du canevas) : le trait sort de derrière le marqueur écarté.
+          map.addSource("marker-leaders", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          map.addLayer({ id: "marker-leaders-line", type: "line", source: "marker-leaders", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#132338", "line-width": 2 } });
+          map.addLayer({ id: "marker-leaders-point", type: "circle", source: "marker-leaders", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 4, "circle-color": "#132338", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
           if (!cancelled) setReady(true);
         });
         mapRef.current = map;
@@ -150,6 +194,8 @@ export function FleetMap({
         marker.remove();
       }
       markers.current.clear();
+      for (const { marker } of clusterMarkers.current.values()) marker.remove();
+      clusterMarkers.current.clear();
       mapRef.current?.remove();
       mapRef.current = null;
     };
@@ -169,12 +215,13 @@ export function FleetMap({
         button.type = "button";
         button.addEventListener("click", () => onSelectRef.current(v.id));
         const marker = new maplibregl.Marker({ element: button, anchor: "bottom" }).setLngLat(target).addTo(map);
-        entry = { marker, button };
+        entry = { marker, button, vehicle: v };
         markers.current.set(v.id, entry);
       } else {
+        entry.vehicle = v;
         glide(entry.marker, target);
       }
-      entry.button.className = `fleet-marker fleet-marker--${v.state}${v.id === selectedId ? " fleet-marker--selected" : ""}`;
+      setStateClasses(entry.button, ["fleet-marker", `fleet-marker--${v.state}`, ...(v.id === selectedId ? ["fleet-marker--selected"] : [])]);
       const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       icon.setAttribute("class", "fleet-marker-type-icon");
       icon.setAttribute("viewBox", "0 0 40 32");
@@ -210,9 +257,101 @@ export function FleetMap({
       fitted.current = true;
       const bounds = new maplibregl.LngLatBounds();
       for (const v of shown) bounds.extend([v.longitude, v.latitude]);
-      map.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: 0 });
+      // Marge haute et droite : un marqueur (ancré par le bas) ne doit pas passer sous les boutons de zoom.
+      map.fitBounds(bounds, { padding: { top: 90, right: 80, bottom: 40, left: 60 }, maxZoom: 14, duration: 0 });
     }
+    relayoutRef.current();
   }, [vehicles, selectedId, ready]);
+
+  /**
+   * Engins proches (WCAG 2.5.8) : la position mesurée de chaque marqueur reste celle de l'engin ; seuls un décalage
+   * d'affichage en pixels (signalé par un trait et dans le libellé) ou un regroupement (avec le nombre d'engins)
+   * évitent qu'un marqueur en recouvre un autre.
+   */
+  relayoutRef.current = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const boxes: MarkerBox[] = [];
+    for (const [id, { vehicle, button }] of markers.current) {
+      // Point mesuré (jamais la position intermédiaire d'une animation).
+      const point = map.project([vehicle.longitude, vehicle.latitude]);
+      button.hidden = false;
+      boxes.push({
+        id,
+        x: point.x,
+        y: point.y,
+        width: Math.max(button.offsetWidth, MARKER_MIN_WIDTH),
+        height: Math.max(button.offsetHeight, MARKER_MIN_HEIGHT),
+      });
+    }
+    // Cadre de la carte et boutons de zoom (pixels relatifs au conteneur) : rien d'écarté dehors ni dessous.
+    const frame = container.current?.getBoundingClientRect();
+    const bounds: Rect | undefined = frame && frame.width > 0 && frame.height > 0 ? { left: 0, top: 0, right: frame.width, bottom: frame.height } : undefined;
+    const obstacles: Rect[] = frame
+      ? Array.from(container.current!.querySelectorAll(".maplibregl-ctrl")).map((control) => {
+          const r = control.getBoundingClientRect();
+          return { left: r.left - frame.left, top: r.top - frame.top, right: r.right - frame.left, bottom: r.bottom - frame.top };
+        }).filter((r) => r.right > r.left && r.bottom > r.top)
+      : [];
+    const layout = layoutMarkers(boxes, { allowClusters: map.getZoom() < map.getMaxZoom() - 0.5, bounds, obstacles });
+    const clustered = new Set(layout.clusters.flatMap((c) => c.ids));
+    const leaders: LeaderFeature[] = [];
+    for (const [id, { marker, button, vehicle }] of markers.current) {
+      const offset = layout.offsets.get(id);
+      marker.setOffset(offset ?? [0, 0]);
+      button.hidden = clustered.has(id);
+      button.classList.toggle("fleet-marker--displaced", offset !== undefined);
+      if (offset) {
+        const box = boxes.find((b) => b.id === id)!;
+        const shown = map.unproject([box.x + offset[0], box.y + offset[1] - box.height / 2]);
+        const measured: [number, number] = [vehicle.longitude, vehicle.latitude];
+        leaders.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [measured, [shown.lng, shown.lat]] } });
+        leaders.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: measured } });
+      }
+      const label = markerTitle(vehicle) + (offset ? DISPLACED_NOTE : "");
+      button.title = label;
+      button.setAttribute("aria-label", label);
+    }
+    const kept = new Set<string>();
+    for (const cluster of layout.clusters) {
+      const key = cluster.ids.join("|");
+      kept.add(key);
+      const members = cluster.ids.map((id) => markers.current.get(id)!.vehicle);
+      const lng = members.reduce((sum, v) => sum + v.longitude, 0) / members.length;
+      const lat = members.reduce((sum, v) => sum + v.latitude, 0) / members.length;
+      let entry = clusterMarkers.current.get(key);
+      if (!entry) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.addEventListener("click", () => {
+          const bounds = new maplibregl.LngLatBounds();
+          for (const id of entry!.ids) {
+            const v = markers.current.get(id)?.vehicle;
+            if (v) bounds.extend([v.longitude, v.latitude]);
+          }
+          map.fitBounds(bounds, { padding: 80, maxZoom: map.getMaxZoom(), duration: reducedMotion() ? 0 : 500 });
+        });
+        entry = { marker: new maplibregl.Marker({ element: button, anchor: "bottom" }).setLngLat([lng, lat]).addTo(map), button, ids: cluster.ids };
+        clusterMarkers.current.set(key, entry);
+      } else {
+        entry.marker.setLngLat([lng, lat]);
+      }
+      const selected = selectedRef.current !== null && cluster.ids.includes(selectedRef.current);
+      setStateClasses(entry.button, ["fleet-marker", "fleet-cluster", ...(selected ? ["fleet-marker--selected"] : [])]);
+      entry.button.textContent = String(members.length);
+      const label = `${members.length} engins proches : ${members.map((v) => v.label).join(", ")} — zoomer sur ce groupe`;
+      entry.button.title = label;
+      entry.button.setAttribute("aria-label", label);
+    }
+    for (const [key, entry] of clusterMarkers.current) {
+      if (!kept.has(key)) {
+        entry.marker.remove();
+        clusterMarkers.current.delete(key);
+      }
+    }
+    (map.getSource("marker-leaders") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: leaders });
+    setSpread(layout.offsets.size > 0 || layout.clusters.length > 0);
+  };
 
   useEffect(() => {
     const map = mapRef.current;
@@ -286,6 +425,12 @@ export function FleetMap({
         <p role="status">Carte indisponible sur cet appareil (WebGL). La liste des engins reste à jour.</p>
       ) : (
         <div ref={container} className="fleet-map-canvas" data-testid="fleet-map" />
+      )}
+      {spread && !failure && (
+        <p className="muted small">
+          Engins proches : écartés pour rester sélectionnables (un trait relie chacun à sa position mesurée) ou
+          regroupés avec leur nombre (cliquer pour zoomer). Les positions affichées en liste sont les positions mesurées.
+        </p>
       )}
       {withBasemap === false && !failure && (
         <p className="muted small">

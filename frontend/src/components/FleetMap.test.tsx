@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FleetMap, type MapVehicle } from "./FleetMap";
 
 // jsdom n'a pas de WebGL : MapLibre est simulé ; les marqueurs HTML (vrais boutons) sont rendus dans le conteneur.
-const calls = vi.hoisted(() => ({ setData: vi.fn(), fitBounds: vi.fn(), easeTo: vi.fn(), addProtocol: vi.fn(), positions: new Map<HTMLElement, [number, number]>() }));
+const calls = vi.hoisted(() => ({
+  setData: vi.fn(), setLeaders: vi.fn(), fitBounds: vi.fn(), easeTo: vi.fn(), addProtocol: vi.fn(), positions: new Map<HTMLElement, [number, number]>(),
+  offsets: new Map<HTMLElement, [number, number]>(), zoom: 6, handlers: new Map<string, (() => void)[]>(),
+}));
 vi.mock("maplibre-gl", () => {
   class FakeMap {
     container: HTMLElement;
@@ -14,11 +17,23 @@ vi.mock("maplibre-gl", () => {
     addControl() {}
     on(event: string, cb: () => void) {
       if (event === "load") setTimeout(cb, 0);
+      else calls.handlers.set(event, [...(calls.handlers.get(event) ?? []), cb]);
+    }
+    // Projection simplifiée (1 pixel = 0,001°) : assez pour séparer ou superposer des marqueurs de 48 px.
+    project([lng, lat]: [number, number]) {
+      return { x: (lng + 180) * 1000, y: (90 - lat) * 1000 };
+    }
+    unproject([x, y]: [number, number]) {
+      return { lng: x / 1000 - 180, lat: 90 - y / 1000 };
+    }
+    getMaxZoom() {
+      return 19;
     }
     addSource() {}
     addLayer() {}
-    getSource() {
-      return { setData: calls.setData };
+    getSource(id: string) {
+      // Les traits des engins écartés ont leur propre source : les zones restent observées par `setData`.
+      return { setData: id === "marker-leaders" ? calls.setLeaders : calls.setData };
     }
     fitBounds(...args: unknown[]) {
       calls.fitBounds(...args);
@@ -27,7 +42,7 @@ vi.mock("maplibre-gl", () => {
       calls.easeTo(...args);
     }
     getZoom() {
-      return 6;
+      return calls.zoom;
     }
     remove() {}
   }
@@ -36,6 +51,8 @@ vi.mock("maplibre-gl", () => {
     lngLat = { lng: 0, lat: 0 };
     constructor(options: { element: HTMLElement }) {
       this.element = options.element;
+      // Comme MapLibre : la classe porte la position absolue du marqueur (maplibre-gl.css).
+      this.element.classList.add("maplibregl-marker");
     }
     setLngLat(value: [number, number]) {
       this.lngLat = { lng: value[0], lat: value[1] };
@@ -44,6 +61,10 @@ vi.mock("maplibre-gl", () => {
     }
     getLngLat() {
       return this.lngLat;
+    }
+    setOffset(value: [number, number]) {
+      calls.offsets.set(this.element, value);
+      return this;
     }
     addTo(map: FakeMap) {
       map.container.appendChild(this.element);
@@ -71,7 +92,12 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   calls.positions.clear();
+  calls.offsets.clear();
+  calls.handlers.clear();
+  calls.zoom = 6;
+  calls.fitBounds.mockReset();
   calls.setData.mockReset();
+  calls.setLeaders.mockReset();
   calls.easeTo.mockReset();
   calls.addProtocol.mockReset();
 });
@@ -245,4 +271,91 @@ it("permet de suspendre et reprendre le suivi GPS du véhicule sans arrêter son
   fireEvent.click(screen.getByRole("button", { name: "Activer le suivi automatique" }));
   await waitFor(() => expect(calls.easeTo).toHaveBeenCalledTimes(1));
   expect(calls.easeTo.mock.lastCall?.[0]).toMatchObject({ center: [-12.7, 10.3] });
+});
+
+it("écarte deux engins superposés sans changer leur position mesurée, et le signale", async () => {
+  render(<FleetMap vehicles={[truck(), truck({ id: "v2", label: "CAM-02" })]} selectedId={null} onSelect={vi.fn()} />);
+  const first = await screen.findByRole("button", { name: /CAM-01/ });
+  const second = screen.getByRole("button", { name: /CAM-02/ });
+  // Position géographique inchangée : seul l'affichage est décalé (en pixels).
+  expect(calls.positions.get(first)).toEqual([-12.9, 10.1]);
+  expect(calls.positions.get(second)).toEqual([-12.9, 10.1]);
+  const [ax, ay] = calls.offsets.get(first)!;
+  const [bx, by] = calls.offsets.get(second)!;
+  // Marqueurs de 48 × 44 px : séparés horizontalement ou verticalement, aucune cible recouverte.
+  expect(Math.abs(ax - bx) >= 48 || Math.abs(ay - by) >= 44).toBe(true);
+  for (const marker of [first, second]) {
+    expect(marker.className).toContain("fleet-marker--displaced");
+    expect(marker.getAttribute("aria-label")).toMatch(/affiché à l'écart de sa position mesurée/);
+  }
+  // Un trait par marqueur écarté, partant de la position mesurée, et un point sur cette position.
+  const leaders = calls.setLeaders.mock.calls.at(-1)![0] as { features: { geometry: { type: string; coordinates: unknown } }[] };
+  const lines = leaders.features.filter((f) => f.geometry.type === "LineString");
+  expect(lines).toHaveLength(2);
+  for (const line of lines) expect((line.geometry.coordinates as [number, number][])[0]).toEqual([-12.9, 10.1]);
+  expect(leaders.features.filter((f) => f.geometry.type === "Point").map((f) => f.geometry.coordinates)).toEqual([[-12.9, 10.1], [-12.9, 10.1]]);
+  expect(screen.getByText(/Engins proches/)).toBeTruthy();
+});
+
+it("n'écarte pas des engins éloignés et ne montre alors aucune mention d'écart", async () => {
+  render(<FleetMap vehicles={[truck(), truck({ id: "v2", label: "CAM-02", latitude: 10.3, longitude: -12.7 })]} selectedId={null} onSelect={vi.fn()} />);
+  const first = await screen.findByRole("button", { name: /CAM-01/ });
+  expect(calls.offsets.get(first) ?? [0, 0]).toEqual([0, 0]);
+  expect(first.className).not.toContain("fleet-marker--displaced");
+  expect((calls.setLeaders.mock.calls.at(-1)![0] as { features: unknown[] }).features).toEqual([]);
+  expect(first.getAttribute("aria-label")).not.toMatch(/écart/);
+  expect(screen.queryByText(/Engins proches/)).toBeNull();
+});
+
+it("regroupe un grand nombre d'engins proches en un bouton qui en donne le nombre et zoome sur eux", async () => {
+  const many = Array.from({ length: 10 }, (_, i) => truck({ id: `v${i}`, label: `CAM-${String(i).padStart(2, "0")}`, longitude: -12.9 + i * 0.000001 }));
+  const onSelect = vi.fn();
+  render(<FleetMap vehicles={many} selectedId={null} onSelect={onSelect} />);
+  const cluster = await screen.findByRole("button", { name: /^10 engins proches : CAM-00, CAM-01/ });
+  expect(cluster.textContent).toBe("10");
+  // Les engins regroupés ne sont plus des cibles séparées (ils restent dans la liste de la page).
+  expect(screen.queryByRole("button", { name: /^CAM-03/ })).toBeNull();
+  calls.fitBounds.mockClear();
+  fireEvent.click(cluster);
+  expect(calls.fitBounds).toHaveBeenCalledTimes(1);
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(screen.getByText(/Engins proches/)).toBeTruthy();
+});
+
+it("au zoom maximal, écarte les engins au lieu de les regrouper", async () => {
+  calls.zoom = 19;
+  const many = Array.from({ length: 10 }, (_, i) => truck({ id: `v${i}`, label: `CAM-${String(i).padStart(2, "0")}` }));
+  render(<FleetMap vehicles={many} selectedId={null} onSelect={vi.fn()} />);
+  await screen.findByRole("button", { name: /^CAM-00/ });
+  expect(screen.getAllByRole("button", { name: /^CAM-/ })).toHaveLength(10);
+  expect(screen.queryByRole("button", { name: /^\d+ engins proches/ })).toBeNull();
+});
+
+it("recalcule la disposition après un zoom de la carte", async () => {
+  render(<FleetMap vehicles={[truck(), truck({ id: "v2", label: "CAM-02", latitude: 10.1001 })]} selectedId={null} onSelect={vi.fn()} />);
+  const first = await screen.findByRole("button", { name: /CAM-01/ });
+  expect(first.className).toContain("fleet-marker--displaced");
+  // Au zoom maximal la projection écarte les deux mesures (simulé ici par une projection agrandie).
+  calls.zoom = 19;
+  const map = (await import("maplibre-gl")).Map.prototype as unknown as { project: (p: [number, number]) => { x: number; y: number } };
+  const original = map.project;
+  map.project = ([lng, lat]) => ({ x: (lng + 180) * 1_000_000, y: (90 - lat) * 1_000_000 });
+  try {
+    act(() => calls.handlers.get("zoomend")?.forEach((cb) => cb()));
+    expect(first.className).not.toContain("fleet-marker--displaced");
+    expect(calls.offsets.get(first)).toEqual([0, 0]);
+  } finally {
+    map.project = original;
+  }
+});
+
+it("garde la classe MapLibre de position absolue : le marqueur reste sur sa position mesurée", async () => {
+  const { rerender } = render(<FleetMap vehicles={[truck(), truck({ id: "v2", label: "CAM-02", latitude: 10.3 })]} selectedId={null} onSelect={vi.fn()} />);
+  const first = await screen.findByRole("button", { name: /CAM-01/ });
+  rerender(<FleetMap vehicles={[truck({ state: "offline", stateLabel: "Signal ancien" }), truck({ id: "v2", label: "CAM-02", latitude: 10.3 })]} selectedId="v1" onSelect={vi.fn()} />);
+  // Une réécriture de className retirait `maplibregl-marker` : le marqueur quittait sa position (flux de la page).
+  for (const marker of screen.getAllByRole("button", { name: /^CAM-0/ })) expect(marker.classList.contains("maplibregl-marker")).toBe(true);
+  expect(first.classList.contains("fleet-marker--offline")).toBe(true);
+  expect(first.classList.contains("fleet-marker--moving")).toBe(false);
+  expect(first.classList.contains("fleet-marker--selected")).toBe(true);
 });
