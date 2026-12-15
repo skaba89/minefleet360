@@ -9,7 +9,10 @@ Décision du 17 novembre 2026 : revenu = tarif en vigueur × quantité MESURÉE,
   à zéro entre les deux ou une mission réaffectée (autre engin) : quantité non mesurée, « insuffisant » ;
 - pas de tarif en vigueur à la date d'un fait mesuré : revenu « partiel » (minimum) ou « insuffisant » ;
 - pesée dégradée en attente d'approbation : exclue et signalée (revenu « partiel ») ;
-- rotation livrée sans aucune pesée, sous un tarif à la tonne : comptée et signalée (revenu « partiel »).
+- rotation livrée sans aucune pesée, sous un tarif à la tonne : comptée et signalée (revenu « partiel ») ;
+- mode de tarification changé entre la pesée et la fin d'une même mission (tonne d'un côté, autre mode de
+  l'autre) : la mission n'est pas valorisée et c'est signalé. Sans cette garde, elle était facturée deux fois
+  (tonnes + forfait) ou pas du tout, sans motif (défaut corrigé au lot 11, FINAL99 phase 7).
 Marge du site = revenus des contrats − coût complet des engins du site (`vehicle_costs`), seulement dans une
 même devise. Les missions terminées sans contrat rendent la marge « partielle » : leur revenu n'est pas connu.
 Une marge « partielle » dit dans quel sens elle peut bouger (`margin_bound`), sans jamais estimer l'écart.
@@ -78,6 +81,7 @@ class _Acc:
     km: Decimal = Decimal("0")
     missions: int = 0
     unweighed: int = 0
+    mixed: set[uuid.UUID] = field(default_factory=set)  # missions sous deux modes de tarification
     missing: set[str] = field(default_factory=set)
     valued: bool = False
 
@@ -185,6 +189,36 @@ def _decided(kind: str):  # type: ignore[no-untyped-def]
     )
 
 
+def _mixed_basis(
+    auth: Authorized, mission_ids: set[uuid.UUID], versions: dict[uuid.UUID, list[ContractTariff]]
+) -> set[uuid.UUID]:
+    """Missions dont la pesée et la fin relèvent de modes différents, l'un d'eux étant la tonne.
+
+    Toutes les pesées non annulées et la fin de la mission sont lues, même hors période : une pesée du mois
+    précédent sous un tarif à la tonne et une fin ce mois-ci sous un forfait factureraient deux fois la
+    mission.
+    """
+    if not mission_ids:
+        return set()
+    weighed = auth.db.execute(
+        select(Mission.mission_id, Mission.contract_id, WeighingTicket.weighed_at)
+        .join(WeighingTicket, WeighingTicket.mission_id == Mission.mission_id)
+        .where(Mission.mission_id.in_(mission_ids), ~_decided("VOIDED"))
+    ).all()
+    finished = auth.db.execute(
+        select(Mission.mission_id, Mission.contract_id, func.min(MissionEvent.occurred_at))
+        .join(MissionEvent, MissionEvent.mission_id == Mission.mission_id)
+        .where(Mission.mission_id.in_(mission_ids), MissionEvent.event_type == "COMPLETED")
+        .group_by(Mission.mission_id, Mission.contract_id)
+    ).all()
+    bases: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for mission_id, contract_id, at in (*weighed, *finished):
+        tariff = _in_force(versions.get(contract_id, []), at.date()) if contract_id else None
+        if tariff is not None:
+            bases[mission_id].add(tariff.basis)
+    return {m for m, found in bases.items() if "TONNE" in found and len(found) > 1}
+
+
 def contract_revenues(
     auth: Authorized, *, start: datetime, end: datetime, sites: frozenset[uuid.UUID] | None
 ) -> list[ContractRevenue]:
@@ -196,6 +230,7 @@ def contract_revenues(
         select(
             Mission.contract_id,
             Mission.site_id,
+            Mission.mission_id,
             WeighingTicket.weighed_at,
             WeighingTicket.net_kg,
             and_(WeighingTicket.source == "MANUAL_DEGRADED", ~_decided("APPROVED")).label("pending"),
@@ -239,8 +274,9 @@ def contract_revenues(
     ).all()
     contract_ids = {r[0] for rows in (tickets, completed, unweighed) for r in rows if r[0]}
     versions = _tariffs(auth, contract_ids)
+    mixed = _mixed_basis(auth, {r[2] for r in tickets} | {r[3] for r in completed}, versions)
     acc: dict[uuid.UUID, _Acc] = {}
-    for contract_id, site_id, weighed_at, net_kg, pending in tickets:
+    for contract_id, site_id, mission_id, weighed_at, net_kg, pending in tickets:
         assert contract_id is not None  # filtré par la requête
         a = acc.setdefault(contract_id, _Acc(site_id))
         if pending:
@@ -248,6 +284,9 @@ def contract_revenues(
             continue
         tonnes = Decimal(net_kg) / TONNE
         a.tonnes += tonnes
+        if mission_id in mixed:
+            a.mixed.add(mission_id)
+            continue
         day = weighed_at.date()
         tariff = _in_force(versions[contract_id], day)
         if tariff is None or tariff.basis == "TONNE":
@@ -256,6 +295,9 @@ def contract_revenues(
         assert contract_id is not None  # filtré par la requête
         a = acc.setdefault(contract_id, _Acc(site_id))
         a.missions += 1
+        if mission_id in mixed:
+            a.mixed.add(mission_id)
+            continue
         day = finished_at.date()
         tariff = _in_force(versions[contract_id], day)
         if tariff is None or tariff.basis == "MISSION":
@@ -279,6 +321,11 @@ def contract_revenues(
     out = []
     for contract_id, a in acc.items():
         single = len(a.amounts) == 1
+        if a.mixed:
+            a.missing.add(
+                f"{len(a.mixed)} mission(s) : mode de tarification changé entre la pesée et la fin de mission"
+                " (non valorisée(s), aucun mode choisi à la place du contrat)"
+            )
         if a.unweighed:
             a.missing.add(f"{a.unweighed} rotation(s) livrée(s) sans pesée : tonnage non facturé")
         if len(a.amounts) > 1:
