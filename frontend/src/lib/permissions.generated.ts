@@ -1983,6 +1983,21 @@ export const GRANTS = {
       "TENANT"
     ]
   },
+  "supervision.quality.export": {
+    "AUDITOR": [
+      "TENANT"
+    ],
+    "DIRECTION": [
+      "TENANT"
+    ],
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
   "supervision.quality.read": {
     "AUDITOR": [
       "TENANT"
@@ -1990,6 +2005,15 @@ export const GRANTS = {
     "DIRECTION": [
       "TENANT"
     ],
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
+  "supervision.quality.run": {
     "OPS_MANAGER": [
       "TENANT",
       "SITE"

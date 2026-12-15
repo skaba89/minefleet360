@@ -1663,6 +1663,29 @@ permissions:
     routes:
       - { method: GET, path: /data-quality/report, shape: collection, success: 200 }
       - { method: GET, path: /data-quality/summary, shape: collection, success: 200 }
+      # Historique (FINAL99 P7, lot 08) : mêmes règles, compteurs d'un contrôle masqués sans droit du module.
+      - { method: GET, path: /data-quality/history, shape: collection, success: 200 }
+      - { method: GET, path: /data-quality/history/compare, shape: collection, success: 200 }
+      - { method: GET, path: /data-quality/history/trend, shape: collection, success: 200 }
+    grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
+  # Exécution historisée des contrôles (lot 08) : trace en ajout seul, clé d'idempotence obligatoire.
+  # Chaque contrôle n'est mesuré que si le droit de lecture de son module couvre tout le périmètre.
+  supervision.quality.run:
+    tranche: 2a
+    kind: create
+    site_bound: true
+    routes:
+      - { method: POST, path: /data-quality/runs, shape: collection, success: 201 }
+    audit: { action: data_quality.run }
+    grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE] }
+  # Export CSV de l'historique (lot 09) : journalisé, borné, sans personne ni exemple.
+  supervision.quality.export:
+    tranche: 2a
+    kind: export
+    site_bound: true
+    routes:
+      - { method: GET, path: /data-quality/history/export, shape: collection, success: 200 }
+    audit: { action: data_quality.history.export }
     grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
 
   # Industrial IoT registry: manufacturer labels are tenant-wide reference data.

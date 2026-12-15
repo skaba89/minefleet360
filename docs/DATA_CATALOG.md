@@ -2,7 +2,7 @@
 
 > Généré par `scripts/gen_data_catalog.py` (base et `docs/data_catalog.yaml`). Ne pas modifier.
 
-118 tables : 110 isolées par société (RLS forcée), 8 communes, 36 protégées contre la modification par un trigger.
+120 tables : 112 isolées par société (RLS forcée), 8 communes, 38 protégées contre la modification par un trigger.
 
 Ce classement est technique. Il ne vaut pas avis juridique : la revue par un juriste reste à faire.
 
@@ -293,3 +293,10 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 |---|---|---|---|
 | `contract_tariff` | oui | oui | `created_by` |
 | `cost_budget` | oui | oui | `created_by` |
+
+### Qualité des données
+
+| Table | Isolée | Modification bloquée par trigger | Liens vers une personne |
+|---|---|---|---|
+| `data_quality_result` | oui | oui | — |
+| `data_quality_run` | oui | oui | `requested_by` |

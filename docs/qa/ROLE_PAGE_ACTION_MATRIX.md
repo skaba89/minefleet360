@@ -279,7 +279,9 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `billing.subscription.read` | 2a | `GET /tenant/subscription` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
 | `billing.invoice.manage` | 2a | `POST /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices/{invoice_id}`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/issue`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/void` | `PLATFORM_ADMIN` |
 | `billing.invoice.read` | 2a | `GET /tenant/invoices`<br>`GET /tenant/invoices/{invoice_id}` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
-| `supervision.quality.read` | 2a | `GET /data-quality/report`<br>`GET /data-quality/summary` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `supervision.quality.read` | 2a | `GET /data-quality/report`<br>`GET /data-quality/summary`<br>`GET /data-quality/history`<br>`GET /data-quality/history/compare`<br>`GET /data-quality/history/trend` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `supervision.quality.run` | 2a | `POST /data-quality/runs` | `OPS_MANAGER`, `TENANT_ADMIN` |
+| `supervision.quality.export` | 2a | `GET /data-quality/history/export` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors`<br>`GET /iot/wheel-bindings`<br>`GET /iot/sensors/{sensor_id}/history`<br>`GET /iot/sensors/{sensor_id}/reviews`<br>`GET /iot/sensors/{sensor_id}/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-states` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `iot.manufacturer.create` | 2a | `POST /iot/manufacturers` | `TENANT_ADMIN` |
 | `iot.registry.manage` | 2a | `POST /iot/gateways`<br>`POST /iot/sensors` | `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
@@ -293,9 +295,9 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 79 | 170 |
-| `DIRECTION` | 48 | 128 |
-| `OPS_MANAGER` | 100 | 232 |
+| `TENANT_ADMIN` | 81 | 175 |
+| `DIRECTION` | 49 | 132 |
+| `OPS_MANAGER` | 102 | 237 |
 | `DISPATCHER` | 40 | 97 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
@@ -305,7 +307,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `FUEL_MANAGER` | 29 | 71 |
 | `HSE` | 40 | 104 |
 | `FINANCE` | 33 | 76 |
-| `AUDITOR` | 48 | 130 |
+| `AUDITOR` | 49 | 134 |
 
 ## 6. Anomalies détectées mécaniquement
 

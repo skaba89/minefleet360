@@ -69,3 +69,59 @@ export function resultText(check: QualityCheck): string {
   if (check.status === "NO_DATA") return "Aucune donnée : ce contrôle ne permet pas de conclure.";
   return `${formatCount(check.to_review)} à revoir sur ${counted(check.examined, CHECK[check.code].unit)}`;
 }
+
+// --- Historique (FINAL99 P7, lot 08) : états figés, jamais de score ---------------------------------------
+
+export type HistoryRow = Schemas["HistoryRow"];
+export type HistoryState = HistoryRow["state"];
+export type CompareItem = Schemas["CompareItem"];
+export type TrendItem = Schemas["TrendItem"];
+
+export const STATE_TEXT: Record<HistoryState, string> = {
+  CONFORME: "Conforme",
+  NON_CONFORME: "Non conforme",
+  DONNEES_INSUFFISANTES: "Données insuffisantes",
+  NON_AUTORISE: "Non autorisé",
+  NON_EVALUE: "Non évalué",
+  INDISPONIBLE: "Indisponible",
+};
+
+/** Seuls CONFORME et NON_CONFORME sont des mesures ; le reste reste neutre, jamais vert. */
+export function stateTone(state: HistoryState): "ok" | "warn" | "bad" | "neutral" {
+  if (state === "CONFORME") return "ok";
+  if (state === "NON_CONFORME") return "warn";
+  return state === "INDISPONIBLE" ? "bad" : "neutral";
+}
+
+export function historyStateText(row: { state: HistoryState; masked: boolean }): string {
+  return row.masked ? "Masqué : droit du module absent" : STATE_TEXT[row.state];
+}
+
+export const OUTCOME_TEXT: Record<Schemas["RunOut"]["outcome"], string> = {
+  COMPLETE: "tous les contrôles autorisés ont été mesurés",
+  PARTIAL: "mesure partielle : certains contrôles n'ont pas pu être mesurés",
+  FAILED: "aucun contrôle n'a pu être mesuré",
+};
+
+export const DIRECTION_TEXT: Record<TrendItem["direction"], string> = {
+  HAUSSE: "Plus d'anomalies",
+  BAISSE: "Moins d'anomalies",
+  STABLE: "Autant d'anomalies",
+  INDETERMINE: "Pas assez de mesures",
+};
+
+/** Dernier résultat d'une période, avec ses compteurs seulement s'il a été mesuré. */
+export function sideText(last: HistoryRow | null): string {
+  if (!last) return "Aucune mesure";
+  if (last.masked) return historyStateText(last);
+  const counts = last.examined !== null && last.anomalies !== null && last.examined > 0
+    ? ` — ${formatCount(last.anomalies)} sur ${formatCount(last.examined)}`
+    : "";
+  return `${STATE_TEXT[last.state]}${counts}`;
+}
+
+export function changeText(change: number | null): string {
+  if (change === null) return "Non calculable";
+  if (change === 0) return "Aucun écart";
+  return `${change > 0 ? "+" : "−"}${formatCount(Math.abs(change))}`;
+}
