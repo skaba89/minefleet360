@@ -86,7 +86,14 @@ def new_detached_session() -> Session:
         settings = get_settings()
         _detached_engine = create_engine(
             settings.database_url(),
-            connect_args={"options": f"-c lock_timeout={settings.db_lock_timeout_ms} -c jit=off"},
+            # Mêmes délais bornés que le moteur applicatif (lot 20, ST-85) : une trace détachée ne doit ni
+            # attendre 130 s un serveur muet, ni tenir une connexion sans limite.
+            connect_args={
+                "options": f"-c lock_timeout={settings.db_lock_timeout_ms}"
+                f" -c statement_timeout={DB_STATEMENT_TIMEOUT_MS} -c jit=off",
+                "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS,
+            },
+            pool_timeout=DB_POOL_TIMEOUT_SECONDS,
             pool_pre_ping=True,
             hide_parameters=True,
             pool_reset_on_return="rollback",
