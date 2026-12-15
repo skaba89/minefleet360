@@ -1,6 +1,7 @@
 """Application FastAPI — monolithe modulaire MINEFLEET 360 (ADR-001)."""
 
 import ipaddress
+import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -160,8 +161,12 @@ def create_app(clock: Clock | None = None, email_sender: EmailSender | None = No
         try:
             with get_engine().connect() as connection:
                 connection.execute(text("SELECT 1")).scalar_one()
-        except (SQLAlchemyError, OSError, TimeoutError):
+        except (SQLAlchemyError, OSError, TimeoutError) as exc:
             # Do not reveal connection strings, roles or SQL errors publicly.
+            # D-DEL-09 : cause journalisée par son seul type (jamais le message, qui cite hôte et rôle).
+            logging.getLogger("minefleet.health").warning(
+                "readiness_failed", extra={"error_type": type(exc).__name__}
+            )
             return JSONResponse({"status": "unavailable"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
         return JSONResponse({"status": "ok"})
 

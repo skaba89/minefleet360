@@ -4,13 +4,16 @@ Corps : {code, message_fr, details, request_id} (USER_STORIES CT-3). Aucun déta
 """
 
 import logging
+import traceback
 from dataclasses import dataclass
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import DataError, DBAPIError, IntegrityError
+from sqlalchemy.engine import Connection
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.request_context import get_request_id
@@ -334,6 +337,24 @@ def map_integrity_error(exc: IntegrityError) -> AppError:
     raise exc
 
 
+# D-DEL-09 : base momentanément inaccessible → 503 réessayable, même corps que le délai de requête (57014).
+_BUSY_HEADERS = {"Retry-After": "2"}
+# Seul chemin où SQLAlchemy enveloppe l'échec d'ouverture d'une connexion (Connection.__init__ → pool).
+# Référencé par son objet code : un renommage dans une version future casse l'import, pas le tri en silence.
+_CONNECT_FAILURE_CODE = vars(Connection)["_handle_dbapi_exception_noconnection"].__func__.__code__
+
+
+def is_connection_failure(exc: DBAPIError) -> bool:
+    """Connexion impossible à établir (refus, délai, base fermée), distinguée d'une erreur SQL ordinaire.
+
+    Une connexion perdue pendant une instruction ou un COMMIT n'en fait pas partie : l'issue de l'écriture
+    est alors incertaine, et elle reste en 500 plutôt que d'inviter le client à rejouer (Retry-After).
+    """
+    if not isinstance(exc, OperationalError) or exc.statement is not None:
+        return False
+    return any(frame.f_code is _CONNECT_FAILURE_CODE for frame, _ in traceback.walk_tb(exc.__traceback__))
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
@@ -381,8 +402,16 @@ def install_error_handlers(app: FastAPI) -> None:
         if sqlstate in ("MF003", "MF004"):  # gardes d'affectation (course contournant le contrôle applicatif)
             return error_response("CONFLICT")
         if sqlstate in ("55P03", "57014"):  # délai de verrou ou de requête dépassé
-            return error_response("SERVICE_BUSY", headers={"Retry-After": "2"})
+            return error_response("SERVICE_BUSY", headers=_BUSY_HEADERS)
+        if is_connection_failure(exc):  # base injoignable, muette ou refusant la connexion (D-DEL-09)
+            return error_response("SERVICE_BUSY", headers=_BUSY_HEADERS)
         return error_response("INTERNAL_ERROR")
+
+    @app.exception_handler(PoolTimeoutError)
+    async def _pool_exhausted(_: Request, exc: PoolTimeoutError) -> JSONResponse:
+        """Pool saturé (aucune connexion libre avant pool_timeout) : 503 réessayable (D-DEL-09)."""
+        logger.error("database_pool_exhausted", extra={"error_type": type(exc).__name__})
+        return error_response("SERVICE_BUSY", headers=_BUSY_HEADERS)
 
     @app.exception_handler(Exception)
     async def _unexpected(_: Request, exc: Exception) -> JSONResponse:

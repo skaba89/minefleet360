@@ -26,6 +26,10 @@ La sonde interroge en HTTPS `GET /api/v1/ready`, qui exécute `SELECT 1` avec le
 transport), `3` URL HTTPS absente ou invalide, ou `curl` manquant. La réponse de `/ready` ne contient que
 `{"status": "ok"}` ou `{"status": "unavailable"}`. Depuis le Lot 20, l'établissement de connexion de l'API est
 borné à 5 s : `/ready` répond 503 avant la limite de 12 s de la sonde même quand PostgreSQL ne répond plus.
+Chaque échec de `/ready` écrit dans les journaux JSON de l'API l'événement `readiness_failed`, avec le seul
+type d'erreur (`error_type`) pour corréler la sonde et la cause sans exposer hôte, base ni rôle. Une requête
+métier qui ne peut pas obtenir de connexion (pool saturé, base injoignable) répond `503 SERVICE_BUSY` avec
+`Retry-After: 2` (décision D-DEL-09).
 
 Cette sonde ne vérifie pas la fraîcheur de la sauvegarde, les migrations, ni la performance sous charge. Pour
 l'alerte de disponibilité, corréler avec la sonde externe `/health` : `/health` OK + `/ready` KO doit être traité

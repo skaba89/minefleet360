@@ -28,9 +28,10 @@ import psycopg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError, ProgrammingError
 from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
@@ -512,3 +513,260 @@ def test_attente_de_reconnexion_listener_bornee(failures: int) -> None:
     from app.fleet.gps_notification_listener import listener_retry_seconds
 
     assert 1 <= listener_retry_seconds(failures) <= 30
+
+
+# ---------------------------------------------------------------------------------------------
+# D-DEL-09 : base momentanément inaccessible → 503 réessayable ; autres erreurs inchangées
+# ---------------------------------------------------------------------------------------------
+
+
+def _assert_busy(resp: Any) -> None:
+    """Même réponse que le délai de requête dépassé (57014) : SERVICE_BUSY, Retry-After, corps normalisé."""
+    assert resp.status_code == 503, resp.text
+    assert set(resp.json()) == ERROR_KEYS
+    assert resp.json()["code"] == "SERVICE_BUSY"
+    assert resp.json()["details"] is None
+    assert resp.headers["retry-after"] == "2"
+    _assert_no_internal_details(resp.text)
+
+
+def _closed_port() -> int:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    port = int(probe.getsockname()[1])
+    probe.close()  # plus rien n'écoute : connexion refusée immédiatement
+    return port
+
+
+@contextmanager
+def _tiny_pool(timeout_seconds: float) -> Iterator[None]:
+    """Moteur applicatif réduit à une connexion (sans débordement) et à un délai de pool court, sur la base
+    de test courante : l'épuisement est artificiel et ne sollicite aucune autre base."""
+    from app.core import db
+
+    real_create_engine = db.create_engine
+
+    def tiny(*args: Any, **kwargs: Any) -> Engine:
+        kwargs.update(pool_size=1, max_overflow=0, pool_timeout=timeout_seconds)
+        return real_create_engine(*args, **kwargs)
+
+    dispose_engine()
+    try:
+        with patch.object(db, "create_engine", tiny):
+            yield
+    finally:
+        dispose_engine()
+
+
+def test_pool_sature_rend_503_reessayable_sans_detail(client: TestClient, api: Api) -> None:
+    """Défaut reproduit sur 875c1288 : sqlalchemy.exc.TimeoutError (pool épuisé) finissait en 500."""
+    from app.main import create_app
+
+    tenant = api.tenant(sites=("S1",))
+    busy_client = TestClient(create_app(), raise_server_exceptions=False)
+    with _tiny_pool(0.3), _captured_logs() as logs:
+        held = get_engine().connect()  # la seule connexion du pool est occupée
+        try:
+            held.execute(text("SELECT 1"))
+            resp = busy_client.get(f"{API}/me", headers=tenant.admin.headers)
+        finally:
+            held.close()
+        _assert_busy(resp)
+        # Connexion rendue : la même route répond de nouveau, sans redémarrage.
+        assert busy_client.get(f"{API}/me", headers=tenant.admin.headers).status_code == 200
+    entries = [json.loads(line) for line in logs.getvalue().splitlines()]
+    (entry,) = [e for e in entries if e["event"] == "database_pool_exhausted"]
+    assert entry["error_type"] == "TimeoutError"
+    assert "QueuePool" not in logs.getvalue()
+
+
+def test_base_refusant_la_connexion_rend_503_reessayable_sans_detail(client: TestClient, api: Api) -> None:
+    """Défaut reproduit sur 875c1288 : une connexion refusée (OperationalError) finissait en 500."""
+    from app.main import create_app
+
+    tenant = api.tenant(sites=("S1",))
+    busy_client = TestClient(create_app(), raise_server_exceptions=False)
+    with _captured_logs() as logs, _database_settings(MF_DB_HOST="127.0.0.1", MF_DB_PORT=str(_closed_port())):
+        resp = busy_client.get(f"{API}/me", headers=tenant.admin.headers)
+    _assert_busy(resp)
+    assert busy_client.get(f"{API}/me", headers=tenant.admin.headers).status_code == 200
+    entries = [json.loads(line) for line in logs.getvalue().splitlines()]
+    (entry,) = [e for e in entries if e["event"] == "database_error"]
+    assert entry["error_type"] == "OperationalError"
+    for secret in _secrets():
+        assert secret not in logs.getvalue()
+
+
+def test_base_muette_rend_503_reessayable_dans_le_budget_de_la_sonde() -> None:
+    """Défaut reproduit sur 875c1288 : après le délai de connexion (5 s), la réponse était un 500."""
+    from app.main import create_app
+
+    app: FastAPI = create_app()
+
+    @app.get("/__test__/lecture")
+    def read() -> dict[str, str]:
+        with new_session() as db:
+            db.execute(text("SELECT 1"))
+        return {"status": "inattendu"}
+
+    busy_client = TestClient(app, raise_server_exceptions=False)
+    with _mute_postgresql() as mute:
+        resp, _ = _bounded_call(mute, lambda: busy_client.get("/__test__/lecture"))
+    _assert_busy(resp)
+
+
+def test_erreurs_sql_ordinaires_et_connexion_perdue_en_cours_d_ecriture_restent_500() -> None:
+    """Non-régression D-DEL-09 : seule l'ouverture de connexion devient 503. Une erreur SQL quelconque, ou
+    une connexion coupée pendant une instruction ou un COMMIT (issue incertaine), reste en 500."""
+    from app.main import create_app
+
+    app: FastAPI = create_app()
+
+    @app.get("/__test__/table-inconnue")
+    def unknown_table() -> None:
+        with new_session() as db:
+            db.execute(text("SELECT * FROM table_inexistante_d_del_09"))
+
+    def killed(at_commit: bool) -> None:
+        with new_session() as db:
+            pid = db.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            assert _terminate_app_backends([int(pid)]) == 1
+            if at_commit:
+                db.commit()
+            else:
+                db.execute(text("SELECT 1"))
+
+    app.get("/__test__/coupee-en-requete")(lambda: killed(False))
+    app.get("/__test__/coupee-au-commit")(lambda: killed(True))
+
+    plain_client = TestClient(app, raise_server_exceptions=False)
+    for path in ("/__test__/table-inconnue", "/__test__/coupee-en-requete", "/__test__/coupee-au-commit"):
+        resp = plain_client.get(path)
+        assert resp.status_code == 500, (path, resp.text)
+        assert resp.json()["code"] == "INTERNAL_ERROR"
+        assert "retry-after" not in resp.headers
+        _assert_no_internal_details(resp.text)
+
+
+class _FakeDiag:
+    def __init__(self, constraint_name: str | None) -> None:
+        self.constraint_name = constraint_name
+
+
+class _FakeOrig(Exception):
+    def __init__(self, sqlstate: str | None, constraint_name: str | None = None) -> None:
+        super().__init__("détail interne fictif")
+        self.sqlstate = sqlstate
+        self.diag = _FakeDiag(constraint_name)
+
+
+@pytest.mark.parametrize(
+    ("exc", "status", "code"),
+    [
+        (IntegrityError("INSERT", {}, _FakeOrig("23505", "uq_site_tenant_code")), 409, "DUPLICATE_SITE_CODE"),
+        (
+            IntegrityError("INSERT", {}, _FakeOrig("23505", "uq_wt_live_rotation")),
+            409,
+            "ROTATION_ALREADY_WEIGHED",
+        ),
+        (IntegrityError("INSERT", {}, _FakeOrig("23505", "uq_inconnue")), 409, "CONFLICT"),
+        (IntegrityError("INSERT", {}, _FakeOrig("23503")), 422, "REFERENCE_NOT_FOUND"),
+        (DataError("SELECT", {}, _FakeOrig("22P02")), 422, "VALIDATION_ERROR"),
+        (OperationalError("SELECT", {}, _FakeOrig("40001")), 409, "CONFLICT"),
+        (OperationalError("SELECT", {}, _FakeOrig("55P03")), 503, "SERVICE_BUSY"),
+        (OperationalError("SELECT", {}, _FakeOrig("57014")), 503, "SERVICE_BUSY"),
+        # Instruction présente, ou absente mais hors ouverture de connexion (COMMIT) : jamais 503.
+        (OperationalError("SELECT", {}, _FakeOrig(None)), 500, "INTERNAL_ERROR"),
+        (OperationalError(None, None, _FakeOrig(None)), 500, "INTERNAL_ERROR"),
+        (OperationalError(None, None, _FakeOrig("57P01")), 500, "INTERNAL_ERROR"),
+        (ProgrammingError("SELECT", {}, _FakeOrig("42P01")), 500, "INTERNAL_ERROR"),
+        (TimeoutError("délai Python, pas le pool"), 500, "INTERNAL_ERROR"),
+    ],
+    ids=lambda value: type(value).__name__ if isinstance(value, Exception) else str(value),
+)
+def test_d_del_09_ne_change_le_statut_d_aucune_autre_erreur(exc: Exception, status: int, code: str) -> None:
+    from app.main import create_app
+
+    app: FastAPI = create_app()
+
+    @app.get("/__test__/erreur")
+    def boom() -> None:
+        raise exc
+
+    resp = TestClient(app, raise_server_exceptions=False).get("/__test__/erreur")
+    assert (resp.status_code, resp.json()["code"]) == (status, code)
+    assert ("retry-after" in resp.headers) == (status == 503)
+    assert "détail interne fictif" not in resp.text
+
+
+def test_readiness_en_echec_journalise_seulement_le_type_d_erreur() -> None:
+    """Défaut reproduit sur 875c1288 : /ready répondait 503 sans rien journaliser (aucune corrélation)."""
+    from app.main import create_app
+
+    probe_client = TestClient(create_app())
+    port = _closed_port()
+    with _captured_logs() as logs, _database_settings(MF_DB_HOST="127.0.0.1", MF_DB_PORT=str(port)):
+        ready = probe_client.get(f"{API}/ready")
+    assert ready.status_code == 503
+    assert ready.json() == {"status": "unavailable"}
+    entries = [json.loads(line) for line in logs.getvalue().splitlines()]
+    (entry,) = [e for e in entries if e["event"] == "readiness_failed"]
+    assert set(entry) == {"ts", "level", "logger", "event", "request_id", "error_type"}
+    assert entry["error_type"] == "OperationalError"
+    serialized = json.dumps(entry).lower()
+    settings = get_settings()
+    for marker in (settings.db_name.lower(), "mf_app", "127.0.0.1", str(port), "postgresql", "connection"):
+        assert marker not in serialized, marker
+    for secret in _secrets():
+        assert secret not in serialized
+
+
+def test_readiness_en_echec_inattendu_journalise_le_type_sans_le_message() -> None:
+    from app.main import create_app
+
+    probe_client = TestClient(create_app())
+    with (
+        _captured_logs() as logs,
+        patch("app.main.get_engine", side_effect=OSError("hote-secret-fictif:5432 mf_app")),
+    ):
+        ready = probe_client.get(f"{API}/ready")
+    assert ready.status_code == 503 and ready.json() == {"status": "unavailable"}
+    assert "hote-secret-fictif" not in logs.getvalue()
+    entries = [json.loads(line) for line in logs.getvalue().splitlines()]
+    (entry,) = [e for e in entries if e["event"] == "readiness_failed"]
+    assert entry["error_type"] == "OSError"
+
+
+# ---------------------------------------------------------------------------------------------
+# D-DEL-09 : bornes de MF_DB_LOCK_TIMEOUT_MS (refus au démarrage)
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "30001", "600000"])
+def test_delai_de_verrou_hors_bornes_refuse_au_demarrage(value: str) -> None:
+    """Défaut reproduit sur 875c1288 : 0 (verrou sans délai), négatif ou supérieur au délai d'exécution
+    étaient acceptés sans contrôle."""
+    with patch.dict(os.environ, {"MF_DB_LOCK_TIMEOUT_MS": value}):
+        get_settings.cache_clear()
+        try:
+            with pytest.raises(ValidationError, match="db_lock_timeout_ms"):
+                get_settings()
+        finally:
+            get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("value", ["1", "5000", "30000"])
+def test_delai_de_verrou_dans_les_bornes_accepte(value: str) -> None:
+    with patch.dict(os.environ, {"MF_DB_LOCK_TIMEOUT_MS": value}):
+        get_settings.cache_clear()
+        try:
+            assert get_settings().db_lock_timeout_ms == int(value)
+        finally:
+            get_settings.cache_clear()
+
+
+def test_delai_de_verrou_par_defaut_inchange_et_borne_par_le_delai_d_execution() -> None:
+    from app.core import config, db
+
+    assert config.Settings.model_fields["db_lock_timeout_ms"].default == 5000
+    assert config.DB_STATEMENT_TIMEOUT_MS == db.DB_STATEMENT_TIMEOUT_MS == 30_000
