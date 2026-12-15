@@ -93,7 +93,9 @@ def test_no_objective_is_ever_invented(
     assert indicators["OPERATING_COST"]["unit"] is None and indicators["FUEL_DISTRIBUTED"]["period_bound"]
     now = datetime.now(UTC)
     evaluated = _evaluate(client, ops, _url(t), now - timedelta(days=30), now)
-    assert {(i["status"], i["objective"]) for i in evaluated.values()} == {("NOT_DEFINED", None)}
+    assert {(i["status"], i["objective"], i["in_force_at_end"]) for i in evaluated.values()} == {
+        ("NOT_DEFINED", None, None)
+    }
     with new_session() as db:
         set_tenant_context(db, t.tenant_id)
         assert db.execute(text("SELECT count(*) FROM site_objective")).scalar_one() == 0
@@ -354,6 +356,12 @@ def test_objective_changing_during_the_period_gives_no_single_target(
     ) == (
         "CHANGED_DURING_PERIOD",
         None,
+    )
+    # Pour information seulement : l'objectif en vigueur à la fin de la période (aucun écart n'en est tiré).
+    at_end = spanning["TECHNICAL_AVAILABILITY"]["in_force_at_end"]
+    assert at_end["site_objective_id"] == second["site_objective_id"]
+    assert (
+        window["TECHNICAL_AVAILABILITY"]["in_force_at_end"]["site_objective_id"] == first["site_objective_id"]
     )
     # Expiration (valid_until) : l'objectif cesse de lui-même.
     assert spanning["MTTR"]["status"] == "NOT_DEFINED"

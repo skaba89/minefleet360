@@ -41,6 +41,8 @@ from app.site_objectives.schemas import (
 
 MANAGE = "site.objective.manage"
 MAX_SPAN = timedelta(days=366)
+# La fin de période est exclue : l'objectif « en vigueur à la fin » est lu juste avant.
+_INSTANT = timedelta(microseconds=1)
 _RELIABILITY = "maintenance.reliability.read"
 _DISPATCH = "dispatch.indicators.read"
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -223,13 +225,18 @@ def evaluation(auth: Authorized, site_id: uuid.UUID, start: datetime, end: datet
     out = []
     for indicator in visible:
         rows = grouped.get(indicator.code, [])
-        status, only = status_over([_entry(r) for r in rows], start, end)
-        objective = None
-        if only is not None:
-            objective = _version(
-                next(r for r in rows if r.site_objective_id == only.site_objective_id), names
+        entries = [_entry(r) for r in rows]
+        status, only = status_over(entries, start, end)
+        last = effective(entries, end - _INSTANT)
+        row_of = {r.site_objective_id: r for r in rows}
+        out.append(
+            IndicatorEvaluation(
+                indicator=indicator.code,
+                status=status,
+                objective=None if only is None else _version(row_of[only.site_objective_id], names),
+                in_force_at_end=None if last is None else _version(row_of[last.site_objective_id], names),
             )
-        out.append(IndicatorEvaluation(indicator=indicator.code, status=status, objective=objective))
+        )
     return EvaluationOut(site_id=site_id, period_start=start, period_end=end, indicators=out)
 
 

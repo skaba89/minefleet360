@@ -156,14 +156,16 @@ const objective = (extra: Partial<Schemas["ObjectiveVersion"]>): Schemas["Object
   created_by: "u1", created_by_name: "Nom-Test", created_at: "2026-11-01T00:00:00Z", ...extra,
 });
 const defined = (extra: Partial<Schemas["ObjectiveVersion"]> = {}): Evaluation =>
-  ({ indicator: extra.indicator ?? "TECHNICAL_AVAILABILITY", status: "DEFINED", objective: objective(extra) });
+  ({ indicator: extra.indicator ?? "TECHNICAL_AVAILABILITY", status: "DEFINED", objective: objective(extra), in_force_at_end: objective(extra) });
 
 it("écart à l'objectif : valeur, cible et écart, sans jugement ni valeur inventée", () => {
   const percent = { value: "95 %", raw: 95, unit: "%", digits: 1, detail: "" };
   expect(objectiveLine(percent, undefined, 30)).toBeNull();
-  expect(objectiveLine(percent, { indicator: "TECHNICAL_AVAILABILITY", status: "NOT_DEFINED", objective: null }, 30)).toBe("Objectif non défini");
-  expect(objectiveLine(percent, { indicator: "TECHNICAL_AVAILABILITY", status: "CHANGED_DURING_PERIOD", objective: null }, 30))
+  expect(objectiveLine(percent, { indicator: "TECHNICAL_AVAILABILITY", status: "NOT_DEFINED", objective: null, in_force_at_end: null }, 30)).toBe("Objectif non défini");
+  expect(objectiveLine(percent, { indicator: "TECHNICAL_AVAILABILITY", status: "CHANGED_DURING_PERIOD", objective: null, in_force_at_end: null }, 30))
     .toBe("Objectif modifié pendant la période : pas d'écart");
+  expect(objectiveLine(percent, { indicator: "TECHNICAL_AVAILABILITY", status: "CHANGED_DURING_PERIOD", objective: null, in_force_at_end: objective({ target_value: "93" }) }, 30))
+    .toBe("Objectif modifié pendant la période : pas d'écart (en vigueur à la fin : 93 % (hausse souhaitée))");
   expect(objectiveLine(percent, defined(), 30)).toBe("Objectif : 90 % (hausse souhaitée) ; écart : +5 point(s)");
   const hours = { value: "12,5 h", raw: 12.5, unit: "h", digits: 1, detail: "" };
   expect(objectiveLine(hours, defined({ indicator: "MTTR", unit: "h", target_value: "14", direction: "DECREASE" }), 7))
@@ -187,8 +189,8 @@ it("affiche les objectifs du site choisi, et seulement par site", async () => {
     site_id: "s1", period_start: "", period_end: "",
     indicators: [
       defined(),
-      { indicator: "MTTR", status: "NOT_DEFINED", objective: null },
-      { indicator: "CYCLE_TIME", status: "CHANGED_DURING_PERIOD", objective: null },
+      { indicator: "MTTR", status: "NOT_DEFINED", objective: null, in_force_at_end: null },
+      { indicator: "CYCLE_TIME", status: "CHANGED_DURING_PERIOD", objective: null, in_force_at_end: null },
       defined({ indicator: "OPERATING_COST", unit: "USD", target_value: "1000", period_days: 30, direction: "DECREASE" }),
     ],
   };

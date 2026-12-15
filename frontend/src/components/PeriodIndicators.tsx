@@ -56,18 +56,24 @@ export function evolution(now: Figure, before: Figure): string {
 export function objectiveLine(figure: Figure, evaluation: Objectives["indicators"][number] | undefined, days: number): string | null {
   if (!evaluation) return null;
   if (evaluation.status === "NOT_DEFINED") return "Objectif non défini";
+  const target = (v: Schemas["ObjectiveVersion"]) => {
+    const wish = v.direction === "DECREASE" ? "baisse souhaitée" : "hausse souhaitée";
+    return `${number(v.target_value ?? 0, 3)} ${v.unit}${v.period_days ? ` sur ${v.period_days} jours` : ""} (${wish})`;
+  };
   const o = evaluation.objective;
-  if (evaluation.status === "CHANGED_DURING_PERIOD" || !o || o.target_value == null || !o.unit) return "Objectif modifié pendant la période : pas d'écart";
-  const target = Number(o.target_value);
-  const wish = o.direction === "DECREASE" ? "baisse souhaitée" : "hausse souhaitée";
-  const span = o.period_days ? ` sur ${o.period_days} jours` : "";
-  const goal = `Objectif : ${number(target, 3)} ${o.unit}${span} (${wish})`;
+  if (evaluation.status === "CHANGED_DURING_PERIOD" || !o || o.target_value == null || !o.unit) {
+    // Pour information seulement : comparer la période entière à un objectif qui ne l'a pas couverte tromperait.
+    const last = evaluation.in_force_at_end;
+    const known = last && last.action === "DEFINE" ? ` (en vigueur à la fin : ${target(last)})` : "";
+    return `Objectif modifié pendant la période : pas d'écart${known}`;
+  }
+  const goal = `Objectif : ${target(o)}`;
   if (o.period_days && o.period_days !== days) return `${goal} ; pas d'écart sur ${days} jours`;
   if (figure.value === undefined) return `${goal} ; pas d'écart : donnée absente`;
   if (figure.raw === undefined) return `${goal} ; pas d'écart : données incomplètes`;
   if (figure.unit !== o.unit) return `${goal} ; pas d'écart : unités différentes`;
   const digits = figure.digits ?? 1;
-  const gap = figure.raw - target;
+  const gap = figure.raw - Number(o.target_value);
   return `${goal} ; écart : ${signed(gap, digits)} ${o.unit === "%" ? "point(s)" : o.unit}`;
 }
 

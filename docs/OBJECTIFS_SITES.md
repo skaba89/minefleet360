@@ -50,19 +50,26 @@ Avec un site choisi, chaque tuile concernée ajoute une ligne factuelle : « Obj
 écart : +5 point(s) ». Pas de couleur ni de verdict. Aucun écart si :
 
 - aucun objectif sur toute la période : « Objectif non défini » ;
-- l'objectif est défini, modifié, retiré ou expiré **pendant** la période (`CHANGED_DURING_PERIOD`) ;
+- l'objectif est défini, modifié, retiré ou expiré **pendant** la période (`CHANGED_DURING_PERIOD`) ; l'objectif en
+  vigueur à la fin de la période est alors cité pour information (`in_force_at_end`), sans écart ;
 - la donnée manque ou est incomplète (coût minimum) ;
 - les unités ou devises diffèrent (aucune conversion) ;
 - la durée de référence d'un total diffère de la période affichée.
 
 Tous sites confondus, aucun objectif n'est affiché : un objectif vaut pour un site.
 
+Conséquence voulue : un objectif saisi aujourd'hui n'apparaît comme « en vigueur sur la période » qu'une fois la
+période affichée entièrement postérieure à sa date d'effet (7, 30 ou 90 jours). Avant, la tuile dit « Objectif non
+défini » (période achevée avant la saisie) ou « Objectif modifié pendant la période ». Comparer toute la période à une
+cible qui n'en couvrait qu'une partie tromperait ; le propriétaire peut choisir l'autre règle (cible en vigueur à la
+fin de la période).
+
 ## API
 
 - `GET /sites/{site_id}/objectives` : objectif en vigueur et historique, par indicateur lisible.
 - `POST /sites/{site_id}/objectives` : nouvelle version.
 - `GET /sites/{site_id}/objectives/evaluation?from=&to=` : par indicateur, `NOT_DEFINED`, `DEFINED` (avec l'objectif)
-  ou `CHANGED_DURING_PERIOD` ; aucun écart calculé côté serveur.
+  ou `CHANGED_DURING_PERIOD`, et l'objectif en vigueur à la fin ; aucun écart calculé côté serveur.
 
 Écran : `/objectifs-sites` (lien depuis le tableau de bord ; pas encore d'entrée de menu).
 

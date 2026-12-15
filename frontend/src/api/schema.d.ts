@@ -7623,6 +7623,7 @@ export interface components {
         };
         /** IndicatorEvaluation */
         IndicatorEvaluation: {
+            in_force_at_end: components["schemas"]["ObjectiveVersion"] | null;
             /**
              * Indicator
              * @enum {string}

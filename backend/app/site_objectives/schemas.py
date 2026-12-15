@@ -86,6 +86,9 @@ class IndicatorEvaluation(BaseModel):
     status: EvaluationStatus
     # Présent seulement si DEFINED : le même objectif couvre toute la période.
     objective: ObjectiveVersion | None
+    # Pour information : objectif en vigueur juste avant la fin de la période (aucun écart n'en est tiré si la
+    # période n'est pas entièrement couverte par lui).
+    in_force_at_end: ObjectiveVersion | None
 
 
 class EvaluationOut(BaseModel):
