@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { ApiError, read } from "../api/client";
+import { ApiError, binaryRequest, call, read } from "../api/client";
 import type { QualityCheck, QualityReport } from "../lib/dataQuality";
 import { DataQualityPage } from "./DataQualityPage";
 
@@ -13,7 +13,9 @@ vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ grants }) }));
 vi.mock("../site/SiteContext", () => ({
   useSites: () => ({ siteId, sites: [{ site_id: "s1", code: "FOSSE" }], timezoneOf: () => "Africa/Conakry" }),
 }));
-vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), read: vi.fn() }));
+vi.mock("../api/client", async (original) => ({
+  ...(await original<typeof import("../api/client")>()), read: vi.fn(), call: vi.fn(), binaryRequest: vi.fn(),
+}));
 
 const check = (extra: Partial<QualityCheck>): QualityCheck => ({
   code: "VEHICLE_WITHOUT_RATED_PAYLOAD", domain: "FLEET", period_bound: false, examined: 10, to_review: 0,
@@ -34,6 +36,8 @@ beforeEach(() => {
   grants = [{ role_code: "OPS_MANAGER", scope_type: "TENANT", site_id: null }];
   siteId = null;
   vi.mocked(read).mockReset();
+  vi.mocked(call).mockReset();
+  vi.mocked(binaryRequest).mockReset();
 });
 afterEach(cleanup);
 
@@ -113,4 +117,157 @@ it.each([
   const panel = within(await screen.findByRole("region", { name: "Synthèse" }));
   expect(await panel.findByText("Aucun écart constaté.")).toBeTruthy();
   expect(panel.getByText(notice)).toBeTruthy();
+});
+
+// --- Historique (FINAL99 P7, lots 08-09) -----------------------------------------------------------------
+
+const row = (extra: Record<string, unknown>) => ({
+  run_id: "r1", site_id: null, period_days: 30, period_start: "2026-11-13T10:00:00Z", executed_at: "2026-12-13T10:00:00Z",
+  outcome: "COMPLETE", code: "VEHICLE_WITHOUT_RATED_PAYLOAD", version: 1, domain: "FLEET", period_bound: false,
+  data_source: "vehicle", state: "CONFORME", examined: 10, anomalies: 0, error_code: null, masked: false, ...extra,
+});
+const side = (last: ReturnType<typeof row> | null, runs = 1) => ({ runs, states: {}, last });
+
+function historyReplies() {
+  vi.mocked(read).mockImplementation(async (path: string) => {
+    if (path === "/data-quality/report") {
+      return { checks: [check({})], not_authorized: [], period_days: 30, generated_at: "2026-12-13T10:00:00Z", period_start: "2026-11-13T10:00:00Z" } as never;
+    }
+    if (path === "/data-quality/history") {
+      return {
+        page: 1, page_size: 20, total: 3,
+        items: [
+          row({ run_id: "r2", state: "DONNEES_INSUFFISANTES", examined: 0, anomalies: 0 }),
+          row({ run_id: "r2", code: "WEIGHING_ENTERED_MANUALLY", domain: "DISPATCH", state: "NON_AUTORISE", examined: null, anomalies: null, masked: true }),
+          row({ run_id: "r1", site_id: "s1", state: "NON_CONFORME", examined: 10, anomalies: 3 }),
+        ],
+      } as never;
+    }
+    if (path === "/data-quality/history/compare") {
+      return {
+        site_id: null, a: { start: "2026-10-14T10:00:00Z", end: "2026-11-13T10:00:00Z" }, b: { start: "2026-11-13T10:00:00Z", end: "2026-12-13T10:00:00Z" },
+        items: [
+          { code: "VEHICLE_WITHOUT_RATED_PAYLOAD", masked: false, a: side(row({ state: "NON_CONFORME", anomalies: 3 })), b: side(row({})), anomalies_change: -3 },
+          { code: "GPS_CLOCK_SUSPECT", masked: false, a: side(null, 0), b: side(row({ code: "GPS_CLOCK_SUSPECT", state: "DONNEES_INSUFFISANTES", examined: 0, anomalies: 0 })), anomalies_change: null },
+          { code: "WEIGHING_ENTERED_MANUALLY", masked: true, a: side(null, 0), b: side(null, 0), anomalies_change: null },
+        ],
+      } as never;
+    }
+    if (path === "/data-quality/history/trend") {
+      return {
+        site_id: null, start: "2026-09-14T10:00:00Z", end: "2026-12-13T10:00:00Z", max_points: 60,
+        items: [
+          { code: "VEHICLE_WITHOUT_RATED_PAYLOAD", masked: false, points: [], measured_points: 4, direction: "BAISSE" },
+          { code: "GPS_CLOCK_SUSPECT", masked: false, points: [], measured_points: 0, direction: "INDETERMINE" },
+        ],
+      } as never;
+    }
+    throw new Error(path);
+  });
+}
+
+async function openHistory() {
+  fireEvent.click(await screen.findByRole("button", { name: "Voir l'historique" }));
+  return within(await screen.findByRole("region", { name: "Historique" }));
+}
+
+it("l'historique n'est lu qu'à la demande et n'affiche jamais « conforme » sans donnée", async () => {
+  historyReplies();
+  show();
+  const history = await openHistory();
+  await history.findByText("Mesures enregistrées");
+  await waitFor(() => expect(vi.mocked(read).mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining([
+    "/data-quality/history", "/data-quality/history/compare", "/data-quality/history/trend",
+  ])));
+  const [compareTable, historyTable] = history.getAllByRole("table") as [HTMLElement, HTMLElement];
+  const table = within(historyTable);
+  const rows = table.getAllByRole("row") as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+  expect(within(rows[1]).getByText("Données insuffisantes")).toBeTruthy();
+  expect(within(rows[1]).queryByText("Conforme")).toBeNull();
+  expect(within(rows[2]).getByText("Masqué : droit du module absent")).toBeTruthy();
+  expect(within(rows[3]).getByText("FOSSE")).toBeTruthy();
+  expect(within(rows[3]).getByText("Non conforme")).toBeTruthy();
+  const compare = within(compareTable);
+  const payload = within(compare.getByRole("row", { name: /Engins sans charge utile/ }));
+  expect(payload.getByText("Non conforme — 3 sur 10")).toBeTruthy();
+  expect(payload.getByText("Conforme — 0 sur 10")).toBeTruthy();
+  expect(payload.getByText("−3")).toBeTruthy();
+  expect(payload.getByText("Moins d'anomalies (4 mesures)")).toBeTruthy();
+  const gps = within(compare.getByRole("row", { name: /horloge GPS/ }));
+  expect(gps.getByText("Aucune mesure")).toBeTruthy();
+  expect(gps.getByText("Données insuffisantes")).toBeTruthy();
+  expect(gps.getByText("Non calculable")).toBeTruthy();
+  expect(gps.getByText("Pas assez de mesures (0 mesure)")).toBeTruthy();
+  expect(within(compare.getByRole("row", { name: /Pesées/ })).getAllByText("Non autorisé")).toHaveLength(2);
+  expect(screen.queryByText(/score|%|\/100/i)).toBeNull();
+});
+
+it("filtre l'historique par contrôle", async () => {
+  historyReplies();
+  show();
+  const history = await openHistory();
+  fireEvent.change(await history.findByLabelText("Contrôle"), { target: { value: "GPS_CLOCK_SUSPECT" } });
+  await waitFor(() => expect(read).toHaveBeenCalledWith("/data-quality/history", {
+    query: { site_id: null, check_code: "GPS_CLOCK_SUSPECT", page: 1, page_size: 20 },
+  }));
+});
+
+it("enregistre une mesure avec une clé réutilisée après une coupure réseau", async () => {
+  historyReplies();
+  const network = new ApiError(0, { code: "NETWORK_ERROR", message_fr: "Connexion au serveur impossible.", request_id: null } as never);
+  vi.mocked(call).mockRejectedValueOnce(network).mockResolvedValueOnce({
+    data: { period_end: "2026-12-13T10:00:00Z", outcome: "PARTIAL" }, etag: null,
+  } as never);
+  show();
+  const history = await openHistory();
+  const button = history.getByRole("button", { name: "Enregistrer une mesure (société entière, 30 jours)" });
+  fireEvent.click(button);
+  expect(await history.findByRole("alert")).toBeTruthy();
+  fireEvent.click(button);
+  expect((await history.findByRole("status")).textContent).toContain("mesure partielle");
+  const [first, second] = vi.mocked(call).mock.calls as unknown as [unknown[], unknown[]];
+  expect(first[1]).toBe("/data-quality/runs");
+  expect(first[2]).toMatchObject({ body: { site_id: null, period_days: 30 } });
+  expect((first[2] as { idempotencyKey: string }).idempotencyKey).toBeTruthy();
+  expect((second[2] as { idempotencyKey: string }).idempotencyKey).toBe((first[2] as { idempotencyKey: string }).idempotencyKey);
+});
+
+it("un compte de site ne mesure que son site ; l'auditeur exporte sans mesurer", async () => {
+  historyReplies();
+  grants = [{ role_code: "OPS_MANAGER", scope_type: "SITE", site_id: "s1" }];
+  show();
+  let history = await openHistory();
+  expect(history.queryByRole("button", { name: /Enregistrer une mesure/ })).toBeNull();
+  cleanup();
+  siteId = "s1";
+  show();
+  history = await openHistory();
+  expect(history.getByRole("button", { name: "Enregistrer une mesure (site FOSSE, 30 jours)" })).toBeTruthy();
+  cleanup();
+  siteId = null;
+  grants = [{ role_code: "AUDITOR", scope_type: "TENANT", site_id: null }];
+  show();
+  history = await openHistory();
+  expect(history.queryByRole("button", { name: /Enregistrer une mesure/ })).toBeNull();
+  expect(history.getByRole("button", { name: "Exporter l'historique (CSV)" })).toBeTruthy();
+});
+
+it("exporte le CSV filtré et signale une troncature", async () => {
+  historyReplies();
+  siteId = "s1";
+  const createObjectURL = vi.fn(() => "blob:csv");
+  Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+  const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  vi.mocked(binaryRequest).mockResolvedValue(
+    new Response("﻿\"Exécution\"\r\n", { headers: { "X-Export-Truncated": "true", "Content-Type": "text/csv" } }),
+  );
+  show();
+  const history = await openHistory();
+  fireEvent.change(await history.findByLabelText("Contrôle"), { target: { value: "GPS_CLOCK_SUSPECT" } });
+  fireEvent.click(history.getByRole("button", { name: "Exporter l'historique (CSV)" }));
+  expect(await history.findByText(/limité aux 5 000 lignes/)).toBeTruthy();
+  expect(binaryRequest).toHaveBeenCalledWith("/data-quality/history/export?site_id=s1&check_code=GPS_CLOCK_SUSPECT");
+  expect(createObjectURL).toHaveBeenCalledTimes(1);
+  expect(clicked).toHaveBeenCalledTimes(1);
+  clicked.mockRestore();
 });

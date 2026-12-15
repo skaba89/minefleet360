@@ -13,6 +13,12 @@ minefleet purge-gps [--days N] [--apply]
     Rétention GPS : compte (par défaut) ou supprime (--apply) les positions plus anciennes que N jours
     (MF_GPS_RETENTION_DAYS, 180 par défaut, 7 minimum). Seule commande exécutée avec le propriétaire du schéma
     (MF_OWNER_PASSWORD), comme les migrations : la fonction de purge n'est pas accessible au rôle applicatif.
+minefleet retention-simulate --tenant-id <uuid> --policy <fichier.json|-> [--as-of <ISO avec fuseau>]
+                             [--format summary|json] [--json-out <nouveau fichier>]
+    FINAL99 P7-10 : SIMULATION de conservation, LECTURE SEULE (transaction READ ONLY annulée, rôle mf_app,
+    RLS de la société). Politique fournie en paramètre (aucune durée approuvée ni stockée) ; une catégorie
+    absente est « non configurée ». Ne supprime ni n'anonymise rien
+    (docs/audit/LEDGER_BRUT_RETENTION_OPTIONS.md, §6 à §9).
 minefleet send-hse-digest [--dry-run]
 minefleet evaluate-preventive [--dry-run]
 minefleet sweep-gps-signal
@@ -42,6 +48,8 @@ import os
 import sys
 import uuid
 from collections.abc import Callable
+from datetime import datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -180,6 +188,68 @@ def purge_gps(days: int | None, apply: bool) -> int:
     verb = "supprimées" if apply else "à supprimer (simulation, ajouter --apply)"
     print(f"Positions GPS antérieures au {cutoff:%Y-%m-%d %H:%M} UTC {verb} : {count}")
     return 0
+
+
+def run_retention_simulation(
+    tenant_id: uuid.UUID, policy: object, as_of: datetime | None = None
+) -> dict[str, Any]:
+    """Rapport de simulation de conservation d'une société : transaction READ ONLY, contexte RLS, rollback.
+
+    Lève PolicyError (politique ou date invalide) ou LookupError (société cliente inconnue).
+    """
+    from sqlalchemy import text
+
+    from app.governance.retention import parse_policy, simulate
+
+    parsed = parse_policy(policy)
+    reference = as_of if as_of is not None else SystemClock().now()
+    db = new_session()
+    try:
+        # Première instruction de la transaction : lecture seule et instantané unique pour tous les comptes.
+        db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+        set_tenant_context(db, tenant_id)
+        kind = db.execute(text("SELECT kind FROM tenant WHERE tenant_id = :t"), {"t": tenant_id}).scalar()
+        if kind != "CUSTOMER":
+            raise LookupError("société cliente inconnue")
+        return simulate(db, tenant_id, parsed, reference)
+    finally:
+        db.rollback()
+        db.close()
+
+
+def retention_simulate(
+    tenant_id: uuid.UUID, policy_path: str, as_of: str | None, output: str, json_out: str | None
+) -> int:
+    import json
+
+    from app.governance.retention import PolicyError, parse_as_of, summary
+
+    try:
+        if policy_path == "-":
+            raw = json.load(sys.stdin)
+        else:
+            with open(policy_path, encoding="utf-8") as handle:
+                raw = json.load(handle)
+        report = run_retention_simulation(tenant_id, raw, parse_as_of(as_of) if as_of else None)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Refusé : politique illisible ({type(exc).__name__}).", file=sys.stderr)
+        return 2
+    except PolicyError as exc:
+        print(f"Refusé : politique invalide — {exc}.", file=sys.stderr)
+        return 2
+    except LookupError:
+        print("Refusé : société cliente inconnue.", file=sys.stderr)
+        return 3
+    document = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
+    if json_out is not None:
+        try:
+            with open(json_out, "x", encoding="utf-8") as handle:  # jamais d'écrasement
+                handle.write(document + "\n")
+        except OSError as exc:
+            print(f"Refusé : fichier de sortie non créé ({type(exc).__name__}).", file=sys.stderr)
+            return 2
+    print(document if output == "json" else summary(report))
+    return 4 if report["write_transaction_id_assigned"] else 0
 
 
 def send_hse_digest(dry_run: bool) -> int:
@@ -459,6 +529,12 @@ def main(argv: list[str] | None = None) -> int:
     purge = sub.add_parser("purge-gps")
     purge.add_argument("--days", type=int, default=None)
     purge.add_argument("--apply", action="store_true")
+    retention = sub.add_parser("retention-simulate")
+    retention.add_argument("--tenant-id", type=uuid.UUID, required=True)
+    retention.add_argument("--policy", required=True)
+    retention.add_argument("--as-of", default=None)
+    retention.add_argument("--format", choices=("summary", "json"), default="summary")
+    retention.add_argument("--json-out", default=None)
     digest = sub.add_parser("send-hse-digest")
     digest.add_argument("--dry-run", action="store_true")
     preventive = sub.add_parser("evaluate-preventive")
@@ -499,6 +575,8 @@ def main(argv: list[str] | None = None) -> int:
         return seed_fictitious_gallery()
     if args.command == "purge-gps":
         return purge_gps(args.days, args.apply)
+    if args.command == "retention-simulate":
+        return retention_simulate(args.tenant_id, args.policy, args.as_of, args.format, args.json_out)
     if args.command == "send-hse-digest":
         return send_hse_digest(args.dry_run)
     if args.command == "evaluate-preventive":

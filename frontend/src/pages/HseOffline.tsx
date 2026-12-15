@@ -6,8 +6,18 @@ import { Badge, ErrorMessage } from "../components/common";
 import { ActionForm, Options, orNull } from "../components/forms";
 import { accountOf, queueIncident, syncAccount, type Account, type IncidentDraft } from "../lib/hseOfflineSync";
 import { HSE_CATEGORY, HSE_SEVERITY } from "../lib/labels";
-import { listForAccount, removeEntry, type OutboxEntry } from "../lib/offline-outbox";
-import { entryDetails, entryLink, entryTitle, erasedAfter, registerQueue } from "../lib/offlineEntryInfo";
+import {
+  claimQuarantined,
+  countHeldForOtherAccounts,
+  eraseQuarantined,
+  listForAccount,
+  listQuarantine,
+  removeEntry,
+  type OutboxEntry,
+  type QuarantineReason,
+  type QuarantineSummary,
+} from "../lib/offline-outbox";
+import { endpointKind, entryDetails, entryLink, entryTitle, entryTitleWithoutFreeText, erasedAfter, registerQueue } from "../lib/offlineEntryInfo";
 import { useConnectivity } from "../lib/connectivity";
 import { loadInspectionKit } from "../lib/offlineInspectionKit";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
@@ -173,6 +183,7 @@ export function OfflineIncidentQueue({
   refreshKey = 0,
   onSynchronized,
   emptyText,
+  revealContent = true,
 }: {
   account: Account;
   canSync: boolean;
@@ -182,6 +193,11 @@ export function OfflineIncidentQueue({
   onSynchronized?: () => void;
   /** Affiché quand la file est vide ; sans lui, le bloc disparaît. */
   emptyText?: string;
+  /**
+   * Faux en mode hors ligne non authentifié : l'appareil ne peut pas vérifier qui le tient (tablette partagée), donc
+   * seules la nature, la date et l'état des saisies sont montrés, jamais leur contenu.
+   */
+  revealContent?: boolean;
 }) {
   const online = useConnectivity();
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
@@ -256,18 +272,24 @@ export function OfflineIncidentQueue({
       {!online && <p className="muted">Hors ligne : les déclarations seront envoyées au retour du réseau.</p>}
       {message && <p className="warn-text" role="status">{message}</p>}
       {error !== null && <ErrorMessage error={error} />}
+      {!revealContent && (
+        <p className="muted small">
+          Le contenu des saisies s'affiche après la reconnexion de leur auteur : sans réseau, l'appareil ne peut pas
+          vérifier qui l'utilise.
+        </p>
+      )}
       <ul>
         {entries.map((e) => {
           const link = canOpen && e.status === "synchronized" ? entryLink(e) : null;
           const recorded = e.status === "synchronized";
           return (
             <li key={e.operationId}>
-              <strong>{entryTitle(e)}</strong> — saisi le {formatDateTime(e.createdAt, timeZone)} {statusBadge(e)}
+              <strong>{revealContent ? entryTitle(e) : entryTitleWithoutFreeText(e)}</strong> — saisi le {formatDateTime(e.createdAt, timeZone)} {statusBadge(e)}
               {link && <> <Link to={link}>Ouvrir</Link></>}
-              {e.status === "rejected" && (
+              {revealContent && e.status === "rejected" && (
                 <div className="error small">{rejectionText(e)} Rien n'a été enregistré : relisez votre saisie et refaites-la si nécessaire.</div>
               )}
-              {!recorded && (
+              {revealContent && !recorded && (
                 <details open={e.status === "rejected"}>
                   <summary>Contenu saisi</summary>
                   <dl className="facts">
@@ -278,7 +300,7 @@ export function OfflineIncidentQueue({
                   </p>
                 </details>
               )}
-              {(e.status === "synchronized" || e.status === "rejected") && (
+              {revealContent && (e.status === "synchronized" || e.status === "rejected") && (
                 <button
                   type="button"
                   onClick={() => {
@@ -313,6 +335,102 @@ export function MyEntriesPage() {
         refus reste affiché jusqu'à ce que vous le retiriez.
       </p>
       <OfflineIncidentQueue account={accountOf(me)} canSync canOpen timeZone={me.timezone} emptyText="Aucune saisie en attente sur cet appareil." />
+      <OtherAccountsNotice account={accountOf(me)} />
+      <QuarantineSection account={accountOf(me)} timeZone={me.timezone} />
+    </section>
+  );
+}
+
+/**
+ * Tablette partagée : les saisies d'autres comptes restent sur l'appareil, invisibles. Seul leur nombre est
+ * indiqué, pour que personne ne croie l'appareil vide ni ne le réinitialise sans prévenir leurs auteurs.
+ */
+function OtherAccountsNotice({ account }: { account: Account }) {
+  const { tenantId, userId } = account;
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let active = true;
+    countHeldForOtherAccounts({ tenantId, userId }).then(
+      (n) => active && setCount(n),
+      () => active && setCount(0),
+    );
+    return () => {
+      active = false;
+    };
+  }, [tenantId, userId]);
+  if (count === 0) return null;
+  return (
+    <p className="muted" role="note">
+      {count} saisie(s) d'autres comptes attendent leur auteur sur cet appareil. Elles ne vous sont pas visibles, ne
+      partiront qu'avec la session de leur auteur et votre déconnexion ne les efface pas.
+    </p>
+  );
+}
+
+const QUARANTINE_REASON: Record<QuarantineReason, string> = {
+  owner_unknown: "auteur non indiqué",
+  owner_incomplete: "société non indiquée",
+  invalid: "saisie incomplète ou non reconnue",
+};
+
+/**
+ * Saisies d'une version précédente dont l'auteur n'est pas certain : jamais montrées ni envoyées. Leur auteur
+ * reconnu peut les reprendre ; l'effacement demande une confirmation explicite.
+ */
+function QuarantineSection({ account, timeZone }: { account: Account; timeZone: string }) {
+  const { tenantId, userId } = account;
+  const [items, setItems] = useState<QuarantineSummary[]>([]);
+  const [error, setError] = useState<unknown>(null);
+  const reload = useCallback(async () => {
+    try {
+      setItems(await listQuarantine({ tenantId, userId }));
+    } catch {
+      setItems([]); // Navigateur sans IndexedDB : aucune ancienne saisie.
+    }
+  }, [tenantId, userId]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  if (items.length === 0) return null;
+  const act = (action: Promise<void>) => {
+    setError(null);
+    action.then(reload, setError);
+  };
+  return (
+    <section aria-label="Anciennes saisies sans auteur certain" className="card">
+      <h2>Anciennes saisies sans auteur certain</h2>
+      <p className="muted">
+        Ces saisies viennent d'une version précédente de l'application et ne portent pas d'auteur certain. Elles ne
+        sont ni affichées ni envoyées. Leur auteur peut les reprendre ; sinon, elles restent sur l'appareil jusqu'à un
+        effacement explicite.
+      </p>
+      {error !== null && <ErrorMessage error={error} />}
+      <ul>
+        {items.map((q) => (
+          <li key={q.operationId}>
+            <strong>{endpointKind(q.endpoint)}</strong>
+            {q.createdAt && <> — saisie le {formatDateTime(q.createdAt, timeZone)}</>} — {QUARANTINE_REASON[q.reason]}
+            {q.mine && <> — <em>indiquée comme la vôtre</em></>}
+            {q.claimable && (
+              <button type="button" onClick={() => act(claimQuarantined({ tenantId, userId }, q.operationId))}>
+                Reprendre dans mes saisies
+              </button>
+            )}
+            {q.erasable && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!window.confirm("Effacer définitivement cette ancienne saisie de l'appareil ? Elle n'a peut-être jamais été reçue par le serveur.")) return;
+                  act(eraseQuarantined({ tenantId, userId }, q.operationId));
+                }}
+              >
+                Effacer de l'appareil
+              </button>
+            )}
+            {!q.claimable && !q.erasable && <span className="muted small"> — réservée à son auteur</span>}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -379,7 +497,14 @@ export function OfflineFieldPage() {
           </button>
         )}
       </div>
-      <OfflineIncidentQueue account={account} canSync={false} canOpen={false} timeZone={fieldProfile.timezone} refreshKey={refreshKey} />
+      <OfflineIncidentQueue
+        account={account}
+        canSync={false}
+        canOpen={false}
+        revealContent={false}
+        timeZone={fieldProfile.timezone}
+        refreshKey={refreshKey}
+      />
     </main>
   );
 }

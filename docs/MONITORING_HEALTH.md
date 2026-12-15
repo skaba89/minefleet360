@@ -12,17 +12,26 @@ Codes de sortie : `0` = OK ; `2` = critique ou configuration invalide ; `3` = pr
 
 ## Limites et prochaines vérifications
 
-La réponse HTTP de `/health` est une sonde de disponibilité **de l'API**, pas une preuve que PostgreSQL fonctionne, que les migrations sont courantes ou que le service respecte un SLO. Ajouter une sonde de préparation vérifiant la base avec un accès non privilégié, puis superviser les sauvegardes, la réplication externe, la saturation disque, l'expiration TLS, les erreurs 5xx et les délais p95/p99. Aucun mot de passe ou URL contenant un token ne doit figurer dans les logs de monitoring. Un essai de panne simulée et de notification est requis avant le pilote.
+La réponse HTTP de `/health` est une sonde de vivacité **de l'API** (elle ne sollicite jamais la base), pas une preuve que PostgreSQL fonctionne, que les migrations sont courantes ou que le service respecte un SLO. La sonde de préparation `GET /api/v1/ready` vérifie la base avec le rôle non privilégié `mf_app` (voir ci-dessous et `docs/ops/RUNBOOK_RESILIENCE.md`). Superviser en plus les sauvegardes, la réplication externe, la saturation disque, l'expiration TLS, les erreurs 5xx et les délais p95/p99. Aucun mot de passe ou URL contenant un token ne doit figurer dans les logs de monitoring. Un essai de panne simulée et de notification est requis avant le pilote.
 
-## Contrôle PostgreSQL depuis l'hôte Docker
+## Contrôle PostgreSQL par la sonde de préparation
 
 ```bash
-bash infra/deploy/probe-database.sh
+MINEFLEET_BASE_URL=https://minefleet.example.org bash infra/deploy/probe-database.sh
 ```
 
-La sonde vérifie d'abord `pg_isready`, puis un véritable `SELECT 1` sur la base `minefleet`. Elle utilise le conteneur Docker local, sans publier de port et sans afficher de secret. Exécuter avec les droits Docker appropriés, uniquement sur l'hôte de déploiement : **l'accès au socket Docker donne des privilèges élevés**. L'absence de `.env.prod` ou des prérequis produit le code `3`, une indisponibilité SQL le code `2`, un succès le code `0`.
+La sonde interroge en HTTPS `GET /api/v1/ready`, qui exécute `SELECT 1` avec le rôle applicatif restreint
+`mf_app` : elle n'utilise ni le socket Docker ni identifiant SQL, et n'affiche aucun secret. Codes de sortie :
+`0` préparation OK (HTTP 200), `2` base indisponible ou sonde injoignable (HTTP 503, autre code, échec de
+transport), `3` URL HTTPS absente ou invalide, ou `curl` manquant. La réponse de `/ready` ne contient que
+`{"status": "ok"}` ou `{"status": "unavailable"}`. Depuis le Lot 20, l'établissement de connexion de l'API est
+borné à 5 s : `/ready` répond 503 avant la limite de 12 s de la sonde même quand PostgreSQL ne répond plus.
 
-Cette sonde ne vérifie pas la fraîcheur de la sauvegarde, les permissions de l'utilisateur applicatif `mf_app`, les migrations, ni la performance sous charge. Pour l'alerte de disponibilité, corréler la sonde externe HTTP avec la sonde SQL interne : API OK + DB KO doit être traité comme un incident critique de base, tandis que HTTP KO + DB OK oriente vers le réseau, le proxy ou l'API.
+Cette sonde ne vérifie pas la fraîcheur de la sauvegarde, les migrations, ni la performance sous charge. Pour
+l'alerte de disponibilité, corréler avec la sonde externe `/health` : `/health` OK + `/ready` KO doit être traité
+comme un incident critique de base, tandis que `/health` KO oriente vers le réseau, le proxy ou le processus API.
+Comportements en dépendance dégradée, délais bornés, seuils proposés et diagnostic :
+`docs/ops/RUNBOOK_RESILIENCE.md`.
 
 ## Fraîcheur des sauvegardes locales PostgreSQL
 
@@ -50,13 +59,13 @@ serveur (`monitor.env`).
 
 ## Vue consolidée des contrôles P0
 
-Depuis l'hôte de déploiement (avec droits Docker), lancer :
+Depuis l'hôte de déploiement, lancer :
 
 ```bash
 MINEFLEET_BASE_URL=https://minefleet.example.org bash infra/deploy/probe-all.sh
 ```
 
-Le script `probe-all.sh` exécute quatre contrôles **en lecture seule** : PostgreSQL, fraîcheur des sauvegardes locales, tâches planifiées et disponibilité HTTPS externe. Il fournit une ligne de statut par contrôle sans relayer les détails internes ou les secrets. Retour `0` si tous les contrôles sont verts, `2` si au moins un est critique, et `3` en cas de configuration manquante ou contrôle indéterminé. L'absence d'URL HTTPS est volontairement classée UNKNOWN, pas OK.
+Le script `probe-all.sh` exécute quatre contrôles **en lecture seule** : PostgreSQL (via `/ready`), fraîcheur des sauvegardes locales, tâches planifiées et disponibilité HTTPS externe. Il fournit une ligne de statut par contrôle sans relayer les détails internes ou les secrets. Retour `0` si tous les contrôles sont verts, `2` si au moins un est critique, et `3` en cas de configuration manquante ou contrôle indéterminé. L'absence d'URL HTTPS est volontairement classée UNKNOWN, pas OK.
 
 Cette consolidation ne configure ni planification ni notifications. Pour une exploitation pilote, intégrer le script au système de supervision (exécution avec identité technique à privilèges restreints), déclencher une alerte après plusieurs échecs consécutifs, et tester le canal d'escalade. L'accès au socket Docker reste hautement privilégié ; ne pas exposer ce script par une API web.
 

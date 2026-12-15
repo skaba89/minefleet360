@@ -7,7 +7,10 @@ un PDF stocké et analysé par l'antivirus, services absents d'une instance de d
 créé par le service, puis son approbation est SIMULÉE ici, et seulement pour une société marquée `is_demo` :
 - aucun document n'est enregistré et aucune analyse n'est prétendue (`legal_contract_document` reste vide) ;
 - l'empreinte exigée par la base est celle du texte fictif `_placeholder`, pas celle d'un document ;
-- la simulation est écrite dans le titre, la note de revue et un événement d'audit distinct.
+- la simulation est écrite dans le titre, la note de revue et un événement d'audit distinct ;
+- deux verrous indépendants : la société doit être `is_demo` ET la base doit être une base de démonstration
+  dédiée hors production (`ensure_demo_database`), même pour un appel direct au service ;
+- quatre yeux comme dans le circuit réel : le compte qui approuve n'est pas celui qui a créé le brouillon.
 
 Tarifs : HYPOTHÈSES FICTIVES de démonstration (catalog.SiteSpec), à remplacer par ceux d'un vrai client.
 """
@@ -21,7 +24,8 @@ from typing import TYPE_CHECKING
 from sqlalchemy import text
 
 from app.audit.contracts import record
-from app.demo.guards import DemoRefused
+from app.core.config import get_settings
+from app.demo.guards import DemoRefused, ensure_demo_database
 from app.demo.runtime import as_actor, route
 from app.finance import router as finance_router
 from app.legal import router as legal_router
@@ -45,7 +49,9 @@ def _placeholder(reference: str) -> str:
 
 
 def simulate_approval(reviewer: "_Actor", contract_id: uuid.UUID) -> None:
-    """Passe un brouillon DEMO à « approuvé » sans document. Refusé pour toute société non DEMO."""
+    """Passe un brouillon DEMO à « approuvé » sans document. Refusé pour toute société non DEMO, dans une base
+    qui porte une société réelle, et en production."""
+    ensure_demo_database(get_settings())
     with as_actor(reviewer, "legal.contract.review") as auth:
         tenant = auth.db.get(Tenant, auth.tenant_id)
         if tenant is None or not tenant.is_demo:
@@ -55,7 +61,8 @@ def simulate_approval(reviewer: "_Actor", contract_id: uuid.UUID) -> None:
             text(
                 "UPDATE legal_contract SET status = 'APPROVED', submitted_at = :now, reviewed_at = :now, "
                 "reviewed_by = :actor, review_note = :note "
-                "WHERE tenant_id = :tenant AND contract_id = :contract AND status = 'DRAFT' RETURNING site_id"
+                "WHERE tenant_id = :tenant AND contract_id = :contract AND status = 'DRAFT' "
+                "AND created_by <> :actor RETURNING site_id"
             ),
             {
                 "now": now,
@@ -66,7 +73,9 @@ def simulate_approval(reviewer: "_Actor", contract_id: uuid.UUID) -> None:
             },
         )
         if site_id is None:
-            raise DemoRefused("approbation simulée refusée : contrat absent ou déjà traité")
+            raise DemoRefused(
+                "approbation simulée refusée : contrat absent, déjà traité ou créé par ce même compte"
+            )
         record(
             auth.db,
             tenant_id=auth.tenant_id,

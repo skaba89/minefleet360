@@ -10,7 +10,11 @@
   (60 points par minute RÉELLE) est propre aux appareils isolés et rendrait un rejeu d'historique
   impossible ; il n'est ni désactivé ni contourné en production. Les franchissements de zones sont calculés
   à la lecture par l'application ;
-- le compteur kilométrique progresse de la distance réellement parcourue sur le tracé.
+- le compteur kilométrique progresse de la distance réellement parcourue sur le tracé ;
+- les engins sans mission de transport (pelles, chargeuses, bouteurs, citernes, bus, véhicules légers…)
+  portent une balise `DEMO-BAL-…` et émettent, pendant la matinée du jour J, une position À L'ARRÊT au parc :
+  la carte montre ainsi la silhouette de chaque type d'engin du jeu. Leur balise est distincte des traceurs
+  `DEMO-TRK-…` que `demo live-feed` fait rouler : ils ne roulent jamais et n'ouvrent aucune alerte de vitesse.
 
 Données de suivi de véhicules FICTIFS uniquement : aucun suivi de personne réelle (CLAUDE.md).
 """
@@ -53,6 +57,13 @@ DUMP = (3600.0, -1500.0)
 PARK = (0.0, 0.0)
 # Limite de vitesse DEMO posée sur chaque site (fictive) : alimente l'alerte « Excès de vitesse ».
 DEMO_SPEED_LIMIT_KMH = Decimal("40")
+# Balises des engins au parc : une position toutes les 10 min pendant 140 min à partir du début du jour J
+# (dernière position environ 10 min avant l'ouverture de la démonstration), à l'arrêt, au nord du parc.
+# Écart de 700 m : à 90 m, les marqueurs se recouvraient sur la carte en largeur 390 px (axe « target-size »).
+BEACON_STEP = timedelta(minutes=10)
+BEACON_POINTS = 14
+BEACON_SPACING_M = 700.0
+BEACON_ROW = (-1400.0, 1800.0)
 # Durée supposée d'un tronçon de route encore en cours au chargement des données (~20 km/h sur la piste).
 IN_PROGRESS_LEG = timedelta(minutes=22)
 FUEL = (180.0, 120.0)
@@ -105,6 +116,7 @@ class GpsMixin:
         report: DemoReport
         site_ids: dict[str, uuid.UUID]
         haulers: list[dict[str, Any]]
+        parked: list[dict[str, Any]]
 
         def actor(self, role: str, site: str | None = None) -> _Actor: ...
         def at(self, moment: datetime) -> datetime: ...
@@ -167,6 +179,40 @@ class GpsMixin:
             assert credential is not None
             self.trackers[hauler["vehicle_id"]] = Tracker(credential, device_id)
             self.report.add("gps_trackers")
+
+    def gps_beacons(self, live_start: datetime) -> None:
+        """Balise et positions À L'ARRÊT des engins sans mission, au parc de leur site (jour J).
+
+        Toutes les balises sont activées avant la première position : `_send` avance l'horloge, et une balise
+        activée après une position la refuserait (anti-attribution, GPS-23)."""
+        if not getattr(self, "parked", None):
+            return
+        ops = self.actor("OPS_MANAGER")
+        self.at(live_start)
+        for engine in self.parked:
+            device_id = f"DEMO-BAL-{engine['fleet_number']}"
+            out = call(
+                ops,
+                "fleet.gps.manage",
+                gps_live_service.provision_tracker,
+                engine["vehicle_id"],
+                TrackerCreateIn(device_id=device_id),
+            )
+            credential = parse_composite_token(out.token.removeprefix("gps_"))
+            assert credential is not None
+            self.trackers[engine["vehicle_id"]] = Tracker(credential, device_id)
+            self.report.add("gps_beacons")
+        rank: dict[str, int] = {}
+        for engine in self.parked:
+            engine.setdefault("km", Decimal(0))
+            slot = rank.get(engine["site"], 0)
+            rank[engine["site"]] = slot + 1
+            where = (BEACON_ROW[0] + BEACON_SPACING_M * slot, BEACON_ROW[1])
+            points = [
+                (live_start + BEACON_STEP * k, *self.point(engine["site"], where, jitter_m=4.0), 0.0)
+                for k in range(1, BEACON_POINTS + 1)
+            ]
+            self._send(engine, points)
 
     # --- trajets ---------------------------------------------------------------------------------------
     PHASES = {

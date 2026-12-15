@@ -86,9 +86,28 @@ export function loadFieldProfile(): FieldProfile | null {
   }
 }
 
-export function clearFieldProfile(): void {
+/** Vrai seulement si l'élément stocké est lisible et désigne un autre compte que `owner`. */
+function belongsToAnotherAccount(raw: string | null, owner: { workspace_code: string; user_account_id: string }): boolean {
+  if (!raw) return false;
   try {
-    storage()?.removeItem(KEY);
+    const stored: unknown = JSON.parse(raw);
+    if (!stored || typeof stored !== "object") return false;
+    const { workspace_code: workspace, user_account_id: user } = stored as Record<string, unknown>;
+    return typeof user === "string" && user.length > 0 && (user !== owner.user_account_id || workspace !== owner.workspace_code);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sans argument : effacement inconditionnel. Avec un compte : effacé seulement s'il appartient à ce compte (ou s'il
+ * est illisible) ; celui d'un autre compte de la tablette reste en place.
+ */
+export function clearFieldProfile(owner?: { workspace_code: string; user_account_id: string }): void {
+  try {
+    const store = storage();
+    if (owner && belongsToAnotherAccount(store?.getItem(KEY) ?? null, owner)) return;
+    store?.removeItem(KEY);
   } catch {
     // Rien à faire : l'absence de stockage vaut absence de profil.
   }

@@ -8,8 +8,10 @@
  * - Chaque envoi porte `Idempotency-Key = operationId` : le serveur crée l'incident une seule fois, revérifie
  *   l'authentification, le droit de déclarer et le site, et renvoie l'incident d'origine en cas de rejeu.
  * - Une opération n'est « synchronisée » qu'après une réponse 2xx portant la référence serveur.
+ * - Une opération ne part qu'avec la session de son auteur (`asUser`) : sur une tablette partagée, le jeton d'un
+ *   compte ne sert jamais à envoyer la saisie d'un autre, même après un rafraîchissement venu d'un autre onglet.
  */
-import { ApiError, request, type Schemas } from "../api/client";
+import { ApiError, request, sessionSubject, type Schemas } from "../api/client";
 import {
   enqueue,
   FUEL_ISSUE_ENDPOINT,
@@ -38,6 +40,8 @@ export interface SyncDeps {
   send: (entry: OutboxEntry) => Promise<{ id: string; reference: string }>;
   locks: LockManagerLike | null;
   now: () => number;
+  /** Compte de la session ouverte (claim `sub`) : la file d'un autre compte n'est jamais touchée. */
+  sessionUser?: () => string | null;
 }
 
 export type SyncResult =
@@ -245,11 +249,12 @@ async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: s
     const path = `/missions/${missionId}`;
     // Version courante relue à l'envoi : l'événement est appliqué s'il reste compatible avec l'état
     // (transition, ordre chronologique, affectation attendue revérifiés par le serveur), jamais forcé.
-    const current = await request<Schemas["MissionOut"]>(path, { method: "GET" });
+    const current = await request<Schemas["MissionOut"]>(path, { method: "GET", asUser: entry.userId });
     const { data } = await request<Schemas["MissionOut"]>(`${path}/events`, {
       method: "POST",
       body,
       ifMatch: current.etag,
+      asUser: entry.userId,
     });
     if (!data?.mission_id) throw new Error("Accusé de réception serveur incomplet");
     return { id: data.mission_id, reference: label(MISSION_STATUS, data.status) };
@@ -259,6 +264,7 @@ async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: s
       method: "POST",
       body: entry.payload,
       idempotencyKey: entry.operationId,
+      asUser: entry.userId,
     });
     if (!data?.work_order_id || !data.reference) throw new Error("Accusé de réception serveur incomplet");
     return { id: data.work_order_id, reference: data.reference };
@@ -270,6 +276,7 @@ async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: s
       method: "POST",
       body,
       idempotencyKey: entry.operationId,
+      asUser: entry.userId,
     });
     if (!data?.vehicle_meter_reading_id) throw new Error("Accusé de réception serveur incomplet");
     return { id: data.vehicle_meter_reading_id, reference: `relevé ${data.value}` };
@@ -279,6 +286,7 @@ async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: s
       method: "POST",
       body: entry.payload,
       idempotencyKey: entry.operationId,
+      asUser: entry.userId,
     });
     if (!data?.hse_inspection_id || !data.reference) throw new Error("Accusé de réception serveur incomplet");
     return { id: data.hse_inspection_id, reference: data.reference };
@@ -288,6 +296,7 @@ async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: s
       method: "POST",
       body: entry.payload,
       idempotencyKey: entry.operationId,
+      asUser: entry.userId,
     });
     if (!data?.fuel_issue_id) throw new Error("Accusé de réception serveur incomplet");
     return { id: data.fuel_issue_id, reference: `sortie ${data.liters} L — ${data.tank_code}` };
@@ -297,6 +306,7 @@ async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: s
       method: "POST",
       body: entry.payload,
       idempotencyKey: entry.operationId,
+      asUser: entry.userId,
     });
     if (!data?.weighing_ticket_id || !data?.ticket_number) throw new Error("Accusé de réception serveur incomplet");
     return { id: data.weighing_ticket_id, reference: data.ticket_number };
@@ -306,6 +316,7 @@ async function sendEntry(entry: OutboxEntry): Promise<{ id: string; reference: s
     method: "POST",
     body: entry.payload,
     idempotencyKey: entry.operationId,
+    asUser: entry.userId,
   });
   if (!data?.hse_incident_id || !data.reference) throw new Error("Accusé de réception serveur incomplet");
   return { id: data.hse_incident_id, reference: data.reference };
@@ -322,6 +333,7 @@ export const defaultSyncDeps: SyncDeps = {
   send: sendEntry,
   locks: browserLocks(),
   now: () => Date.now(),
+  sessionUser: sessionSubject,
 };
 
 /** Statut HTTP d'un échec : null pour une coupure réseau ou une réponse inexploitable (rejouable). */
@@ -335,6 +347,9 @@ function statusOf(error: unknown): number | null {
  * est préservé) ; un rejet définitif est marqué et la passe continue ; un 401 interrompt tout.
  */
 export async function syncAccount(account: Account, deps: SyncDeps = defaultSyncDeps): Promise<SyncResult> {
+  // Session d'un autre compte (changement de compte, autre onglet) : la file reste intacte, rien n'est envoyé.
+  const authorSession = () => !deps.sessionUser || deps.sessionUser() === account.userId;
+  if (!authorSession()) return { kind: "reauthenticate" };
   const lockScope = { tenantId: account.tenantId, userId: account.userId, siteId: "*" };
   const locked = await withExclusiveOfflineSync(lockScope, deps.locks, async (): Promise<SyncResult> => {
     let synchronized = 0;
@@ -350,6 +365,7 @@ export async function syncAccount(account: Account, deps: SyncDeps = defaultSync
       if (entry.status === "pending" && entry.retryAt && entry.retryAt > deps.now()) {
         return { kind: "done", synchronized, rejected, waiting: queue.length - index };
       }
+      if (!authorSession()) return { kind: "reauthenticate" };
       await deps.update({ ...entry, status: "syncing" });
       try {
         const ack = await deps.send(entry);

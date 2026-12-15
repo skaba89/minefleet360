@@ -9,6 +9,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 from app.core.config import get_settings
+from app.core.db import DB_CONNECT_TIMEOUT_SECONDS
 
 
 @lru_cache(maxsize=1)
@@ -21,7 +22,11 @@ def _limiter_engine() -> Engine:
         hide_parameters=True,
         pool_size=2,
         max_overflow=5,
-        connect_args={"options": "-c lock_timeout=5000 -c statement_timeout=10000"},
+        # Même borne d'établissement que le moteur applicatif : pas d'attente de 130 s d'un serveur muet.
+        connect_args={
+            "options": "-c lock_timeout=5000 -c statement_timeout=10000",
+            "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS,
+        },
     )
 
 

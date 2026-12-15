@@ -34,6 +34,7 @@ from app.demo.verify import _tenant
 from app.fleet import gps_live_service
 from app.fleet.gps_binding_models import FleetGpsDeviceBinding
 from app.fleet.gps_live_schemas import TrackerCreateIn
+from app.fleet.gps_models import FleetGpsPosition
 from app.fleet.models import Vehicle
 from app.organization.models import Site
 from app.seed import _Actor, _user_id
@@ -75,6 +76,8 @@ class Emitter:
     legs: tuple[Leg, ...] = LEGS
     sequence: int = 0
     last: tuple[float, float] | None = None
+    # Engin sans mission (balise `DEMO-BAL-…`) : reste à sa dernière position chargée, vitesse nulle.
+    parked: tuple[float, float] | None = None
 
 
 @dataclass
@@ -87,6 +90,8 @@ class FeedReport:
 
 def position(e: Emitter, now: datetime, start: datetime) -> tuple[float, float, float]:
     """Position sur le cycle chargement ↔ déchargement à l'instant `now` (lat, lon, vitesse km/h)."""
+    if e.parked is not None:
+        return e.parked[0], e.parked[1], 0.0
     t = ((now - start).total_seconds() / 60 + e.phase_min) % CYCLE
     for minutes, origin, dest in e.legs:
         if t <= minutes:
@@ -146,6 +151,33 @@ def prepare(settings: Settings | None = None) -> list[Emitter]:
                 )
                 .order_by(Vehicle.fleet_number)
             ).all()
+            # Balises des engins au parc : dernière position chargée par `demo seed`, réémise à l'arrêt.
+            beacons = auth.db.execute(
+                select(
+                    Vehicle.vehicle_id,
+                    Vehicle.fleet_number,
+                    Site.code,
+                    FleetGpsDeviceBinding.device_id,
+                    select(FleetGpsPosition.latitude)
+                    .where(FleetGpsPosition.vehicle_id == Vehicle.vehicle_id)
+                    .order_by(FleetGpsPosition.recorded_at.desc())
+                    .limit(1)
+                    .scalar_subquery(),
+                    select(FleetGpsPosition.longitude)
+                    .where(FleetGpsPosition.vehicle_id == Vehicle.vehicle_id)
+                    .order_by(FleetGpsPosition.recorded_at.desc())
+                    .limit(1)
+                    .scalar_subquery(),
+                )
+                .join(Site, Site.site_id == Vehicle.site_id)
+                .join(FleetGpsDeviceBinding, FleetGpsDeviceBinding.vehicle_id == Vehicle.vehicle_id)
+                .where(
+                    Vehicle.status == "AVAILABLE",
+                    FleetGpsDeviceBinding.revoked_at.is_(None),
+                    FleetGpsDeviceBinding.device_id.like("DEMO-BAL-%"),
+                )
+                .order_by(Vehicle.fleet_number)
+            ).all()
         for index, (vehicle_id, fleet_number, site_code, device_id) in enumerate(rows):
             if site_code not in SITE_CENTERS:
                 continue
@@ -167,6 +199,29 @@ def prepare(settings: Settings | None = None) -> list[Emitter]:
                     phase_min=(index * 11.0) % CYCLE,
                     active_from=out.active_from,
                     legs=FAST_LEGS if index % 3 == 1 else LEGS,
+                )
+            )
+        for vehicle_id, fleet_number, site_code, device_id, lat, lon in beacons:
+            if lat is None or lon is None:
+                continue
+            call(ops, "fleet.gps.manage", gps_live_service.revoke_tracker, vehicle_id)
+            out = call(
+                ops,
+                "fleet.gps.manage",
+                gps_live_service.provision_tracker,
+                vehicle_id,
+                TrackerCreateIn(device_id=device_id),
+            )
+            emitters.append(
+                Emitter(
+                    vehicle_id,
+                    fleet_number,
+                    site_code,
+                    out.token,
+                    device_id,
+                    phase_min=0.0,
+                    active_from=out.active_from,
+                    parked=(lat, lon),
                 )
             )
     return emitters

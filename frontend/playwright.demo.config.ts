@@ -7,6 +7,13 @@ const apiUrl = process.env.MF_API_URL ?? "http://localhost:8000";
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(apiUrl)) {
   throw new Error(`Parcours DEMO refusés : MF_API_URL doit désigner une API locale (reçu ${apiUrl}).`);
 }
+// Port du serveur Vite : 5173 par défaut (CI), modifiable localement pour ne pas gêner une autre pile.
+const port = Number(process.env.MF_DEMO_PORT ?? "5173");
+if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+  throw new Error(`MF_DEMO_PORT invalide : ${process.env.MF_DEMO_PORT}`);
+}
+// Navigateur déjà installé hors de Playwright (poste local uniquement) ; la CI utilise `playwright install`.
+const executablePath = process.env.MF_PW_CHROMIUM_PATH || undefined;
 
 export default defineConfig({
   testDir: "./e2e-demo",
@@ -14,15 +21,15 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: `http://localhost:${port}`,
     locale: "fr-FR",
     timezoneId: "Africa/Conakry",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { executablePath } } }],
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:5173",
+    command: `npm run dev -- --port ${port}`,
+    url: `http://localhost:${port}`,
     reuseExistingServer: true,
     timeout: 60_000,
   },
