@@ -133,5 +133,5 @@ propriétaire : retirer l'ancienne chaîne et brancher la supervision sur celle 
 ## Annexe B — Campagne du 16 décembre 2026
 
 Rapport rempli : `docs/ops/DR_CAMPAGNE_R1_2026-12-16.md`. Cibles figées par le propriétaire (RPO 24 h, RTO 4 h),
-14 contrôles et 3 incidents conformes, RTO mesuré 23,2 s ; **R1 non acquise** pour le seul prérequis P2 (phrase
-secrète non montrée récupérable hors du VPS).
+14 contrôles et 3 incidents conformes, RTO mesuré 23,2 s. P2 prouvé le jour même (déchiffrement sur le poste du
+propriétaire, empreinte identique) : **R1 acquise** sur le périmètre recette, instance isolée.
