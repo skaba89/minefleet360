@@ -16,7 +16,7 @@ de rédaction.
 | T | `backend/tests/test_demo_seed.py`, API réelle, profil `qa` : 27 tests réussis |
 | V | `minefleet demo verify` sur une base dédiée chargée par `demo seed --profile small --seed 42` : 41/41 |
 | G | `frontend/e2e-demo/demo-gallery.spec.ts` à 390, 768 et 1440 px, `demo live-feed` lancé (voir `docs/qa/UI_GALLERY.md`) |
-| S | `frontend/e2e-demo/saisies-demo.spec.ts` (projet Playwright `saisies`, lancé après tous les parcours en lecture seule) : S4, S5, S8 joués à l'écran ; ces gestes consomment les scénarios |
+| S | `frontend/e2e-demo/saisies-demo.spec.ts` (projet Playwright `saisies`, lancé après tous les parcours en lecture seule) : S4, S5, S8 joués à l'écran ; S2 (refus, rien d'enregistré), S7 et S9 (16 décembre 2026) ; ces gestes consomment les scénarios |
 | CI | job `demo-journeys` (`frontend/e2e-demo/parcours-demo.spec.ts`, profil `qa`, lecture seule), réussi sur `cedd11c` le 15 décembre 2026 |
 
 ## Les 24 étapes
@@ -40,12 +40,12 @@ de rédaction.
 | 15 | Contrat fictif, approbation simulée (S22) | direction | `/juridique` | vérifié le 15 décembre 2026 (T, G) |
 | 16 | Revenus et marges, livraison non pesée (S19) | finance | `/couts`, bas de page | vérifié le 15 décembre 2026 (G, capture relue : BOFFA-PORT « Partiel (minimum) », pesée dégradée exclue) |
 | 17 | Coût complet par engin (S12) | finance | `/couts` | vérifié le 15 décembre 2026 (CI, G) |
-| 18 | Carburant : distribution à quatre yeux (S7) | fuel-manager.boke-mine puis ops-manager | `/carburant` | vérifié le 15 décembre 2026 pour la règle (V) ; saisie à l'écran non vérifiée |
+| 18 | Carburant : distribution à quatre yeux (S7) | fuel-manager.boke-mine puis ops-manager | `/carburant` | vérifié le 15 décembre 2026 pour la règle (V) ; automatisé (S, CI) : demande de 150 L, aucun bouton « Approuver » pour le demandeur, approbation par ops-manager, stock de cuve diminué de 150 L ; rejoué le 16 décembre 2026 sur une base jetable `small` |
 | 19 | Panne et ordre de travail jusqu'à clôture (S8) | workshop-chief, mechanic.boffa-port | `/atelier` | automatisé (S, CI) : approbation, assignation au mécanicien du site, démarrage, 90 min saisies, compte rendu, aucun bouton de contrôle pour le mécanicien, contrôle conforme par le chef après relecture, « Clôturé » ; rejoué le 15 décembre 2026 sur une base jetable `small` |
-| 20 | Incident HSE, action corrective, inspection non conforme (S9, S17) | dispatcher.boke-mine puis hse | `/hse` | vérifié le 15 décembre 2026 pour l'affichage (CI) et `HSE_ACTIONS_PENDING` (V) ; enchaînement à l'écran non vérifié |
+| 20 | Incident HSE, action corrective, inspection non conforme (S9, S17) | dispatcher.boke-mine puis hse | `/hse` | vérifié le 15 décembre 2026 pour l'affichage (CI) et `HSE_ACTIONS_PENDING` (V) ; automatisé (S, CI) : déclaration (dispatcher), enquête et action confiée à ops-manager (hse), clôture refusée « Des actions correctives restent à réaliser ou à vérifier », réalisation (ops-manager), vérification puis « Clôturé » (hse) ; rejoué le 16 décembre 2026 sur une base jetable `small` |
 | 21 | Smart Wheel Safety, capteur simulé | ops-manager de `fictif-transport` | `/iot` | vérifié le 15 décembre 2026 (G, hors espaces DEMO) ; capteurs Smart Wheel dans les espaces `demo-…` : **absent** |
 | 22 | Qualité des données, synthèse sans IA | ops-manager | `/qualite-donnees` | vérifié le 15 décembre 2026 (G : « Texte calculé par l'application, sans intelligence artificielle. ») |
-| 23 | Rôles et isolation (S2, S10, S11) | driver.boke-mine ; ops-manager sur `demo-tlm` | `/vehicules`, `/connexion` | vérifié le 15 décembre 2026 pour S10 et S11 (CI, V) ; refus `DRIVER_LICENSE_EXPIRED` (S2) non vérifié |
+| 23 | Rôles et isolation (S2, S10, S11) | driver.boke-mine ; ops-manager sur `demo-tlm` | `/vehicules`, `/connexion` | vérifié le 15 décembre 2026 pour S10 et S11 (CI, V) ; refus `DRIVER_LICENSE_EXPIRED` (S2) automatisé (S, CI) : « Permis expiré ou non valide (échéance …) », rien d'enregistré ; **choisir un camion** (DEMO-CAM-001) : sur DEMO-VL-001 le motif affiché est « Catégorie de permis insuffisante », sur une pelle « Habilitation de conduite manquante » ; rejoué le 16 décembre 2026 |
 | 24 | Réseau dégradé : dernière position connue | ops-manager | `/flotte-gps`, réseau coupé | vérifié le 15 décembre 2026 (G) ; préventif hors ligne (S14) : **absent** |
 
 Les étapes 12, 13, 19 et les saisies des étapes 18, 20 et 23 ont été rejouées le 14 décembre 2026 sur une autre

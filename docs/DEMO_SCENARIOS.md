@@ -42,7 +42,9 @@ Les scénarios marqués « à venir » dépendent de données non générées da
   conducteur sans accès au parc (S10), refus inter-sociétés (S11) ;
 - **Saisies automatisées dans le navigateur** (`frontend/e2e-demo/saisies-demo.spec.ts`, même job, après les parcours
   en lecture seule) : mission suspendue reprise (S4), pesée dégradée approuvée par le responsable des opérations
-  après enrôlement de la double authentification (S5), panne jusqu'à la remise en service sans auto-validation (S8) ;
+  après enrôlement de la double authentification (S5), panne jusqu'à la remise en service sans auto-validation (S8),
+  refus du permis expiré sur un camion (S2), carburant à quatre yeux (S7), incident HSE jusqu'à la clôture avec refus
+  `HSE_ACTIONS_PENDING` tant que l'action n'est pas vérifiée (S9) ;
 - vérifiés par `demo verify` et `tests/test_demo_seed.py` : S7 (quatre yeux), S9 (`HSE_ACTIONS_PENDING`), S10, S11 ;
 - S18, S20, S22, S23 : vérifiés le 15 décembre 2026 par `tests/test_demo_seed.py` (API réelle, profil `qa`) :
   vitesses de piste, limite posée sur les seuls sites DEMO, ouverture, présence dans la tour de contrôle, fermeture,
