@@ -97,3 +97,35 @@ Pour chaque contrôle : horodatage UTC début/fin, durée, exit code, référenc
   isolé réel. Un échec à une étape produit malgré tout le rapport.
 - Après la campagne : consigner la ligne GO/NO-GO correspondante (condition n° 2 / prérequis n° 3) avec
   la référence de ce rapport, puis réévaluer `docs/audit/COMMERCIAL_READINESS_CURRENT.md`.
+
+## Annexe A — Exercice préliminaire du 16 décembre 2026 (hors campagne R1)
+
+**Ce n'est pas la campagne R1.** Les cibles du §0 ne sont pas signées, aucun incident n'a été simulé (§4) et la
+procédure de reprise (§5) n'a pas été rédigée en séance. Cet exercice prouve seulement, sur l'hôte réel de recette
+et avec le coffre réel, la chaîne « objet du coffre → téléchargement → décryptage → restauration isolée → API ».
+Accord du propriétaire : 16 décembre 2026 (levée des blocages, stockage externe Backblaze B2).
+
+| Élément | Mesure réelle |
+|---|---|
+| Hôte | VPS OVH de recette (partagé), instance `minefleet` (`MF_ENV=staging`, sociétés fictives uniquement) |
+| Coffre | Backblaze B2, compartiment dédié MineFleet (distant `MF_OFFSITE_REMOTE` de `offsite.env`, préfixe `minefleet/staging`) |
+| Objet restauré | `minefleet-20261216T021701Z.dump.gpg`, envoyé par la sauvegarde quotidienne (`backup.sh`, 02:17 UTC) ; empreinte publiée à l'envoi `6a19d4f7a805d5cbe48e05076db9b1faff714a8467fa005e952d1527c96b56e8` |
+| Commande | `verify-offsite-backup.sh minefleet-20261216T021701Z.dump.gpg --api-image ghcr.io/skaba89/minefleet360/api@sha256:3b54142d…` (image de la version en service, tête 0076) |
+| Début / fin | 2026-12-16 07:24:37 UTC → 07:25:01 UTC, code de sortie 0 |
+| Durée mesurée (téléchargement → décryptage → restauration → API prête) | **24 s** (`OFFSITE_RESTORE_OK … duration_seconds=24`) |
+| Âge de l'objet au début de l'exercice (RPO observé) | 5 h 07 min |
+| Contrôles | 110 tables restaurées ; propriétaires, droits et RLS par société validés (gates de `verify-restore.sh`) ; API restaurée démarrée avec `mf_app`, `/health` et `/ready` en 200 |
+| Instance jetable | réseau isolé, sans volume persistant ; aucun conteneur ni réseau restant après l'exercice (contrôlé) |
+| Journal | conservé hors dépôt sur l'hôte, `~/minefleet-release/preuves/offsite-restore-20261216T0724Z.log`, SHA-256 `3a79d81c0737c9852c4b06b8d1922be002249d88a33e1198989b281e99a5b199` (aucun secret : contrôlé) |
+
+Contrôles du §3 couverts par cet exercice : 6, 7, 8, 10, 11 et en partie 3 (objet présent dans le coffre) et 12
+(durée et âge mesurés, cibles non figées). Non couverts : 1, 2, 4, 5, 9 (tête restaurée non relevée séparément),
+13 et 14.
+
+**Écart constaté (à corriger avant la campagne R1, contrôle 13).** Deux chaînes de sauvegarde externe coexistent
+sur l'hôte. Celle du dépôt (`backup.sh` → `upload-offsite-backup.sh`) réussit chaque nuit. Une ancienne chaîne
+installée hors dépôt le 23 novembre (crontab utilisateur : envoi à 02:35 UTC, contrôles à 03:05 et 03:08,
+alertes à 03:10 et 03:40) **échoue tous les jours depuis le 26 novembre** : sa clé d'application n'est plus
+autorisée que pour un autre compartiment. Elle émet donc chaque nuit des alertes (« confirmation Backblaze
+absente », e-mail et Telegram) qui ne reflètent pas l'état réel de la sauvegarde. Décision attendue du
+propriétaire : retirer l'ancienne chaîne et brancher la supervision sur celle du dépôt.
