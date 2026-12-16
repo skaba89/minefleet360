@@ -47,7 +47,7 @@ Rapport rempli selon le modèle `docs/ops/DISASTER_RECOVERY_EVIDENCE.md`, pour l
 | 10 | RLS | (dans 6 → 11) | 0 | gates de `verify-restore.sh` : propriétaires, droits et RLS par société validés |
 | 11 | Démarrage API | → 09:46:28.980 | 0 | API restaurée avec `mf_app`, `/health` et `/ready` en 200 |
 | 12 | RPO / RTO | — | — | voir §6 |
-| 13 | Alertes | 09:47:15 → 09:47:26 | 0 | sonde de fraîcheur (seuil 1 h) OK ; incident simulé (dossier de sauvegarde vide, seuil 1, état du moniteur à part) : `ALERT` puis `RECOVERED` acceptés par le serveur SMTP ; `13-alertes.log`. Réception : voir §6 |
+| 13 | Alertes | 09:47:15 → 09:47:26 | 0 | sonde de fraîcheur (seuil 1 h) OK ; incident simulé (dossier de sauvegarde vide, seuil 1, état du moniteur à part) : `ALERT` puis `RECOVERED` acceptés par le serveur SMTP et reçus par le propriétaire ; `13-alertes.log` |
 | 14 | Procédure de reprise | — | — | §5 |
 
 ## 4. Incidents simulés
@@ -84,7 +84,7 @@ Aucun conteneur ni réseau jetable restant après la campagne (contrôlé).
 | **RPO mesuré / cible** | 0 s pour l'objet de la campagne (sauvegarde prise à T0, comme le prévoit l'étape 1). **Pire cas structurel : environ 24 h** (sauvegarde quotidienne à 02:17 UTC, plus les sauvegardes de mise à jour) / cible 24 h : **tenu, sans marge**. Exercice préliminaire du matin : objet de 5 h 07 |
 | **RTO mesuré / cible** | **23,2 s** (téléchargement → API prête, étapes 6 → 11) / cible 4 h : **tenu** pour la restauration sur instance isolée. La remise en service sur un nouvel hôte (étape 4 du §5) n'est pas mesurée |
 | Gates RLS et schéma | RLS : OK. Schéma : 0112 = tête attendue (contrôle manuel, écart E3) |
-| Alertes | `ALERT` et `RECOVERED` acceptés par le serveur SMTP. Le premier message d'essai de la matinée (08:32) a été reçu par le propriétaire ; la réception des deux messages de la campagne reste à confirmer |
+| Alertes | `ALERT` et `RECOVERED` de l'incident simulé acceptés par le serveur SMTP **et reçus par le propriétaire** (confirmé le 16 décembre 2026) : chaîne surveillance → SMTP → destinataire prouvée sur incident simulé |
 | **Écarts** | **E1 (bloquant pour R1)** : P2 non prouvé, la phrase secrète n'est pas montrée récupérable hors du VPS. **E2** : seuil de fraîcheur du moniteur à 26 h, au-delà de la cible RPO de 24 h (proposition : 25 h, à approuver). **E3** : `verify-restore.sh` ne compare pas la tête Alembic restaurée à la tête attendue. **E4** : objet absent, message brut. **E5** : règle de cycle de vie du compartiment non lisible avec la clé du VPS |
 | **Décision** | **Preuve R1 non acquise**, pour le seul motif E1 (prérequis P2). Les 14 contrôles et les trois incidents sont conformes sur l'hôte réel avec le coffre réel. R1 sera acquise dès que la phrase secrète sera conservée hors du VPS et qu'un déchiffrement d'un objet du coffre aura réussi sur un autre poste |
 
