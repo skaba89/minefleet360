@@ -303,10 +303,10 @@ test("S7 : demande de carburant, le demandeur ne peut pas l'approuver, le respon
   browser,
 }) => {
   test.setTimeout(90_000);
-  const fuel = await open(
-    browser,
-    accounts("FUEL_MANAGER").find((a) => a.site === "BOKE-MINE")!,
-  );
+  const fuelAccount = accounts("FUEL_MANAGER").find(
+    (a) => a.site === "BOKE-MINE",
+  )!;
+  const fuel = await open(browser, fuelAccount);
   await nav(fuel).getByRole("link", { name: "Carburant", exact: true }).click();
   await fuel
     .getByRole("button", { name: "Demander un ravitaillement" })
@@ -365,16 +365,26 @@ test("S7 : demande de carburant, le demandeur ne peut pas l'approuver, le respon
     .filter({ hasText: "À approuver" });
   await pending.getByRole("button", { name: "Approuver" }).click();
   await expect(pending).toHaveCount(0);
-  await ops.getByRole("button", { name: "Demander un ravitaillement" }).click();
-  const after = available(
-    await ops
+  await ops.context().close();
+  // Stock relu par le même gestionnaire (même site, même cuve) : le responsable des opérations voit les cuves
+  // de tous les sites, la première de sa liste n'est pas forcément celle de la demande.
+  const fuelAgain = await open(browser, fuelAccount);
+  await nav(fuelAgain)
+    .getByRole("link", { name: "Carburant", exact: true })
+    .click();
+  await fuelAgain
+    .getByRole("button", { name: "Demander un ravitaillement" })
+    .click();
+  const tankAfter = (
+    await fuelAgain
       .getByRole("form", { name: "Demande de ravitaillement" })
       .getByLabel("Cuve")
       .locator("option:checked")
-      .innerText(),
-  );
-  expect(before - after).toBe(150);
-  await ops.context().close();
+      .innerText()
+  ).trim();
+  expect(tankAfter.split(" · ")[0]).toBe(tank.split(" · ")[0]);
+  expect(before - available(tankAfter)).toBe(150);
+  await fuelAgain.context().close();
 });
 
 test("S9 : incident HSE, action corrective, clôture refusée tant que l'action n'est pas vérifiée", async ({
