@@ -170,6 +170,25 @@ le clic). Correction : `grid-template-rows:minmax(66px,auto) …` dans cette seu
 barre tient sur une ligne. C'est le **seul** changement de rendu du thème clair de ce lot, et il corrige un défaut.
 Les actions de l'écran ont désormais un délai de 10 s (échec lisible au lieu d'un blocage).
 
+### Résultats CI
+
+Exécution 50151946708 (tête `1119d6f9`, PR #1044), artefact `ui-gallery-captures` relu : 405 captures, dont 75 en
+thème sombre (15 écrans × 5 largeurs). Thème sombre : 0 écart axe, 0 erreur de console, 0 débordement horizontal,
+0 texte coupé aux 5 largeurs. Thème clair : mêmes résultats sur les 66 écrans (330 captures). Relevé indicatif inchangé
+: cibles de moins de 44 px à 768 px (78 en sombre, 213 en clair ; champs de 36 px sur tablette, n° 13 ci-dessus).
+Étape galerie : 11 min 22 s (job `tenant-isolation` : 22 min, délai 35 min).
+
+Captures relues : tableau de bord 1440 et clair 1024 (barre sur deux lignes, « Se déconnecter » dégagé), véhicules
+768, carte GPS 1440, HSE 1920, formulaire mission 390, Smart Wheel 1440, ordre de travail 1024, fenêtre de déconnexion
+390 et 1440. Défauts encore visibles :
+
+- fenêtre de déconnexion : la case « Je comprends… » est un grand carré isolé au-dessus de son texte (`label` en
+  colonne, contrôle de 36 px) ; présent aussi en thème clair, non corrigé ici (changerait le rendu clair) ;
+- carte GPS : panneau clair dans la page sombre (limite ci-dessous) ;
+- tableaux à 768 px : le fond d'en-tête s'arrête à la dernière colonne (tableau en `display:block`), plus visible en
+  sombre qu'en clair ;
+- artefacts de capture pleine page déjà connus : barre latérale collante coupée ou décalée, masques d'expurgation.
+
 ### Limites
 
 - **Fond de carte MapLibre clair** : le fond auto-hébergé n'a pas de style sombre validé. Dans la carte, marqueurs,
