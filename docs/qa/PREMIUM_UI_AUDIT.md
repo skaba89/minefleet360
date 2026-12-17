@@ -67,4 +67,11 @@ lecteurs d'écran) sur les 330 captures de l'exécution n° 1.
 
 ## Vérification des corrections
 
-Voir la PR P8-18 : deuxième exécution CI de la galerie après corrections (résultats consignés dans la PR).
+Exécution CI 50016656669 (tête `69d18fbb`, PR #1038), artefact `ui-gallery-captures` relu : 0 débordement horizontal
+aux 5 largeurs (390, 768, 1024, 1440, 1920) sur les 66 écrans ; contrôles axe, console et HTTP passés.
+À 1024 px, « Se déconnecter » est visible (barre du haut sur deux lignes).
+
+Nouvelles observations sur la capture de l'accueil à 1024 px, à traiter :
+
+- carré sombre et vide à gauche du lien « Sécurité » dans la barre du haut ;
+- barre latérale coupée dans la capture pleine page (probablement un effet de la capture d'un élément fixe ; à confirmer dans un navigateur).

@@ -162,6 +162,8 @@ Ce registre reste **unique** : le cahier de la phase 8 demandait un `FINAL99_PHA
 
 **Point du 17 décembre, fin de matinée** : #1030 à #1036 fusionnées, `main` = `2d1cd808`, `ci`, `e2e-isolation` et `security-static` verts.
 
+**Point du 17 décembre, midi** : #1038 à #1040 fusionnées (9 contrôles verts chacune). `main` = `5bf219a5` vert sur les trois workflows ; `5d0779d9` (#1040) en cours de vérification.
+
 Score officiel inchangé : **86/100**. Ce registre n'ajoute aucun point ; toute réévaluation reste une proposition
 soumise au propriétaire (P8-25).
 
@@ -170,7 +172,7 @@ soumise au propriétaire (P8-25).
 | P8-01 Présentation du 22 | P0 | EN TEST | — | 24 étapes vérifiées ou automatisées (#1007, #1021, #1022, #1024). Candidat : images `0c144291` signées. Reste : gel le 19, répétitions les 20 et 21, mise à jour de l'instance de présentation le 21 (accord donné) |
 | P8-02 Recette OVH | P0 | QUALIFIÉ EN RECETTE (périmètre) | #1025, #1026 | mise à jour, audit A 0 échec, isolation 164 lectures 0 fuite, surveillance. Reste : retour arrière exercé, objets métier absents de la recette |
 | P8-03 Stockage VPS | P0 | FUSIONNÉ (lot partiel) | #1032 | 90 % → 82 % (dépendances JavaScript régénérables de 12 copies de travail fusionnées). Le gros du disque appartient à d'autres projets : décision du propriétaire |
-| P8-04 Ingénierie des données | P1 | NON COMMENCÉ | — | P05-A et lot P7-07 jamais commencés |
+| P8-04 Ingénierie des données | P1 | FUSIONNÉ (lot partiel) | #1039, #1040 | architecture réelle et cible documentée ; tranche 1 : commande `minefleet audit ensure-partitions` et contrôle de couverture des partitions d'audit (DB-03), minuterie systemd livrée mais non activée. Reste : journal des ingestions (migration), contrôles croisés de qualité, purge GPS planifiée et auditée, purge des clés d'idempotence |
 | P8-05 Qualité des données | P1 | FUSIONNÉ (lot partiel) | #952, #958, #1005 | historique et export CSV faits. Reste : seuils par client (migration), XLSX, affectation des anomalies |
 | P8-06 Passerelle IA DSIG | P1 | BLOQUÉ | #992 | client coupé par défaut ; activation et clé dédiée : décision du propriétaire |
 | P8-07 GPS temps réel | P1 | FUSIONNÉ (lot partiel) | #1033 | cas principal déjà dans le candidat (#1015) ; cas résiduels, liste accessible des groupes et dernière position signalée sur `main`, hors candidat. Reste : galeries axe rejouées, autres points GPS du cahier |
@@ -184,7 +186,7 @@ soumise au propriétaire (P8-25).
 | P8-15 Smart Wheel / TPMS | P1 | FUSIONNÉ (côté code) | P04-A à C | capteurs physiques et seuils approuvés absents |
 | P8-16 Carburant | P1 | FUSIONNÉ (lot partiel) | P06-C | — |
 | P8-17 Cockpits | P1 | NON COMMENCÉ | — | lot P7-16 jamais commencé |
-| P8-18 Design premium | P1 | FUSIONNÉ (lot partiel) | #947, #940 | audit de toutes les routes aux 5 largeurs non fait |
+| P8-18 Design premium | P1 | FUSIONNÉ (lot partiel) | #947, #940, #1038 | galerie 61 routes × 5 largeurs (330 captures), 0 débordement ; 13 défauts relevés, 4 corrigés (barre du haut à 1024 px, `Fact` vide, cibles tactiles). Reste : 9 défauts, carré sombre près de « Sécurité » à 1024 px |
 | P8-19 Sécurité multi-tenant | P1 | FUSIONNÉ (lot partiel) | P10-A, P10-B | isolation de la recette étendue aux objets métier : données fictives à charger (décision) |
 | P8-20 GitHub DevSecOps | P1 | FUSIONNÉ (lot partiel) | #1036 | 11 actions figées sur des commits vérifiés (42 occurrences). Reste : réglages de protection de `main` (décision) |
 | P8-21 Charge | P1 | BLOQUÉ | #1012 | charge GPS de nuit approuvée, mais compte administrateur de la recette sous double authentification inconnue |
