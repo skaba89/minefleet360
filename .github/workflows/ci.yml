@@ -139,6 +139,8 @@ jobs:
             fi
           fi
           rclone version
+      - name: Relever les volumes anonymes avant les restaurations
+        run: docker volume ls -q --filter label=com.docker.volume.anonymous | sort > "${RUNNER_TEMP}/volumes-before.txt"
       - name: Chiffrer, transférer, télécharger, restaurer et démarrer l'API
         run: |
           vault="${RUNNER_TEMP}/offsite-vault"
@@ -192,6 +194,15 @@ jobs:
           grep -q "does not match the expected head 0000" "${RUNNER_TEMP}/head-mismatch.log"
           test "$missing_status" -eq 1
           grep -q "was not found in the off-site vault" "${RUNNER_TEMP}/missing.log"
+      - name: Vérifier qu'aucune restauration ne laisse de volume anonyme
+        run: |
+          docker volume ls -q --filter label=com.docker.volume.anonymous | sort > "${RUNNER_TEMP}/volumes-after.txt"
+          leaked="$(comm -13 "${RUNNER_TEMP}/volumes-before.txt" "${RUNNER_TEMP}/volumes-after.txt")"
+          if [ -n "$leaked" ]; then
+            echo "Volumes anonymes laissés par verify-restore.sh :"
+            echo "$leaked"
+            exit 1
+          fi
 
   ops-monitoring:
     runs-on: ubuntu-24.04
