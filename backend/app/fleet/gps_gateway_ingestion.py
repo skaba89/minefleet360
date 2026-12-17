@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.fleet.gps_atomic_ingestion import ingest_gps_atomically
 from app.fleet.gps_authenticated_device import resolve_authenticated_gps_device
 from app.fleet.gps_gateway_contract import GpsDeviceMessage, position_from_trusted_binding
+from app.ingestion.journal import IngestionTrace
 
 
 @dataclass(frozen=True)
@@ -29,8 +30,9 @@ def accept_gps_device_message(
     message: GpsDeviceMessage,
     supplied_secret: str,
     received_at: datetime,
+    trace: IngestionTrace | None = None,
 ) -> bool:
-    """Authentifier le traceur et tenter l'enregistrement anti-rejeu."""
+    """Authentifier le traceur et tenter l'enregistrement anti-rejeu (issue dans `trace` si fourni)."""
     if context.tenant_id.int == 0:
         return False
     if received_at.tzinfo is None or received_at.utcoffset() is None:
@@ -55,4 +57,5 @@ def accept_gps_device_message(
         supplied_secret=supplied_secret,
         received_at=received_at,
         sequence=message.sequence,
+        trace=trace,
     )

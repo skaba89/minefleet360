@@ -15,6 +15,7 @@ from app.fleet.gps_alert_engine import evaluate_position_alerts
 from app.fleet.gps_contract import GpsPosition
 from app.fleet.gps_ingestion_preflight import preflight_gps_ingestion
 from app.fleet.gps_models import FleetGpsPosition
+from app.ingestion.journal import IngestionTrace
 
 
 def _drapeaux_qualite(position: GpsPosition, received_at: datetime) -> tuple[bool, bool]:
@@ -38,6 +39,7 @@ def persist_validated_gps_position(
     position: GpsPosition,
     supplied_secret: str,
     received_at: datetime,
+    trace: IngestionTrace | None = None,
 ) -> bool:
     """Renvoyer True si insérée ; False si refusée ou déjà présente.
 
@@ -78,6 +80,8 @@ def persist_validated_gps_position(
     inserted = db.execute(statement).scalar_one_or_none()
     if inserted is None:
         return False
+    if trace is not None:
+        trace.outcome("ACCEPTED", target_table="fleet_gps_position", target_id=inserted)
     # Alertes (vitesse, zones) dans la même transaction que la position : rien d'orphelin en cas d'échec.
     evaluate_position_alerts(
         db,

@@ -561,12 +561,16 @@ def main(argv: list[str] | None = None) -> int:
     entitlement.add_argument("--apply", action="store_true")
     from app.audit import cli as audit_cli
     from app.demo import cli as demo_cli
+    from app.ingestion import cli as ingestion_cli
 
     demo_cli.register(sub)
     audit_cli.register(sub)
+    ingestion_cli.register(sub)
     args = parser.parse_args(argv)
     if args.command == "audit":
         return audit_cli.run(args)
+    if args.command == "ingestion-reconcile":
+        return ingestion_cli.run(args)
     if args.command == "iot-entitlement":
         return change_iot_entitlement(args.tenant_id, args.enable, args.reason, args.apply)
     if args.command == "demo":
