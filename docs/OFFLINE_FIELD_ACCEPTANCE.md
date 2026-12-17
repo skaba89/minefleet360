@@ -251,3 +251,34 @@ compte pas). Une mise à jour interrompue garde donc le shell précédent.
 ## Hors périmètre
 
 La synchronisation GPS en arrière-plan, les mutations financières, la modification hors ligne de stocks quantifiés et les résolutions automatiques de conflits ne font pas partie de ce premier lot.
+
+## P9-02 — Envoi bloqué sur iPhone réel après réouverture en ligne (17-12-2026)
+
+**Constat sur appareil réel** (iPhone, iOS 27.0.1, application installée, recette `0c144291`, journal opérateur hors
+dépôt) : une déclaration HSE saisie en mode hors ligne restreint a survécu à la veille et au redémarrage, mais une fois
+l'application rouverte avec le réseau et authentifiée (requêtes de l'API en 200), aucun `POST /hse/incidents` n'est
+parti pendant plus d'une heure.
+
+**Ce que l'émulation a montré** (PR #1043) : sous WebKit émulé, le même parcours envoie la saisie en 3 s. Le défaut
+n'est donc pas reproduit tel quel ; la cause n'est pas prouvée.
+
+**Hypothèse retenue** : dans une application installée iOS, `navigator.onLine` peut rester faux après un passage en
+mode avion, et la reprise au premier plan ne déclenche ni l'événement « online » ni la minuterie. L'application
+attendait alors un retour du réseau qui n'arrivait jamais.
+
+**Correction** (branche `fix/p9-02-iphone-sync-reprise`) :
+
+- `lib/serverReachability.ts` : toute réponse HTTP reçue après la dernière coupure (événement « offline » ou requête
+  échouée faute de réseau) prouve le réseau ; `isOnline()` = navigateur en ligne OU serveur joignable depuis la coupure.
+- `lib/connectivity.ts` : état relu au premier plan (`visibilitychange`, `pageshow`, `focus`) ; `onForegroundOrReconnect`.
+- L'envoi d'arrière-plan (`OfflineQueueStatus`), l'écran des saisies (`OfflineIncidentQueue`) et la reprise de session
+  du mode hors ligne restreint (`AuthContext`) repartent au retour au premier plan, sans attendre « online ».
+- L'idempotence est inchangée (`Idempotency-Key` = identifiant d'opération) : un envoi de plus ne crée pas de doublon.
+- Écran « Mes saisies » : bloc repliable « Diagnostic de synchronisation » (réseau annoncé, réponse du serveur,
+  application installée, service worker, verrou, états et codes des saisies, dix dernières tentatives avec leur
+  déclencheur). Aucun titre, description, lieu ni identifiant de personne.
+
+**Tests** : Vitest (joignabilité, déclenchement au premier plan) ; parcours terrain « saisie envoyée quand le
+navigateur se croit hors ligne alors que le serveur répond » (Chromium, Android et WebKit émulés, `navigator.onLine`
+forcé à faux). **Aucun de ces tests ne vaut preuve sur l'iPhone réel** : l'essai physique (étapes 5 à 12) reste à
+refaire après déploiement de la correction en recette, avec lecture du diagnostic.

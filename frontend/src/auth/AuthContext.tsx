@@ -13,6 +13,7 @@ import {
   type Schemas,
 } from "../api/client";
 
+import { onForegroundOrReconnect } from "../lib/connectivity";
 import { loadFieldProfile, type FieldProfile } from "../lib/offlineFieldProfile";
 import { purgeAfterSessionExpiry, purgeDraftsForSignedOutUser } from "../lib/offlineLogout";
 
@@ -95,11 +96,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const retrySession = useCallback(() => restore(), []);
 
+  // Mode hors ligne restreint : nouvelle tentative au retour du réseau ou au premier plan. Une application installée
+  // iOS peut revenir au premier plan avec le réseau sans recevoir l'événement « online » (essai iPhone du 17-12-2026).
   useEffect(() => {
     if (status !== "offline") return;
-    const retry = () => void restore();
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
+    let inFlight = false;
+    const retry = () => {
+      if (inFlight) return;
+      inFlight = true;
+      void restore().finally(() => {
+        inFlight = false;
+      });
+    };
+    return onForegroundOrReconnect(retry);
   }, [status]);
 
   const enter = useCallback(async (accessToken: string) => {

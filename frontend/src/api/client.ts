@@ -1,6 +1,7 @@
 // Client HTTP de l'API MINEFLEET 360.
 // Jeton d'accès gardé en mémoire uniquement (jamais localStorage) ; le jeton de rafraîchissement est un
 // cookie httpOnly que le navigateur envoie seul à /api/v1/auth/refresh (ADR-003).
+import { markNetworkFailure, markServerResponse } from "../lib/serverReachability";
 import type { components, paths } from "./schema";
 
 export type Schemas = components["schemas"];
@@ -139,6 +140,7 @@ export function refreshSession(): Promise<boolean> {
         method: "POST",
         credentials: "same-origin",
       });
+      markServerResponse();
       lastRefreshNetworkFailure = false;
       if (!response.ok) {
         accessToken = null;
@@ -148,6 +150,7 @@ export function refreshSession(): Promise<boolean> {
       accessToken = body.access_token;
       return true;
     } catch {
+      markNetworkFailure();
       lastRefreshNetworkFailure = true;
       return false;
     } finally {
@@ -201,6 +204,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       credentials: "same-origin",
     });
   } catch {
+    markNetworkFailure();
     throw new ApiError(0, {
       code: "NETWORK_ERROR",
       message_fr: "Connexion au serveur impossible. Vérifiez le réseau puis réessayez.",
@@ -208,6 +212,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       request_id: null,
     });
   }
+  markServerResponse();
   if (response.status === 401 && !retried && !path.startsWith("/auth/")) {
     // Le rejeu revérifie `asUser` : une saisie ne repart jamais sous un autre compte.
     if (await renewSameAccount(sentWith)) return request<T>(path, options, true);
@@ -240,6 +245,7 @@ export async function binaryRequest(
       credentials: "same-origin",
     });
   } catch {
+    markNetworkFailure();
     throw new ApiError(0, {
       code: "NETWORK_ERROR",
       message_fr: "Connexion au serveur impossible. Vérifiez le réseau puis réessayez.",
@@ -247,6 +253,7 @@ export async function binaryRequest(
       request_id: null,
     });
   }
+  markServerResponse();
   if (response.status === 401 && !retried) {
     if (await renewSameAccount(sentWith)) return binaryRequest(path, options, true);
   }

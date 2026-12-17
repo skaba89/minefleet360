@@ -9,7 +9,9 @@ import { OfflineQueueStatus } from "./OfflineQueueStatus";
 const me = { workspace_code: "espace", user_account_id: "u1", mfa_enrollment_required: false };
 let online = true;
 vi.mock("../auth/AuthContext", () => ({ useMe: () => me }));
-vi.mock("../lib/connectivity", () => ({ useConnectivity: () => online }));
+vi.mock("../lib/connectivity", async (original) => ({
+  ...(await original<typeof import("../lib/connectivity")>()), useConnectivity: () => online,
+}));
 vi.mock("../lib/hseOfflineSync", async (original) => ({
   ...(await original<typeof import("../lib/hseOfflineSync")>()), countUnrecorded: vi.fn(), syncAccount: vi.fn(),
 }));
@@ -71,6 +73,25 @@ it("au retour du réseau, envoie tout de suite sans attendre la minuterie, puis 
     expect(syncAccount).toHaveBeenCalledOnce();
     await act(async () => { vi.advanceTimersByTime(15_000); });
     expect(syncAccount).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("relance l'envoi au retour au premier plan sans attendre la minuterie (application installée iOS)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    vi.mocked(countUnrecorded).mockReset();
+    vi.mocked(countUnrecorded).mockResolvedValue({ waiting: 1, rejected: 0 });
+    vi.mocked(syncAccount).mockResolvedValue({ kind: "done", synchronized: 0, rejected: 0, waiting: 1 });
+    await show();
+    expect(syncAccount).toHaveBeenCalledOnce();
+    await act(async () => { window.dispatchEvent(new Event("pageshow")); });
+    expect(syncAccount).toHaveBeenCalledTimes(2);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(syncAccount).toHaveBeenCalledTimes(3);
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(syncAccount).toHaveBeenCalledTimes(4);
   } finally {
     vi.useRealTimers();
   }
