@@ -85,7 +85,7 @@ Aucun conteneur ni réseau jetable restant après la campagne (contrôlé).
 | **RTO mesuré / cible** | **23,2 s** (téléchargement → API prête, étapes 6 → 11) / cible 4 h : **tenu** pour la restauration sur instance isolée. La remise en service sur un nouvel hôte (étape 4 du §5) n'est pas mesurée |
 | Gates RLS et schéma | RLS : OK. Schéma : 0112 = tête attendue (contrôle manuel, écart E3) |
 | Alertes | `ALERT` et `RECOVERED` de l'incident simulé acceptés par le serveur SMTP **et reçus par le propriétaire** (confirmé le 16 décembre 2026) : chaîne surveillance → SMTP → destinataire prouvée sur incident simulé |
-| **Écarts** | **E1 (levé le 16 décembre)** : P2 prouvé, voir §1. **E2 (corrigé le 16 décembre, 10:39 UTC, accord du propriétaire)** : seuil de fraîcheur du moniteur de la recette abaissé de 26 h à 25 h (`MF_BACKUP_MAX_AGE_HOURS=25` dans `/etc/minefleet/monitor.env`, copie de l'ancien fichier conservée) ; passage suivant du moniteur sain. Avec le seuil de 3 échecs à 5 min d'intervalle, une sauvegarde quotidienne manquée est signalée environ 25 h 10 après la précédente. **E3** : `verify-restore.sh` ne compare pas la tête Alembic restaurée à la tête attendue. **E4** : objet absent, message brut. **E5** : règle de cycle de vie du compartiment non lisible avec la clé du VPS |
+| **Écarts** | **E1 (levé le 16 décembre)** : P2 prouvé, voir §1. **E2 (corrigé le 16 décembre, 10:39 UTC, accord du propriétaire)** : seuil de fraîcheur du moniteur de la recette abaissé de 26 h à 25 h (`MF_BACKUP_MAX_AGE_HOURS=25` dans `/etc/minefleet/monitor.env`, copie de l'ancien fichier conservée) ; passage suivant du moniteur sain. Avec le seuil de 3 échecs à 5 min d'intervalle, une sauvegarde quotidienne manquée est signalée environ 25 h 10 après la précédente. **E3 (corrigé le 17 décembre)** : `verify-restore.sh` compare la tête Alembic restaurée à la tête attendue (`MF_RESTORE_EXPECTED_ALEMBIC_HEAD`, sinon le label `com.minefleet.alembic-head` de l'image API passée en `--api-image`) et refuse un écart ou plusieurs têtes. **E4 (corrigé le 17 décembre)** : `verify-offsite-backup.sh` cherche l'objet et son empreinte dans le coffre avant tout téléchargement et donne un message clair (code 1) s'ils sont absents ou si le coffre ne peut pas être listé. **E5** : règle de cycle de vie du compartiment non lisible avec la clé du VPS |
 | **Décision** | **Preuve R1 acquise le 16 décembre 2026**, après la levée de E1. Périmètre exact : recette (sociétés fictives) du VPS partagé, coffre Backblaze B2, restauration sur instance isolée jetable ; RTO mesuré 23,2 s et RPO structurel d'environ 24 h, pour des cibles de 4 h et 24 h. **Hors périmètre** : la remise en service sur un nouvel hôte (§5, étape 4), la production et les données réelles d'un client. Écarts restants : E3, E4 et E5 |
 
 ## Journaux
@@ -101,3 +101,18 @@ Conservés hors dépôt sur l'hôte, `~/minefleet-release/preuves/campagne-r1-20
 | `09-schema.log` | `2177a8efa112392045dd99c019fe0130628a0a472c5e9f68776166ea94e80253` |
 | `13-alertes.log` | `888d4258c137d01916e01a21874be7dae3ce3a059717f42dde5249797bd05909` |
 | `incidents.log` | `263fa39b26dcc32c2d843c08f493de05cfca26d8aaf36d0f1290539741a647e6` |
+
+## Complément du 17 décembre 2026 — écarts E3 et E4 corrigés
+
+Exécuté sur l'hôte réel, scripts de la branche `feature/final99-p8-22-restore-checks`, configuration du coffre de la recette :
+
+| Heure UTC | Cas | Résultat |
+|---|---|---|
+| 07:10:51 | objet absent du vrai coffre B2 | `FAIL: backup object … was not found in the off-site vault`, code 1, aucune restauration |
+| 07:10:52 | objet du 16 décembre + image `0c144291` (label 0112) | `PASS: restored Alembic head 0112 matches the expected head`, RLS validée, API prête ; 26 s |
+| 07:11:18 | dump local du 16 décembre, tête attendue forcée à `0000` | `FAIL: restored Alembic head 0112 does not match the expected head 0000`, code 1 |
+
+Aucun conteneur jetable restant. Journal hors dépôt : `~/minefleet-release/preuves/p8-22-e3-e4-*/journal.log` (SHA-256 `66644e99f6415697…`).
+La CI rejoue désormais les deux refus (tête inattendue, objet absent) à chaque PR, et l'image de contrôle porte la tête de la révision.
+Les scripts déployés sur la recette restent ceux de `0c144291` jusqu'à la prochaine mise à jour autorisée. **E5** (cycle de vie du
+compartiment) reste ouvert : il demande une clé B2 autorisée à lire la configuration du compartiment, donc une décision du propriétaire.

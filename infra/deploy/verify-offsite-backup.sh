@@ -39,8 +39,30 @@ started_epoch="$(date -u +%s)"
 cleanup() { rm -rf -- "$work_dir"; }
 trap cleanup EXIT
 
+# Look the object up first: depending on the backend, copying a missing object either fails with a raw
+# "directory not found" or succeeds without copying anything.
+if ! listing="$(rclone lsf --quiet --files-only --max-depth 1 --include "/$object" --include "/$object.sha256" "$MF_OFFSITE_REMOTE" </dev/null)"; then
+  echo "FAIL: the off-site vault could not be listed (network, credentials or permissions); no restore attempted" >&2
+  exit 1
+fi
+if ! grep -Fxq -- "$object" <<<"$listing"; then
+  echo "FAIL: backup object $object was not found in the off-site vault (list recovery points with: rclone lsf \"\$MF_OFFSITE_REMOTE\" --files-only --include 'minefleet-*.dump.gpg')" >&2
+  exit 1
+fi
+if ! grep -Fxq -- "$object.sha256" <<<"$listing"; then
+  echo "FAIL: checksum sidecar $object.sha256 was not found in the off-site vault; the object cannot be authenticated" >&2
+  exit 1
+fi
 rclone copyto --quiet "$MF_OFFSITE_REMOTE/$object" "$encrypted" </dev/null
+if [[ ! -s "$encrypted" ]]; then
+  echo "FAIL: backup object $object was not found in the off-site vault (list recovery points with: rclone lsf \"\$MF_OFFSITE_REMOTE\" --files-only --include 'minefleet-*.dump.gpg')" >&2
+  exit 1
+fi
 rclone copyto --quiet "$MF_OFFSITE_REMOTE/$object.sha256" "$checksum" </dev/null
+if [[ ! -s "$checksum" ]]; then
+  echo "FAIL: checksum sidecar $object.sha256 was not found in the off-site vault; the object cannot be authenticated" >&2
+  exit 1
+fi
 
 checksum_size="$(wc -c < "$checksum")"
 checksum_lines="$(wc -l < "$checksum")"

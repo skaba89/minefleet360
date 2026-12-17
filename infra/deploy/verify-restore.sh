@@ -29,6 +29,18 @@ if [[ -n "$expected_fingerprint" && ! -s "$expected_fingerprint" ]]; then
   exit 1
 fi
 command -v docker >/dev/null || { echo "FAIL: docker required" >&2; exit 1; }
+# Expected schema head: explicit value first, otherwise the label of the API image to start.
+expected_head="${MF_RESTORE_EXPECTED_ALEMBIC_HEAD:-}"
+expected_head_source="MF_RESTORE_EXPECTED_ALEMBIC_HEAD"
+if [[ -z "$expected_head" && -n "$api_image" ]]; then
+  expected_head="$(docker image inspect --format '{{ index .Config.Labels "com.minefleet.alembic-head" }}' "$api_image" 2>/dev/null || true)"
+  expected_head_source="label of $api_image"
+  [[ "$expected_head" == "unknown" || "$expected_head" == "<no value>" ]] && expected_head=""
+fi
+if [[ -n "$expected_head" && ! "$expected_head" =~ ^[0-9A-Za-z_]+$ ]]; then
+  echo "FAIL: expected Alembic head must be one revision identifier" >&2
+  exit 2
+fi
 name="minefleet-restore-check-${BASHPID}-${RANDOM}"
 api_name="$name-api"
 network_name="$name-net"
@@ -134,6 +146,21 @@ migration_count="$(docker exec -u postgres "$name" psql -U postgres -d minefleet
 if [[ "$migration_count" != "1" ]]; then
   echo "FAIL: alembic_version is missing" >&2
   exit 1
+fi
+restored_head="$(docker exec -u postgres "$name" psql -U postgres -d minefleet_restore_check -Atc \
+  "SELECT string_agg(version_num, ',' ORDER BY version_num) FROM public.alembic_version;")"
+if [[ ! "$restored_head" =~ ^[0-9A-Za-z_]+$ ]]; then
+  echo "FAIL: restored database must record exactly one Alembic head" >&2
+  exit 1
+fi
+if [[ -n "$expected_head" ]]; then
+  if [[ "$restored_head" != "$expected_head" ]]; then
+    echo "FAIL: restored Alembic head $restored_head does not match the expected head $expected_head ($expected_head_source)" >&2
+    exit 1
+  fi
+  echo "PASS: restored Alembic head $restored_head matches the expected head ($expected_head_source)."
+else
+  echo "NOTICE: restored Alembic head is $restored_head; no expected head was given, so it was not compared."
 fi
 
 # Prove that ownership, ACLs and the representative tenant RLS policy survived the restore.
