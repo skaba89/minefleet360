@@ -24,10 +24,19 @@ export default defineConfig({
     timezoneId: "Africa/Conakry",
     trace: "retain-on-failure",
   },
-  // L'émulation Android (Chrome mobile, écran tactile) ne remplace pas un essai sur appareil réel.
+  // Les émulations Android (Chrome mobile) et iPhone (WebKit) ne remplacent pas un essai sur appareil réel.
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "android", use: { ...devices["Pixel 7"] } },
+    // Moteur de Safari (WebKit) : aucun parcours ne le couvrait avant l'essai iPhone réel du 17-12-2026.
+    // Exclus sous WebKit : les parcours qui coupent une requête par `page.route` (réponse perdue, tablette partagée).
+    // Dans la CI du 17-12 (PR #1043), la coupure n'a pas pris effet sous WebKit : le POST est arrivé au serveur
+    // (201), donc le scénario testé n'a pas eu lieu. Ils restent joués sous Chromium et Android.
+    {
+      name: "iphone",
+      use: { ...devices["iPhone 15"] },
+      grepInvert: /réponse perdue|tablette partagée/,
+    },
   ],
   webServer: {
     command: "npm run build && npx vite preview --host localhost --port 4173 --strictPort",
