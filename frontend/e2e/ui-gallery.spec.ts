@@ -22,6 +22,8 @@ const destination = resolve("artifacts", "ui-gallery");
 const WORKSPACE = "fictif-transport";
 /** Espace où les parcours CI précédents créent missions, ordres de travail, incidents, inspections et pneus. */
 const DETAIL_WORKSPACE = "fictif-minier";
+/** Au chargement, l'application tente de restaurer la session : 401 attendu sans cookie (aucune autre erreur admise). */
+const ANONYMOUS_REFRESH = "HTTP 401 /api/v1/auth/refresh";
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 interface GalleryItem {
@@ -36,6 +38,8 @@ interface GalleryItem {
   prepare?: (page: Page) => Promise<void>;
   /** État d'erreur voulu : seules les réponses portant ce statut sont attendues, toute autre erreur échoue. */
   expectedStatus?: number;
+  /** Réponse en erreur tolérée (chemin exact) : sonde de session d'un visiteur non connecté. */
+  toleratedHttp?: string;
   /** Fiche réelle : ouverte depuis la liste `route` par le premier lien dont l'adresse correspond. */
   detail?: RegExp;
   /** Route attrape-tout : la page « Page introuvable » est attendue. */
@@ -51,11 +55,11 @@ interface GalleryItem {
  */
 const PAGES: readonly GalleryItem[] = [
   // P8-18 : écrans publics, mesurés avant toute connexion (aucun jeton dans l'adresse).
-  { role: "PUBLIC", slug: "connexion", route: "/connexion", label: "Connexion" },
-  { role: "PUBLIC", slug: "mot-de-passe-oublie", route: "/mot-de-passe-oublie", label: "Mot de passe oublié" },
-  { role: "PUBLIC", slug: "activation-sans-jeton", route: "/activation", label: "Activation — lien incomplet" },
+  { role: "PUBLIC", toleratedHttp: ANONYMOUS_REFRESH, slug: "connexion", route: "/connexion", label: "Connexion" },
+  { role: "PUBLIC", toleratedHttp: ANONYMOUS_REFRESH, slug: "mot-de-passe-oublie", route: "/mot-de-passe-oublie", label: "Mot de passe oublié" },
+  { role: "PUBLIC", toleratedHttp: ANONYMOUS_REFRESH, slug: "activation-sans-jeton", route: "/activation", label: "Activation — lien incomplet" },
   {
-    role: "PUBLIC", slug: "reinitialisation-sans-jeton", route: "/reinitialisation",
+    role: "PUBLIC", toleratedHttp: ANONYMOUS_REFRESH, slug: "reinitialisation-sans-jeton", route: "/reinitialisation",
     label: "Réinitialisation — lien incomplet",
   },
   { role: "OPS_MANAGER", slug: "accueil", route: "/", label: "Tableau de bord" },
@@ -275,6 +279,8 @@ async function inspect(page: Page, touch: boolean): Promise<Measures> {
       : [];
     const clipped = Array.from(document.querySelectorAll("main *"))
       .filter((el) => {
+        // Textes réservés aux lecteurs d'écran (boîte de 1 px) : coupés par construction.
+        if (el.getBoundingClientRect().width <= 1) return false;
         if (!visible(el) || el.children.length > 0 || !(el.textContent ?? "").trim()) return false;
         const style = getComputedStyle(el);
         return ["hidden", "clip"].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1;
@@ -455,7 +461,9 @@ for (const viewport of VIEWPORTS) {
               scrollWidth: measures.scrollWidth,
               innerWidth: measures.innerWidth,
               overflow: measures.scrollWidth > measures.innerWidth,
-              consoleErrors: consoleErrors.filter((message) => !isExpected(item, message)),
+              consoleErrors: consoleErrors.filter((message) => !isExpected(item, message)
+                && !(item.toleratedHttp && message.startsWith("Failed to load resource: the server responded with a status of 401")
+                  && httpErrors.every((e) => e === item.toleratedHttp))),
               httpErrors: [...new Set(httpErrors)],
               axe,
               smallTargets: measures.smallTargets,

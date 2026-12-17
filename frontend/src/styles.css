@@ -321,3 +321,16 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 .metric-card .evolution { color:var(--text); font-weight:550; }
 /* Secret affiché une seule fois : toujours entier, sans débordement sur mobile. */
 .secret-once { padding:.9rem 1rem; margin:1rem 0; border:2px solid #b45309; border-radius:7px; background:#fffbeb; }.secret-once code { overflow-wrap:anywhere; user-select:all; }.secret-once .filters { border:0; padding:0; margin:0; background:transparent; }
+/* P8-18 (audit 5 largeurs) : de 901 à 1180 px, la barre supérieure débordait de 3 px et coupait « Se déconnecter »
+   (galerie à 1024 px) ; elle passe à la ligne au lieu de déborder, liens du compte sur une seule ligne. */
+@media (min-width:901px) and (max-width:1180px) {
+  .shell .topbar { flex-wrap:wrap; row-gap:.5rem; }
+  .shell .user { margin-left:auto; }
+  .shell .user a,.shell .user button { white-space:nowrap; }
+}
+/* P8-18 : tablettes tactiles (768 px) : pagination et boutons-liens des tableaux à 30 et 18 px de haut ; 44 px
+   comme au format téléphone. */
+@media (pointer:coarse) and (min-width:701px) {
+  .pager button,td.actions button { min-height:44px; padding:.5rem .9rem; }
+  button.link { min-height:44px; padding:.5rem .35rem; display:inline-flex; align-items:center; }
+}
