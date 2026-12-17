@@ -9,7 +9,13 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from app.dispatch.suggestions import CONSTRAINTS_MET, CONSTRAINTS_NOT_EVALUATED, HUMAN_NOTICE
+from app.dispatch.suggestions import (
+    CAPACITY_NOT_REQUESTED,
+    CONSTRAINTS_MET,
+    CONSTRAINTS_NOT_EVALUATED,
+    DISTANCE_NO_POSITION,
+    HUMAN_NOTICE,
+)
 from tests.conftest import API, Api
 from tests.test_assignment import World, _driver_status, _vehicle_status, w  # noqa: F401  (fixture w)
 from tests.test_dispatch import _assignment, _mission, _refs
@@ -31,17 +37,21 @@ def test_nominal_suggestion_is_explained_and_only_advisory(client: TestClient, w
         assert body["site_id"] == str(w.t.sites["S1"])
         assert body["requires_human_validation"] is True
         assert body["notice"] == HUMAN_NOTICE
-        assert "Aucun classement" in body["ranking"]
-        assert "aucun gain" in body["baseline_comparison"]
+        assert "Classement déterministe" in body["ranking"]
+        assert "Aucun gain opérationnel" in body["baseline_comparison"]
         [suggestion] = body["suggestions"]
         assert suggestion["vehicle_assignment_id"] == ready["vehicle_assignment_id"]
         assert suggestion["vehicle_id"] == ready["vehicle_id"]
         assert suggestion["driver_id"] == ready["driver_id"]
         assert suggestion["requires_human_validation"] is True
-        assert suggestion["rank"] is None and suggestion["eta_seconds"] is None
+        assert suggestion["rank"] == suggestion["baseline_rank"] == 1 and suggestion["eta_seconds"] is None
         assert any("valider par un régulateur" in reason for reason in suggestion["reasons"])
         assert suggestion["constraints_met"] == list(CONSTRAINTS_MET)
-        assert suggestion["constraints_not_evaluated"] == list(CONSTRAINTS_NOT_EVALUATED)
+        assert suggestion["constraints_not_evaluated"] == [
+            CAPACITY_NOT_REQUESTED,
+            DISTANCE_NO_POSITION,
+            *CONSTRAINTS_NOT_EVALUATED,
+        ]
         assert body["excluded"] == []
 
     # Lecture seule : ni affectation, ni mission, ni journal d'audit.

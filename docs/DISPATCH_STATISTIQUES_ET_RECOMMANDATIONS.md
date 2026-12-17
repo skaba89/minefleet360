@@ -92,9 +92,73 @@ Code : `backend/app/dispatch/suggestions.py`. Lecture seule, permission `dispatc
 - **Aucune écriture** : ni affectation, ni mission, ni journal d'audit. Dans l'écran « Missions de
   transport », le bouton « Reprendre dans le formulaire » ne fait que pré-remplir l'affectation du
   formulaire « Nouvelle mission » ; la création reste un clic explicite.
-- **Pas de classement** : aucun calculateur d'itinéraire fiable n'est branché, donc
-  `recommend_from_pool` (classement par temps de trajet) n'est pas appelé. L'ordre rendu (identifiant
-  d'affectation) ne porte aucune priorité, `rank` et `eta_seconds` valent `null`, et la réponse le dit.
-- **Reste à faire** : brancher un calculateur d'itinéraire pour classer ; comparer à une stratégie de
-  référence (ordre d'arrivée) — le service n'en calcule aucune, aucun gain n'est donc annoncé ;
-  vérifier la capacité dès qu'une mission portera une charge prévue.
+- **Classement** : depuis P9-14, la route classe ses suggestions (§ 4). `eta_seconds` reste `null`
+  (raison dans `eta_unavailable_reason`) : aucun calculateur d'itinéraire fiable n'est branché, donc
+  `recommend_from_pool` (classement par temps de trajet, § 2) n'est toujours pas appelé.
+
+## 4. Classement des suggestions (P9-14)
+
+Code : `backend/app/dispatch/suggestion_ranking.py` (règle pure, testée sans base) et
+`backend/app/dispatch/suggestions.py` (chargement des faits). Toujours en lecture seule : la route
+n'affecte rien, ne crée ni mission ni réservation, n'écrit aucun journal ; l'écran affiche le rang, le
+rang de référence, les raisons et « Validation humaine requise ».
+
+### Filtres (inchangés, pas des critères de tri)
+
+Disponibilité de l'engin et du conducteur, permis, habilitations, restrictions HSE (immobilisation,
+suspension), documents réglementaires, absence de mission non terminée : règles du vivier (§ 2, § 3).
+Un candidat qui ne les respecte pas n'est jamais classé ; il figure dans `excluded` avec ses motifs.
+
+### Clé de tri (ordre lexicographique, premier critère discriminant gagnant)
+
+| # | Critère | Source | Si la donnée manque |
+|---|---|---|---|
+| 1 | Capacité de charge | `vehicle.rated_payload_kg` comparée au paramètre facultatif `payload_kg` (charge prévue saisie par le régulateur) | Sans `payload_kg` : ne départage pas, « non vérifiée (aucune charge prévue saisie) ». Capacité de l'engin non renseignée : « non vérifiée », classée après les capacités suffisantes. Capacité insuffisante : écartée (`excluded`, motif chiffré) |
+| 2 | Distance à vol d'oiseau | dernière position GPS de l'engin (`fleet_gps_position`) relevée au plus tard maintenant, et point de référence du site (`site.location`) ; formule de haversine (`gps_history.haversine_m`) | Distance inconnue, classée **après** toute distance connue, jamais estimée. Motif exposé (`distance_unavailable_reason`) : pas de point de référence, aucune position, position de plus de 2 min (seuil existant `gps_history.FRESH`), position relevée sur un autre site, horloge de l'équipement suspecte (`clock_skew_suspect`), lecture GPS non autorisée (`fleet.vehicle.read` absent sur le site) |
+| 3 | Charge de travail récente | missions non annulées de l'engin **ou** du conducteur dont le début prévu tombe dans les 12 dernières heures (valeur de travail, `RECENT_WINDOW`) ; aucune n'est en cours (filtre) | — (toujours calculable) |
+| 4 | Numéro de parc normalisé, puis identifiant d'affectation | `vehicle.fleet_number_norm` | — (départage stable) |
+
+Chaque suggestion expose `rank`, `baseline_rank`, `distance_m`, `gps_age_seconds`,
+`rated_payload_kg`, `capacity`, `recent_missions` et `criteria` : pour chaque critère, sa valeur, s'il
+est vérifié (`verified`) et s'il sert au rang (`used_for_ranking`). Les critères non vérifiés (capacité,
+distance, temps de trajet, inactivité, restrictions de piste) sont aussi listés dans
+`constraints_not_evaluated`.
+
+### Ce que le classement ne fait pas
+
+- **Pas de temps de trajet** : `eta_seconds` vaut toujours `null`. Une distance à vol d'oiseau ou une
+  vitesse GPS instantanée ne donnent pas un temps de trajet fiable (règle de `smart_eta`), et aucun
+  itinéraire routier n'est calculé. Les segments du graphe de pistes minières restent des brouillons.
+- **Distance au point de référence du site, pas au point de chargement** : les lieux du site
+  (`site_location`) n'ont pas de coordonnées. La distance est un indicateur grossier de proximité, pas
+  une distance de trajet.
+- **Pas de position inventée** : une position ancienne, d'un autre site ou d'horloge suspecte n'est
+  jamais utilisée ni extrapolée.
+- **Vivier borné** : 100 affectations au plus (par identifiant) avant classement.
+
+### Stratégie de référence
+
+« Premier engin disponible par numéro de parc » : ordre lexical du numéro de parc normalisé, puis
+identifiant d'affectation (« CAM-2 » vient après « CAM-10 »). Chaque suggestion porte son rang dans cette
+référence (`baseline_rank`) ; `baseline_comparison` indique combien de suggestions changent de rang.
+Le test `backend/tests_unit/test_dispatch_suggestion_ranking.py` compare les deux ordres sur un jeu
+fictif construit dans le test. **Aucun gain opérationnel n'est mesuré ni annoncé** : un écart de rang
+n'est pas un gain ; le mesurer demanderait des données d'exploitation réelles (temps d'attente, temps à
+vide) et une expérimentation que ce lot ne fait pas.
+
+### Tests
+
+- `backend/tests_unit/test_dispatch_suggestion_ranking.py` : règle pure, comparaison à la référence,
+  déterminisme, capacité.
+- `backend/tests/test_dispatch_suggestions_ranking.py` : classement par la route, fraîcheur GPS
+  (ancienne, autre site, horloge suspecte, absente, sans point de référence), capacité, charge récente,
+  cloisonnement tenant, aucune écriture.
+- `backend/tests/test_dispatch_suggestions_route.py` : contraintes, exclusions, 404/403 (P8-13).
+- `frontend/src/pages/DispatchSuggestions.test.tsx` : rang, référence, raisons, validation humaine,
+  charge prévue transmise sans soumettre la mission.
+
+### Reste à faire
+
+Brancher un calculateur d'itinéraire fiable pour estimer un temps de trajet ; donner des coordonnées
+aux lieux du site pour mesurer la distance au point de chargement ; faire valider la fenêtre de 12 h et
+l'ordre des critères par l'exploitation ; mesurer un éventuel gain sur données réelles.
