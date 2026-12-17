@@ -217,3 +217,29 @@ it("stockage illisible : la déconnexion n'est pas silencieuse, elle avertit ava
   expect(button(dialog, "Supprimer de l'appareil et se déconnecter").disabled).toBe(true);
   expect(logout).not.toHaveBeenCalled();
 });
+
+// P8-18 thème sombre : préférence mémorisée (clé dédiée), relue au montage, appliquée au cadre et à <html>.
+it("mémorise le thème choisi, l'applique au cadre et à <html>, et le retire à la sortie", () => {
+  localStorage.clear();
+  show();
+  const shell = document.querySelector(".shell")!;
+  expect(shell.getAttribute("data-enterprise-theme")).toBe("light");
+  fireEvent.change(screen.getByLabelText("Thème"), { target: { value: "dark" } });
+  expect(localStorage.getItem("minefleet-theme-v1")).toBe("dark");
+  expect(shell.getAttribute("data-enterprise-theme")).toBe("dark");
+  expect(document.documentElement.dataset.enterpriseTheme).toBe("dark");
+  cleanup();
+  expect(document.documentElement.dataset.enterpriseTheme).toBeUndefined();
+  show();
+  expect((screen.getByLabelText("Thème") as HTMLSelectElement).value).toBe("dark");
+  expect(document.querySelector(".shell")!.getAttribute("data-enterprise-theme")).toBe("dark");
+  localStorage.clear();
+});
+
+it("préférence mémorisée invalide : thème clair", () => {
+  localStorage.setItem("minefleet-theme-v1", "violet");
+  show();
+  expect((screen.getByLabelText("Thème") as HTMLSelectElement).value).toBe("light");
+  expect(document.querySelector(".shell")!.getAttribute("data-enterprise-theme")).toBe("light");
+  expect(localStorage.getItem("minefleet-theme-v1")).toBeNull();
+});

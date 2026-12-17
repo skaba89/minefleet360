@@ -259,3 +259,10 @@ sur `/flotte-gps`. Captures relues : flotte GPS à 390, 768 et 1440 px (engins d
 autour de leur position mesurée, boutons de zoom dégagés), alerte à 390 et 1440 px. Galerie P09-D
 (`ui-gallery.spec.ts`) : 3 tests réussis sur 3 sur la même pile.
 
+
+## Thème sombre (P8-18)
+
+La même spécification rejoue, après le thème clair, la liste `DARK_PAGES` (15 écrans, dont la fenêtre de déconnexion
+hors ligne) aux 5 largeurs avec la préférence « Sombre » mémorisée (`minefleet-theme-v1`), mêmes contrôles bloquants.
+Captures `<écran>-sombre-<largeur>.png`, rapports `report-sombre-<largeur>.json`, dans le même `index.html` et le même
+artefact. Détail et contrastes : `PREMIUM_UI_AUDIT.md`, section « Thème sombre complet ».

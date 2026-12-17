@@ -8,6 +8,10 @@ Les images restent dans artifacts/ui-gallery/ (ignoré par Git) : jamais commit�
 Pour chaque écran et chaque format (390, 768, 1024, 1440, 1920 px ; P8-18 : toutes les routes du routeur), échecs réels : retour à la connexion, page introuvable,
 titre h1 absent, débordement horizontal de la page, erreur de console, écart axe (WCAG 2.2 A/AA, aucune règle
 désactivée). Mesures détaillées dans report-<format>.json et index.html. Voir docs/qa/UI_GALLERY.md.
+
+P8-18 thème sombre : un sous-ensemble représentatif (DARK_PAGES : tableau de bord, véhicules, carte GPS, HSE, atelier,
+formulaire, fenêtre de déconnexion hors ligne…) est rejoué aux mêmes 5 formats avec la préférence « Sombre » mémorisée
+(clé minefleet-theme-v1), mêmes contrôles ; captures <écran>-sombre-<format>.png, rapports report-sombre-<format>.json.
  */
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -15,6 +19,7 @@ import { resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { ENTERPRISE_THEME_STORAGE_KEY } from "../src/lib/enterpriseTheme";
 import { account, platformAccount, type Account } from "./fixtures";
 import { redactions } from "./gallery-mask";
 
@@ -46,6 +51,8 @@ interface GalleryItem {
   notFound?: boolean;
   /** Masques supplémentaires (nom affiché en titre d'une fiche de personne). */
   mask?: (page: Page) => Locator[];
+  /** Le navigateur est mis hors ligne par `prepare` : seuls les échecs réseau de cette coupure sont admis en console. */
+  offline?: boolean;
 }
 
 /**
@@ -227,6 +234,38 @@ const PAGES: readonly GalleryItem[] = [
   { role: "PLATFORM_ADMIN", slug: "plateforme-etat", route: "/plateforme/etat", label: "Plateforme — état des services" },
 ];
 
+/**
+ * P8-18 thème sombre : écrans rejoués avec la préférence « Sombre ». Sous-ensemble représentatif (cadre, tableaux,
+ * graphiques, carte GPS et ses marqueurs, formulaires, badges d'état, état d'erreur, fiche) ; ordre de PAGES conservé
+ * pour ne se reconnecter qu'au changement de compte.
+ */
+const DARK_SLUGS = new Set([
+  "accueil", "tour-de-controle", "vehicules", "gps", "gps-zones", "atelier", "carburant", "hse", "indicateurs",
+  "formulaire-mission", "etat-erreur-fiche", "smart-wheel-capteur-simule", "admin-utilisateurs", "fiche-ordre-travail",
+]);
+const DARK_PAGES: readonly GalleryItem[] = [
+  ...PAGES.filter((item) => DARK_SLUGS.has(item.slug)),
+  {
+    // Fenêtre de déconnexion (seule fenêtre modale de l'application) et état hors ligne : un brouillon local fictif
+    // est conservé sur l'appareil, puis le réseau est coupé. Rien n'est envoyé au serveur ; le contexte du test
+    // (et son stockage local) disparaît à la fin. Toujours en dernier : la page reste hors ligne.
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "dialogue-deconnexion-hors-ligne", route: "/atelier",
+    label: "Fenêtre de déconnexion — hors ligne, brouillon local", detail: new RegExp(`^/atelier/${UUID}$`), offline: true,
+    prepare: async (page) => {
+      await page.getByLabel("Note brouillon", { exact: true }).fill("Note fictive de galerie, conservée sur l'appareil.", { timeout: 10_000 });
+      await page.getByRole("button", { name: "Conserver sur cet appareil" }).click({ timeout: 10_000 });
+      await expect(page.getByRole("button", { name: "Supprimer ce brouillon" }).first()).toBeVisible();
+      await page.context().setOffline(true);
+      await expect(page.locator(".offline-notice")).toBeVisible();
+      // Délai explicite : un bouton recouvert échoue en 10 s au lieu de bloquer la galerie jusqu'au délai du test.
+      await page.getByRole("button", { name: "Se déconnecter" }).click({ timeout: 10_000 });
+      const dialog = page.getByRole("alertdialog", { name: "Se déconnecter de cet appareil ?" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText("brouillon");
+    },
+  },
+];
+
 // Densité 2 aux formats tactiles, 1 au-delà (poids de l'artefact : ~330 captures pleine page).
 const VIEWPORTS = [
   { name: "390", width: 390, height: 844, mobile: true, scale: 2 },
@@ -238,6 +277,8 @@ const VIEWPORTS = [
 
 interface Finding {
   page: string;
+  /** P8-18 : thème de la capture. */
+  theme: Theme;
   route: string;
   role: string;
   viewport: string;
@@ -296,6 +337,11 @@ async function inspect(page: Page, touch: boolean): Promise<Measures> {
   }, touch);
 }
 
+type Theme = "clair" | "sombre";
+
+/** Échec réseau d'une requête lancée pendant la coupure voulue (item `offline`) ; toute autre erreur reste bloquante. */
+const OFFLINE_FAILURE = /net::ERR_INTERNET_DISCONNECTED/;
+
 /** Message du navigateur pour la seule réponse en erreur voulue par l'écran « état d'erreur ». */
 function isExpected(item: GalleryItem, message: string): boolean {
   return item.expectedStatus !== undefined
@@ -348,7 +394,9 @@ const escapeHtml = (s: string) =>
 
 /** Page d'index regroupant les rapports de tous les formats déjà produits. */
 async function writeIndex(): Promise<void> {
-  const files = (await readdir(destination)).filter((f) => /^report-\d+\.json$/.test(f)).sort((a, b) => parseInt(a.slice(7)) - parseInt(b.slice(7)));
+  // Thème clair d'abord, puis sombre (P8-18), chaque thème par largeur croissante.
+  const order = (f: string) => (f.includes("sombre") ? 10_000 : 0) + parseInt(f.replace(/\D+/g, ""), 10);
+  const files = (await readdir(destination)).filter((f) => /^report-(sombre-)?\d+\.json$/.test(f)).sort((a, b) => order(a) - order(b));
   const findings: Finding[] = [];
   for (const file of files) findings.push(...(JSON.parse(await readFile(resolve(destination, file), "utf8")) as Finding[]));
   const cards = findings.map((f) => {
@@ -360,137 +408,170 @@ async function writeIndex(): Promise<void> {
       `${f.smallTargets.length} cible(s) < 44 px`,
       `${f.clipped.length} texte(s) coupé(s)`,
     ].join(" · ");
-    return `<article><h2>${escapeHtml(f.page)} — ${f.viewport} px</h2><p>${escapeHtml(f.route)} · ${escapeHtml(notes)}</p><a href="${f.capture}"><img loading="lazy" alt="${escapeHtml(f.page)} à ${f.viewport} px" src="${f.capture}"></a></article>`;
+    return `<article><h2>${escapeHtml(f.page)} — ${f.viewport} px${f.theme === "sombre" ? " — thème sombre" : ""}</h2><p>${escapeHtml(f.route)} · ${escapeHtml(notes)}</p><a href="${f.capture}"><img loading="lazy" alt="${escapeHtml(f.page)} à ${f.viewport} px" src="${f.capture}"></a></article>`;
   }).join("\n");
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>MineFleet360 — Galerie interne (données fictives)</title><style>body{font:16px system-ui;background:#f4f6f9;color:#172337;max-width:1400px;margin:auto;padding:24px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}article{background:white;border:1px solid #dae0e8;border-radius:12px;padding:16px}h2{margin:0;font-size:1.1rem}p{color:#526277}img{width:100%;height:auto;border-radius:6px}</style></head><body><h1>MineFleet360 — Interfaces réelles (usage interne)</h1><p>Captures sur des données fictives, champs identifiants masqués. Ne pas diffuser publiquement. Détail des écarts : report-*.json.</p><main>${cards}</main></body></html>`;
   await writeFile(resolve(destination, "index.html"), html, "utf8");
 }
 
+type Viewport = (typeof VIEWPORTS)[number];
+
+/** Parcourt `items` au format `viewport` dans le thème donné : mesures, axe, capture et rapport. */
+async function runGallery(page: Page, viewport: Viewport, items: readonly GalleryItem[], theme: Theme): Promise<void> {
+  const suffix = theme === "sombre" ? "sombre-" : "";
+  if (theme === "sombre") {
+    // Préférence mémorisée avant tout chargement : le cadre est sombre dès le premier rendu (aucun clic requis).
+    await page.addInitScript(([key]) => localStorage.setItem(key!, "dark"), [ENTERPRISE_THEME_STORAGE_KEY]);
+  }
+  const consoleErrors: string[] = [];
+  const httpErrors: string[] = [];
+  page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(msg.text().slice(0, 300)); });
+  page.on("pageerror", (err) => consoleErrors.push(`exception : ${err.message.slice(0, 300)}`));
+  // Réponses en erreur : chemin seul (sans paramètres), pour rattacher une erreur console à son appel.
+  page.on("response", (resp) => {
+    if (resp.status() >= 400) httpErrors.push(`HTTP ${resp.status()} ${new URL(resp.url()).pathname}`);
+  });
+  let current = "";
+  await mkdir(destination, { recursive: true });
+  const findings: Finding[] = [];
+  try {
+    for (const item of items) {
+      await test.step(`${item.label} (${item.route})`, async () => {
+        const session = `${item.role}@${item.workspace ?? WORKSPACE}`;
+        if (current !== session && item.role !== "PUBLIC") {
+          if (item.role === "PLATFORM_ADMIN") await loginPlatform(page);
+          else await login(page, account(item.role, item.workspace ?? WORKSPACE));
+          current = session;
+        }
+        consoleErrors.length = 0;
+        httpErrors.length = 0;
+        await page.goto(item.route);
+        // Certaines pages s'actualisent en continu : réseau « au repos » attendu au plus 5 s.
+        await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+        await page.locator("h1").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+        let route = item.route;
+        if (item.role !== "PUBLIC") {
+          // Garde-fous bloquants : session perdue ou route absente invalident toute la galerie.
+          await expect(page).not.toHaveURL(/\/connexion(?:\?|$)/);
+          // Le menu principal n'est rendu qu'une fois déplié aux petits formats : session vérifiée par la déconnexion.
+          await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
+          await expect(page.getByText("Page introuvable.")).toHaveCount(0);
+          await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
+          if (item.notFound) await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toBeVisible();
+          else await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toHaveCount(0);
+          // P8-18 : le thème demandé est réellement appliqué au cadre et à <html>.
+          const expected = theme === "sombre" ? "dark" : "light";
+          await expect(page.locator(".shell")).toHaveAttribute("data-enterprise-theme", expected);
+          await expect(page.locator("html")).toHaveAttribute("data-enterprise-theme", expected);
+        }
+        if (item.detail) {
+          // Fiche réelle : premier lien de la liste vers une fiche (aucun identifiant inventé).
+          const pattern = item.detail;
+          await expect.poll(
+            () => page.locator("main a[href]").evaluateAll(
+              (links, source) => links.map((a) => a.getAttribute("href") ?? "").find((h) => new RegExp(source).test(h)) ?? null,
+              pattern.source,
+            ),
+            { message: `aucune fiche à ouvrir depuis ${item.route}`, timeout: 10_000 },
+          ).not.toBeNull();
+          const href = await page.locator("main a[href]").evaluateAll(
+            (links, source) => links.map((a) => a.getAttribute("href") ?? "").find((h) => new RegExp(source).test(h))!,
+            pattern.source,
+          );
+          route = href.replace(new RegExp(UUID), ":id");
+          consoleErrors.length = 0;
+          httpErrors.length = 0;
+          await page.goto(href);
+          await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+          await page.locator("h1").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+          await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
+          await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toHaveCount(0);
+        }
+        if (item.prepare) {
+          await item.prepare(page);
+          await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+        }
+        const measures = await inspect(page, viewport.mobile);
+        const axe = await accessibility(page);
+        const capture = `${item.slug}-${suffix}${viewport.name}.png`;
+        await page.screenshot({
+          path: resolve(destination, capture),
+          fullPage: true,
+          animations: "disabled",
+          mask: [...redactions(page), ...(item.mask?.(page) ?? [])],
+          maskColor: "#1f2a3c",
+        });
+        const finding: Finding = {
+          page: item.label,
+          theme,
+          route,
+          role: item.workspace ? `${item.role} (${item.workspace})` : item.role,
+          viewport: viewport.name,
+          h1: measures.h1,
+          scrollWidth: measures.scrollWidth,
+          innerWidth: measures.innerWidth,
+          overflow: measures.scrollWidth > measures.innerWidth,
+          consoleErrors: consoleErrors.filter((message) => !isExpected(item, message)
+            && !(item.offline && OFFLINE_FAILURE.test(message))
+            && !(item.toleratedHttp && message.startsWith("Failed to load resource: the server responded with a status of 401")
+              && httpErrors.every((e) => e === item.toleratedHttp))),
+          httpErrors: [...new Set(httpErrors)],
+          axe,
+          smallTargets: measures.smallTargets,
+          clipped: measures.clipped,
+          capture,
+        };
+        findings.push(finding);
+        // Échecs réels, relevés sans interrompre la galerie : chaque écran est mesuré et capturé.
+        expect.soft(finding.h1, `${route} à ${viewport.name} px : titre h1 absent`).not.toBeNull();
+        expect.soft(
+          finding.scrollWidth,
+          `${route} à ${viewport.name} px : débordement horizontal ${finding.scrollWidth} > ${finding.innerWidth}`,
+        ).toBeLessThanOrEqual(finding.innerWidth);
+        if (item.expectedStatus) {
+          const others = finding.httpErrors.filter((e) => !e.startsWith(`HTTP ${item.expectedStatus} `));
+          expect.soft(others, `${route} à ${viewport.name} px : erreurs HTTP inattendues`).toEqual([]);
+          expect.soft(finding.httpErrors, `${item.route} : erreur serveur réelle attendue`).not.toEqual([]);
+        }
+        expect.soft(finding.consoleErrors, `${route} à ${viewport.name} px : erreurs de console`).toEqual([]);
+        expect.soft(finding.axe, `${route} à ${viewport.name} px : écarts axe WCAG 2.2 A/AA`).toEqual([]);
+      });
+    }
+  } finally {
+    await writeFile(resolve(destination, `report-${suffix}${viewport.name}.json`), `${JSON.stringify(findings, null, 2)}\n`, "utf8");
+    await writeIndex();
+  }
+  expect(findings).toHaveLength(items.length);
+}
+
+const useViewport = (viewport: Viewport) => test.use({
+  viewport: { width: viewport.width, height: viewport.height },
+  deviceScaleFactor: viewport.scale,
+  isMobile: viewport.mobile,
+  hasTouch: viewport.mobile,
+});
+
 for (const viewport of VIEWPORTS) {
   test.describe(`format ${viewport.name} px`, () => {
-    test.use({
-      viewport: { width: viewport.width, height: viewport.height },
-      deviceScaleFactor: viewport.scale,
-      isMobile: viewport.mobile,
-      hasTouch: viewport.mobile,
-    });
+    useViewport(viewport);
 
     test(`galerie des écrans authentifiés à ${viewport.name} px`, async ({ page }) => {
       test.skip(process.env.MF_UI_GALLERY !== "1", "Galerie sur demande uniquement (MF_UI_GALLERY=1).");
       test.setTimeout(PAGES.length * 30_000);
-      const consoleErrors: string[] = [];
-      const httpErrors: string[] = [];
-      page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(msg.text().slice(0, 300)); });
-      page.on("pageerror", (err) => consoleErrors.push(`exception : ${err.message.slice(0, 300)}`));
-      // Réponses en erreur : chemin seul (sans paramètres), pour rattacher une erreur console à son appel.
-      page.on("response", (resp) => {
-        if (resp.status() >= 400) httpErrors.push(`HTTP ${resp.status()} ${new URL(resp.url()).pathname}`);
-      });
-      let current = "";
-      await mkdir(destination, { recursive: true });
-      const findings: Finding[] = [];
-      try {
-        for (const item of PAGES) {
-          await test.step(`${item.label} (${item.route})`, async () => {
-            const session = `${item.role}@${item.workspace ?? WORKSPACE}`;
-            if (current !== session && item.role !== "PUBLIC") {
-              if (item.role === "PLATFORM_ADMIN") await loginPlatform(page);
-              else await login(page, account(item.role, item.workspace ?? WORKSPACE));
-              current = session;
-            }
-            consoleErrors.length = 0;
-            httpErrors.length = 0;
-            await page.goto(item.route);
-            // Certaines pages s'actualisent en continu : réseau « au repos » attendu au plus 5 s.
-            await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
-            await page.locator("h1").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
-            let route = item.route;
-            if (item.role !== "PUBLIC") {
-              // Garde-fous bloquants : session perdue ou route absente invalident toute la galerie.
-              await expect(page).not.toHaveURL(/\/connexion(?:\?|$)/);
-              // Le menu principal n'est rendu qu'une fois déplié aux petits formats : session vérifiée par la déconnexion.
-              await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
-              await expect(page.getByText("Page introuvable.")).toHaveCount(0);
-              await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
-              if (item.notFound) await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toBeVisible();
-              else await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toHaveCount(0);
-            }
-            if (item.detail) {
-              // Fiche réelle : premier lien de la liste vers une fiche (aucun identifiant inventé).
-              const pattern = item.detail;
-              await expect.poll(
-                () => page.locator("main a[href]").evaluateAll(
-                  (links, source) => links.map((a) => a.getAttribute("href") ?? "").find((h) => new RegExp(source).test(h)) ?? null,
-                  pattern.source,
-                ),
-                { message: `aucune fiche à ouvrir depuis ${item.route}`, timeout: 10_000 },
-              ).not.toBeNull();
-              const href = await page.locator("main a[href]").evaluateAll(
-                (links, source) => links.map((a) => a.getAttribute("href") ?? "").find((h) => new RegExp(source).test(h))!,
-                pattern.source,
-              );
-              route = href.replace(new RegExp(UUID), ":id");
-              consoleErrors.length = 0;
-              httpErrors.length = 0;
-              await page.goto(href);
-              await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
-              await page.locator("h1").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
-              await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
-              await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toHaveCount(0);
-            }
-            if (item.prepare) {
-              await item.prepare(page);
-              await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
-            }
-            const measures = await inspect(page, viewport.mobile);
-            const axe = await accessibility(page);
-            const capture = `${item.slug}-${viewport.name}.png`;
-            await page.screenshot({
-              path: resolve(destination, capture),
-              fullPage: true,
-              animations: "disabled",
-              mask: [...redactions(page), ...(item.mask?.(page) ?? [])],
-              maskColor: "#1f2a3c",
-            });
-            const finding: Finding = {
-              page: item.label,
-              route,
-              role: item.workspace ? `${item.role} (${item.workspace})` : item.role,
-              viewport: viewport.name,
-              h1: measures.h1,
-              scrollWidth: measures.scrollWidth,
-              innerWidth: measures.innerWidth,
-              overflow: measures.scrollWidth > measures.innerWidth,
-              consoleErrors: consoleErrors.filter((message) => !isExpected(item, message)
-                && !(item.toleratedHttp && message.startsWith("Failed to load resource: the server responded with a status of 401")
-                  && httpErrors.every((e) => e === item.toleratedHttp))),
-              httpErrors: [...new Set(httpErrors)],
-              axe,
-              smallTargets: measures.smallTargets,
-              clipped: measures.clipped,
-              capture,
-            };
-            findings.push(finding);
-            // Échecs réels, relevés sans interrompre la galerie : chaque écran est mesuré et capturé.
-            expect.soft(finding.h1, `${route} à ${viewport.name} px : titre h1 absent`).not.toBeNull();
-            expect.soft(
-              finding.scrollWidth,
-              `${route} à ${viewport.name} px : débordement horizontal ${finding.scrollWidth} > ${finding.innerWidth}`,
-            ).toBeLessThanOrEqual(finding.innerWidth);
-            if (item.expectedStatus) {
-              const others = finding.httpErrors.filter((e) => !e.startsWith(`HTTP ${item.expectedStatus} `));
-              expect.soft(others, `${route} à ${viewport.name} px : erreurs HTTP inattendues`).toEqual([]);
-              expect.soft(finding.httpErrors, `${item.route} : erreur serveur réelle attendue`).not.toEqual([]);
-            }
-            expect.soft(finding.consoleErrors, `${route} à ${viewport.name} px : erreurs de console`).toEqual([]);
-            expect.soft(finding.axe, `${route} à ${viewport.name} px : écarts axe WCAG 2.2 A/AA`).toEqual([]);
-          });
-        }
-      } finally {
-        await writeFile(resolve(destination, `report-${viewport.name}.json`), `${JSON.stringify(findings, null, 2)}\n`, "utf8");
-        await writeIndex();
-      }
-      expect(findings).toHaveLength(PAGES.length);
+      await runGallery(page, viewport, PAGES, "clair");
+    });
+  });
+}
+
+// P8-18 : thème sombre, après le thème clair (mêmes formats, mêmes contrôles bloquants).
+for (const viewport of VIEWPORTS) {
+  test.describe(`format ${viewport.name} px — thème sombre`, () => {
+    useViewport(viewport);
+
+    test(`galerie en thème sombre à ${viewport.name} px`, async ({ page }) => {
+      test.skip(process.env.MF_UI_GALLERY !== "1", "Galerie sur demande uniquement (MF_UI_GALLERY=1).");
+      test.setTimeout(DARK_PAGES.length * 30_000);
+      await runGallery(page, viewport, DARK_PAGES, "sombre");
     });
   });
 }
