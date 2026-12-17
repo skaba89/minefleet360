@@ -43,7 +43,7 @@ détour, consigne de sécurité ou étape saisie en retard sont autant d'explica
   `short_cycles`) : il est plus sensible aux valeurs extrêmes que la médiane par trajet. Le changer est
   une décision du propriétaire (voir la PR du lot 13).
 
-## 2. Aide au choix d'un engin (composition interne, sans route HTTP)
+## 2. Aide au choix d'un engin (composition interne)
 
 Code : `smart_pool.py` (vivier), `smart_eta.py` (preuve d'itinéraire), `smart_ranking.py` (classement),
 `smart_recommendations.py` (composition).
@@ -74,3 +74,27 @@ position, limite sur l'inactivité, rappel de validation humaine.
 
 `requires_human_validation` vaut toujours vrai. Ces fonctions ne créent ni affectation, ni mission,
 ni réservation, et n'écrivent rien en base ; les gardes de création de mission restent seules juges.
+
+## 3. Route de suggestions (`GET /sites/{site_id}/dispatch/suggestions`, P8-13)
+
+Code : `backend/app/dispatch/suggestions.py`. Lecture seule, permission `dispatch.mission.create`
+(OPS_MANAGER tenant ou site, DISPATCHER site) ; le vivier exige en plus
+`assignment.vehicle_assignment.read` sur le site.
+
+- **Cloisonnement** : site d'un autre tenant, inexistant ou hors portée → 404 indiscernable ; rôle sans
+  la permission → 403.
+- **Contenu** : les affectations du vivier (§ 2), chacune avec ses raisons lisibles, les contraintes
+  vérifiées (`constraints_met`), celles que le calcul ne vérifie pas (`constraints_not_evaluated` :
+  capacité de charge, restrictions de piste, temps de trajet, inactivité) et
+  `requires_human_validation: true`. Les affectations en cours du site non retenues sont listées dans
+  `excluded` avec leurs motifs (mission en cours, engin indisponible ou immobilisé, conducteur
+  suspendu, permis, habilitation, documents).
+- **Aucune écriture** : ni affectation, ni mission, ni journal d'audit. Dans l'écran « Missions de
+  transport », le bouton « Reprendre dans le formulaire » ne fait que pré-remplir l'affectation du
+  formulaire « Nouvelle mission » ; la création reste un clic explicite.
+- **Pas de classement** : aucun calculateur d'itinéraire fiable n'est branché, donc
+  `recommend_from_pool` (classement par temps de trajet) n'est pas appelé. L'ordre rendu (identifiant
+  d'affectation) ne porte aucune priorité, `rank` et `eta_seconds` valent `null`, et la réponse le dit.
+- **Reste à faire** : brancher un calculateur d'itinéraire pour classer ; comparer à une stratégie de
+  référence (ordre d'arrivée) — le service n'en calcule aucune, aucun gain n'est donc annoncé ;
+  vérifier la capacité dès qu'une mission portera une charge prévue.

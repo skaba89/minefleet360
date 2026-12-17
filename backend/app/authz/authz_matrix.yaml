@@ -890,6 +890,8 @@ permissions:
       - { method: POST, path: /missions, shape: collection, success: 201 }
       # Contrats TRANSPORT approuvés rattachables (contrôle de gestion, tranche 2b).
       - { method: GET, path: /dispatch/billable-contracts, shape: collection, success: 200 }
+      # Suggestions d'affectation en lecture seule (P8-13) : à valider par un humain, rien n'est créé.
+      - { method: GET, path: "/sites/{site_id}/dispatch/suggestions", shape: item, success: 200 }
     audit: { action: mission.create }
     grants: { OPS_MANAGER: [TENANT, SITE], DISPATCHER: [SITE] }
   dispatch.mission.progress:

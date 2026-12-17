@@ -32,6 +32,7 @@ from app.dispatch.schemas import (
     WeighingStatus,
     WeighingVoid,
 )
+from app.dispatch.suggestions import DispatchSuggestionsOut, dispatch_suggestions
 from app.legal.contracts import billable_transport_contracts
 
 router = APIRouter(tags=["dispatch"], route_class=SecuredRoute)
@@ -160,6 +161,15 @@ def billable_contracts(
         for c in billable_transport_contracts(auth.db)
         if auth.scope.covers_site(c.site_id)
     ]
+
+
+@router.get("/sites/{site_id}/dispatch/suggestions", response_model=DispatchSuggestionsOut)
+def site_dispatch_suggestions(
+    site_id: uuid.UUID,
+    auth: Annotated[Authorized, Depends(Require("dispatch.mission.create"))],
+) -> DispatchSuggestionsOut:
+    """Suggestions d'affectation à valider par un humain (P8-13) : lecture seule, rien n'est créé."""
+    return dispatch_suggestions(auth, site_id)
 
 
 @router.post("/missions/{mission_id}/events", response_model=MissionOut, response_model_exclude_unset=True)

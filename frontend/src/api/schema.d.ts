@@ -3317,6 +3317,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites/{site_id}/dispatch/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Site Dispatch Suggestions
+         * @description Suggestions d'affectation à valider par un humain (P8-13) : lecture seule, rien n'est créé.
+         */
+        get: operations["site_dispatch_suggestions_api_v1_sites__site_id__dispatch_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sites/{site_id}/gps-policy": {
         parameters: {
             query?: never;
@@ -6064,6 +6084,98 @@ export interface components {
             action: string;
             /** Note */
             note: string;
+        };
+        /** DispatchExclusion */
+        DispatchExclusion: {
+            /**
+             * Driver Id
+             * Format: uuid
+             */
+            driver_id: string;
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Vehicle Assignment Id
+             * Format: uuid
+             */
+            vehicle_assignment_id: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
+        /** DispatchSuggestion */
+        DispatchSuggestion: {
+            /** Constraints Met */
+            constraints_met: string[];
+            /** Constraints Not Evaluated */
+            constraints_not_evaluated: string[];
+            /**
+             * Driver Id
+             * Format: uuid
+             */
+            driver_id: string;
+            /** Eta Seconds */
+            eta_seconds?: null;
+            /** Rank */
+            rank?: null;
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Requires Human Validation
+             * @default true
+             * @constant
+             */
+            requires_human_validation: true;
+            /**
+             * Vehicle Assignment Id
+             * Format: uuid
+             */
+            vehicle_assignment_id: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
+        /** DispatchSuggestionsOut */
+        DispatchSuggestionsOut: {
+            /**
+             * Baseline Comparison
+             * @default Comparaison à une stratégie de référence (ordre d'arrivée) non calculée : aucun gain n'est annoncé.
+             */
+            baseline_comparison: string;
+            /** Excluded */
+            excluded: components["schemas"]["DispatchExclusion"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Notice
+             * @default Suggestion à valider par un humain : aucune affectation ni mission n'est créée
+             */
+            notice: string;
+            /**
+             * Ranking
+             * @default Aucun classement : aucun calculateur d'itinéraire fiable n'est branché. L'ordre affiché (identifiant d'affectation) ne traduit aucune priorité.
+             */
+            ranking: string;
+            /**
+             * Requires Human Validation
+             * @default true
+             * @constant
+             */
+            requires_human_validation: true;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Suggestions */
+            suggestions: components["schemas"]["DispatchSuggestion"][];
         };
         /** DocumentCreate */
         DocumentCreate: {
@@ -21970,6 +22082,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    site_dispatch_suggestions_api_v1_sites__site_id__dispatch_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchSuggestionsOut"];
                 };
             };
             /** @description Validation Error */

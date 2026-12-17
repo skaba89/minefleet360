@@ -10,6 +10,7 @@ import { label, LOCATION_KINDS, MISSION_STATUS, MISSION_TONE } from "../lib/labe
 import { can } from "../lib/permissions";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
+import { DispatchSuggestions } from "./DispatchSuggestions";
 
 type MissionStatusCode = Schemas["MissionOut"]["status"];
 const PAGE_SIZE = 50;
@@ -183,6 +184,12 @@ function CreateMission({ onClose }: { onClose: () => void }) {
         navigate(`/missions/${data.mission_id}`);
       }}
     >
+      <DispatchSuggestions
+        siteId={siteId}
+        assignments={assignments.data ?? []}
+        selected={form.vehicle_assignment_id}
+        onPick={(id) => setForm({ ...form, vehicle_assignment_id: id })}
+      />
       <label>
         Véhicule et conducteur (affectation)
         <select required value={form.vehicle_assignment_id} onChange={set("vehicle_assignment_id")}>
