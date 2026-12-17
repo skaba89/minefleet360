@@ -1,17 +1,19 @@
 """Client de la passerelle DSIG AI Gateway (P06-D), désactivé par défaut (docs/AI_GATEWAY.md).
 
-Contrat `POST /v1/chat` de la passerelle (relevé sur `dsig-ai-gateway@fe1ecf6`). L'appel est facultatif par
-construction : toute panne lève `GatewayUnavailable` et l'appelant rend son résultat calculé sans modèle.
-Ni la demande, ni la réponse, ni la clé ne sont journalisées.
+Contrat `POST /v1/chat` de la passerelle, relu sur `dsig-ai-gateway@1f6b630` (identique à `fe1ecf6` pour cette
+route). L'appel est facultatif par construction : toute panne lève `GatewayUnavailable` et l'appelant rend son
+résultat calculé sans modèle. Ni la demande, ni la réponse, ni la clé ne sont journalisées.
 """
 
 import http.client
 import json
 import logging
+import re
 import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -24,12 +26,21 @@ Reason = Literal["DISABLED", "BUSY", "REFUSED", "UNAVAILABLE", "INVALID_RESPONSE
 FAILURE_THRESHOLD = 3
 COOLDOWN_S = 60.0
 MAX_RESPONSE_BYTES = 64 * 1024
+# Bornes de `ChatRequest` et du corps HTTP de la passerelle : hors bornes, refus local, sans appel.
+MAX_PROMPT_CHARS = 6000
+MAX_TOKENS = 256
+MAX_BODY_BYTES = 32 * 1024
+# Un `Retry-After` de la passerelle suspend les appels de ce processus, jamais plus de cinq minutes.
+MAX_RETRY_AFTER_S = 300
+_ERROR_CODE = re.compile(r"^[a-z][a-z_]{0,39}$")
 
 
 class GatewayUnavailable(Exception):
-    def __init__(self, reason: Reason) -> None:
+    def __init__(self, reason: Reason, *, status: int | None = None, code: str | None = None) -> None:
         super().__init__(reason)
         self.reason: Reason = reason
+        self.status = status
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -50,14 +61,28 @@ _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedire
 
 
 class Breaker:
-    """Trois échecs consécutifs suspendent les appels pendant `COOLDOWN_S` ; état par processus."""
+    """Trois échecs consécutifs suspendent les appels pendant `COOLDOWN_S` ; état par processus.
+
+    S'y ajoute la pause demandée par la passerelle (`Retry-After` d'un 429 ou d'un 503), bornée à
+    `MAX_RETRY_AFTER_S` : pendant ce temps, aucun appel ne part.
+    """
 
     def __init__(self) -> None:
         self._failures = 0
         self._open_until = 0.0
+        self._held_until = 0.0
+        self._held_reason: Reason = "BUSY"
 
     def is_open(self) -> bool:
         return time.monotonic() < self._open_until
+
+    def held(self) -> Reason | None:
+        return self._held_reason if time.monotonic() < self._held_until else None
+
+    def hold(self, seconds: int, reason: Reason) -> None:
+        until = time.monotonic() + min(max(seconds, 1), MAX_RETRY_AFTER_S)
+        if until > self._held_until:
+            self._held_until, self._held_reason = until, reason
 
     def success(self) -> None:
         self._failures = 0
@@ -74,60 +99,128 @@ breaker = Breaker()
 _slot = threading.Lock()
 
 
-def _post(settings: Settings, body: dict[str, object]) -> dict[str, Any]:
+def _retry_after(value: str | None) -> int | None:
+    """La passerelle envoie toujours un nombre entier de secondes ; toute autre forme est ignorée."""
+    if value is None or not value.strip().isdigit():
+        return None
+    return int(value.strip())
+
+
+def _error_code(raw: bytes) -> str | None:
+    """Code machine de l'enveloppe `{"error": {"code": ...}}`, seulement s'il a la forme d'un code fixe."""
+    try:
+        code = json.loads(raw)["error"]["code"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    return code if isinstance(code, str) and _ERROR_CODE.match(code) else None
+
+
+def _read(response: http.client.HTTPResponse, deadline: float) -> bytes:
+    """Lit au plus `MAX_RESPONSE_BYTES + 1` octets sans dépasser l'échéance globale de l'appel."""
+    chunks: list[bytes] = []
+    size = 0
+    while size <= MAX_RESPONSE_BYTES:
+        if time.monotonic() > deadline:
+            raise TimeoutError("ai_gateway deadline")
+        chunk = response.read1(min(8192, MAX_RESPONSE_BYTES + 1 - size))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+    return b"".join(chunks)
+
+
+def _post(settings: Settings, body: bytes, request_id: str) -> dict[str, Any]:
     assert settings.ai_gateway_api_key is not None  # garanti par la validation de Settings
+    timeout = settings.ai_gateway_timeout_seconds
     request = urllib.request.Request(  # noqa: S310 - schéma http(s) imposé par Settings
         f"{settings.ai_gateway_url.rstrip('/')}/v1/chat",
-        data=json.dumps(body).encode(),
+        data=body,
         headers={
             "Authorization": f"Bearer {settings.ai_gateway_api_key.get_secret_value()}",
             "Content-Type": "application/json",
+            # Corrélation avec le journal d'audit de la passerelle ; aléatoire, sans rien de la société.
+            "X-Request-ID": request_id,
         },
         method="POST",
     )
+    deadline = time.monotonic() + timeout
     try:
-        with _opener.open(request, timeout=settings.ai_gateway_timeout_seconds) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
+        with _opener.open(request, timeout=timeout) as response:
+            raw = _read(response, deadline)
     except urllib.error.HTTPError as exc:
+        try:
+            code = _error_code(exc.read(4096))
+        except (OSError, http.client.HTTPException):
+            code = None
+        wait = _retry_after(exc.headers.get("Retry-After") if exc.headers else None)
         exc.close()
         if exc.code == 429:
-            raise GatewayUnavailable("BUSY") from None
-        raise GatewayUnavailable("UNAVAILABLE" if exc.code >= 500 else "REFUSED") from None
+            if wait is not None:
+                breaker.hold(wait, "BUSY")
+            raise GatewayUnavailable("BUSY", status=429, code=code) from None
+        if exc.code >= 500:
+            if wait is not None:
+                breaker.hold(wait, "UNAVAILABLE")
+            raise GatewayUnavailable("UNAVAILABLE", status=exc.code, code=code) from None
+        raise GatewayUnavailable("REFUSED", status=exc.code, code=code) from None
     except (OSError, http.client.HTTPException):  # réseau, délai dépassé, réponse tronquée
         raise GatewayUnavailable("UNAVAILABLE") from None
     if len(raw) > MAX_RESPONSE_BYTES:
-        raise GatewayUnavailable("INVALID_RESPONSE")
+        raise GatewayUnavailable("INVALID_RESPONSE", status=200)
     try:
         data = json.loads(raw)
     except ValueError:
-        raise GatewayUnavailable("INVALID_RESPONSE") from None
+        raise GatewayUnavailable("INVALID_RESPONSE", status=200) from None
     if not isinstance(data, dict):
-        raise GatewayUnavailable("INVALID_RESPONSE")
+        raise GatewayUnavailable("INVALID_RESPONSE", status=200)
     return data
 
 
-def complete(settings: Settings, prompt: str, *, max_tokens: int = 256) -> Completion:
+def complete(settings: Settings, prompt: str, *, max_tokens: int = MAX_TOKENS) -> Completion:
     """Un seul essai : la génération n'est pas idempotente et la passerelle facture chaque appel au quota."""
     if not settings.ai_gateway_enabled:
         raise GatewayUnavailable("DISABLED")
+    body = json.dumps({"prompt": prompt, "max_tokens": max_tokens}, ensure_ascii=False).encode()
+    if (
+        not prompt.strip()
+        or len(prompt) > MAX_PROMPT_CHARS
+        or not 1 <= max_tokens <= MAX_TOKENS
+        or len(body) > MAX_BODY_BYTES
+    ):
+        # La passerelle répondrait 422 ou 413 : inutile d'appeler, et ce n'est pas une panne de sa part.
+        raise GatewayUnavailable("REFUSED")
     if breaker.is_open():
         raise GatewayUnavailable("UNAVAILABLE")
+    held = breaker.held()
+    if held is not None:
+        raise GatewayUnavailable(held)
     if not _slot.acquire(blocking=False):
         raise GatewayUnavailable("BUSY")
+    request_id = uuid.uuid4().hex
     started = time.monotonic()
     outcome: str = "OK"
+    status: int | None = 200
+    code: str | None = None
     try:
-        data = _post(settings, {"prompt": prompt, "max_tokens": max_tokens})
+        data = _post(settings, body, request_id)
         text, model = data.get("text"), data.get("model")
         if not isinstance(text, str) or not text.strip() or not isinstance(model, str):
-            raise GatewayUnavailable("INVALID_RESPONSE")
+            raise GatewayUnavailable("INVALID_RESPONSE", status=200)
         breaker.success()
         return Completion(text=text.strip(), model=model[:64])
     except GatewayUnavailable as exc:
-        outcome = exc.reason
+        outcome, status, code = exc.reason, exc.status, exc.code
         if exc.reason != "BUSY":  # saturation ou quota : la passerelle répond, elle n'est pas en panne
             breaker.failure()
         raise
     finally:
         _slot.release()
-        log.info("ai_gateway outcome=%s duration_ms=%d", outcome, (time.monotonic() - started) * 1000)
+        log.info(
+            "ai_gateway outcome=%s status=%s code=%s request_id=%s duration_ms=%d",
+            outcome,
+            status,
+            code,
+            request_id,
+            (time.monotonic() - started) * 1000,
+        )
