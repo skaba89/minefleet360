@@ -19,8 +19,10 @@ from app.core.ratelimit import FailureLimiter
 from app.core.request_context import get_request_meta
 from app.core.security import CompositeToken
 from app.core.tenancy import set_tenant_context
+from app.ingestion.journal import IngestionTrace, Reason, bytes_digest
 from app.iot.ingestion_review import ingest_and_review
 from app.iot.machine_auth import authenticate_gateway
+from app.iot.measurement_identity import measurement_digest
 from app.iot.measurement_time import validate_measurement_time
 from app.iot.models import IoTSensor
 from app.iot.tpms_request import decode_tpms_message
@@ -65,6 +67,11 @@ def check_source_rate(now: datetime) -> None:
     limiter.record_failure(key, now)
 
 
+def _write_detached(trace: IngestionTrace) -> None:
+    """Trace d'un refus, hors de la transaction annulée de la requête, sous la société authentifiée."""
+    trace.write_detached(lambda session: set_tenant_context(session, trace.tenant_id))
+
+
 def ingest_tpms_telemetry(
     db: Session,
     *,
@@ -85,9 +92,23 @@ def ingest_tpms_telemetry(
     )
     if gateway is None:
         raise AppError("AUTH_REQUIRED")
+    # Journal d'ingestion (0113) : seulement après authentification de la passerelle, jamais avant.
+    trace = IngestionTrace(
+        flow="IOT_TPMS",
+        tenant_id=gateway.tenant_id,
+        received_at=received_at,
+        payload_digest=bytes_digest(payload),
+        site_id=gateway.site_id,
+        source_ref=gateway.gateway_id,
+    )
+    reason: Reason = "CONTRACT_INVALID"
     try:
         message = decode_tpms_message(payload)
         measurement = message.to_measurement()
+        trace.device_ref = message.sensor_external_id
+        trace.dedup_key = f"{message.sensor_external_id}#{measurement.external_event_id}"
+        trace.source_recorded_at = measurement.measured_at
+        trace.payload_digest = measurement_digest(measurement)
         sensor = db.scalar(
             select(IoTSensor).where(
                 IoTSensor.tenant_id == gateway.tenant_id,
@@ -97,8 +118,10 @@ def ingest_tpms_telemetry(
             )
         )
         if sensor is None:
+            reason = "SENSOR_UNKNOWN"
             raise AppError("NOT_FOUND", message_fr="Capteur inconnu de cette passerelle.")
         if sensor.sensor_kind != measurement.sensor_kind:
+            reason = "SENSOR_KIND_MISMATCH"
             raise AppError("VALIDATION_ERROR", message_fr="Type de mesure incompatible avec le capteur.")
         try:
             validate_measurement_time(
@@ -108,6 +131,7 @@ def ingest_tpms_telemetry(
                 maximum_age=policy.maximum_age,
             )
         except ValueError:
+            reason = "TIMESTAMP_OUT_OF_WINDOW"
             raise AppError(
                 "VALIDATION_ERROR", message_fr="Horodatage de mesure hors de la fenêtre acceptée."
             ) from None
@@ -115,6 +139,9 @@ def ingest_tpms_telemetry(
         # Un message refusé consomme aussi le budget de la passerelle (compté une seule fois :
         # le chemin nominal est compté par ingest_wheel_event).
         check_gateway_rate(gateway.tenant_id, credential.record_id, received_at)
+        # Trace écrite après la limite de débit : une passerelle bloquée n'écrit plus rien.
+        trace.outcome("REJECTED", reason)
+        _write_detached(trace)
         raise
     result = ingest_and_review(
         db,
@@ -129,9 +156,23 @@ def ingest_tpms_telemetry(
         limits=policy.limits,
     )
     if result is None:  # révocation ou retrait validé entre les deux lectures
+        trace.outcome("REJECTED", "SOURCE_INACTIVE")
+        _write_detached(trace)
         raise AppError("AUTH_REQUIRED")
     decision, measurement_id, _ = result
     if decision == "CONFLICT":
+        trace.outcome(
+            "REJECTED", "DUPLICATE_CONFLICT", target_table="iot_wheel_measurement", target_id=measurement_id
+        )
+        _write_detached(trace)
         raise AppError("CONFLICT", message_fr="Cet identifiant d'événement porte déjà une autre mesure.")
+    if decision == "NEW":
+        trace.outcome("ACCEPTED", target_table="iot_wheel_measurement", target_id=measurement_id)
+    else:
+        trace.outcome(
+            "DUPLICATE", "DUPLICATE_EVENT", target_table="iot_wheel_measurement", target_id=measurement_id
+        )
+    # Mesure nouvelle ou rejeu reconnu : même transaction que la mesure et ses observations.
+    trace.write(db)
     db.commit()
     return ("ACCEPTED" if decision == "NEW" else "REPLAYED"), measurement_id

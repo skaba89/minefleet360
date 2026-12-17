@@ -4,6 +4,11 @@
 > Aucun code, aucune migration ni aucun outil n'est ajouté par ce document. Aucune suite de tests n'a été exécutée pour le
 > rédiger : les tests cités sont des **preuves écrites** dont l'exécution relève de la CI.
 >
+> **Mise à jour P9-05 (journal d'ingestion)** : migration `0113`, journal en ajout seul des flux GPS traceur et
+> TPMS, réconciliation lecture seule et ajout seul de `iot_wheel_measurement`. Les lignes concernées ci-dessous sont
+> mises à jour ; le détail, les limites et la procédure de rejeu contrôlé sont au §7. Les tests cités pour P9-05
+> (`tests/test_ingestion_journal.py`) ont été exécutés localement ; les autres restent des preuves écrites.
+>
 > Il reprend le lot P05-A « Architecture des données », jamais commencé, et prépare le lot P7-07. Il complète, sans les
 > répéter, [`DATA_CATALOG.md`](../DATA_CATALOG.md) (tables, classement, données personnelles),
 > [`DATA_QUALITY.md`](../DATA_QUALITY.md) (contrôles et historique), [`INDICATORS.md`](../INDICATORS.md) (définitions),
@@ -32,11 +37,14 @@ Chemins relatifs à `backend/` sauf mention contraire.
 - Deux flux sont **machine à machine** : traceurs GPS (`POST /api/v1/gps/telemetry`, actif) et passerelles TPMS
   (`POST /api/v1/iot/telemetry/tpms`, **coupé par défaut**). Tous les autres sont des **saisies utilisateur**, dont
   plusieurs rejouables depuis la file hors ligne du navigateur grâce à `Idempotency-Key`.
-- L'ingestion est **défensive** (authentification machine, contrat strict, anti-rejeu, fenêtres temporelles, RLS),
-  mais **peu observable** : un message refusé ne laisse aucune trace, sauf l'horodatage futur GPS mis en quarantaine.
+- L'ingestion est **défensive** (authentification machine, contrat strict, anti-rejeu, fenêtres temporelles, RLS).
+  Depuis P9-05, chaque message **authentifié** d'un traceur GPS ou d'une passerelle TPMS laisse une ligne dans
+  `ingestion_journal` (issue, motif normalisé, contrat, empreinte, lien vers la ligne produite). Les saisies
+  utilisateur et le GPS téléphone restent sans trace serveur des refus.
 - Les indicateurs sont **recalculés à chaque lecture** depuis les tables métier. Pas de data mart, pas de watermark de
   traitement, pas de recalcul planifié.
-- Le contrôle de qualité existe (6 contrôles, historique figé, export) mais ne réconcilie pas une source avec une cible.
+- Le contrôle de qualité existe (6 contrôles, historique figé, export). La réconciliation journal / table cible des
+  deux flux machine existe en lecture seule (`app.ingestion_reconciliation`, `minefleet ingestion-reconcile`, §7).
 - Recommandation outillage (§5) : **pas de dbt** ; tables de synthèse ordinaires sous RLS forcée, alimentées par
   les tâches planifiées systemd déjà en place, seulement quand une mesure montre que le calcul à la lecture ne suffit
   plus.
@@ -55,7 +63,8 @@ compteurs, missions, atelier, HSE). Le détail et les preuves sont au §1.
 | Événements tardifs | PRÉSENT (24 h, drapeau `late`) | ABSENT (2 min, sinon refus) | PRÉSENT (12 h) | PRÉSENT (fenêtre réglable) | PRÉSENT (fenêtres bornées) |
 | Événements hors ordre | PARTIEL | ABSENT (refus) | PRÉSENT | PARTIEL (NON VÉRIFIÉ sur les états) | PARTIEL (refus pour missions et compteurs) |
 | Quarantaine des refus | PARTIEL (futur seulement) | ABSENT | ABSENT | ABSENT | sans objet (refus 422 au saisissant) |
-| Journalisation des refus | ABSENT | ABSENT | PARTIEL (statut par point) | ABSENT | PARTIEL (audit des refus d'autorisation seulement, NON VÉRIFIÉ en détail) |
+| Journalisation des refus | PRÉSENT (après authentification, §7) | ABSENT | PARTIEL (statut par point) | PRÉSENT (après authentification, §7) | PARTIEL (audit des refus d'autorisation seulement, NON VÉRIFIÉ en détail) |
+| Réconciliation journal / cible | PRÉSENT (§7) | ABSENT | ABSENT | PRÉSENT (§7) | ABSENT |
 | Rejeu par l'émetteur | PRÉSENT | ABSENT | PRÉSENT | PRÉSENT | PRÉSENT pour 8 saisies |
 | Retraitement côté serveur (backfill) | ABSENT | ABSENT | ABSENT | ABSENT | ABSENT |
 | Conservation du message brut | ABSENT | ABSENT | ABSENT | ABSENT | sans objet |
@@ -96,8 +105,8 @@ Aucun flux n'importe de fichier (CSV, Excel) ni ne lit une API tierce. Aucun ERP
 | Tardifs | PRÉSENT | Acceptés jusqu'à 24 h (`valid_gps_position`). Politique « la mesure la plus récente fait foi » : un point ancien est stocké mais n'ouvre ni ne rouvre d'état d'alerte. Test : `tests/test_gps_late_state_contract.py::test_point_tardif_plus_ancien_ne_touche_aucun_etat`. |
 | Hors ordre | PARTIEL | Un point **de séquence inférieure** est refusé (409) et perdu (`test_gps_simulateur_degrades.py::test_hors_ordre_refuse_et_historique_coherent`). Un point de séquence supérieure mais d'horodatage plus ancien est accepté. La cible d'origine (`INTEGRATION_GPS_OFFLINE.md` §1.3 : insérer à sa place) n'est donc tenue que si l'appareil numérote dans l'ordre d'émission. Recalcul des géofences après un point tardif : ABSENT. |
 | Quarantaine | PARTIEL | Seul l'horodatage futur (> 2 min) est parqué dans `fleet_gps_quarantined_position` (migration 0094), via une session détachée pour survivre au refus (`gps_future_quarantine.py`). Consultation et rejet motivé par API (`GET/POST /vehicles/{id}/gps/quarantine…`). Coordonnées invalides, point trop ancien, point antérieur à l'association, séquence rejouée : **refus sans trace**. Test : `tests/test_gps_future_quarantine.py`. |
-| Journalisation | ABSENT | Aucun `logger` dans `gps_tracker_ingest.py` ni dans les adaptateurs. Le seul journal est `gps_quarantine_write_failed` (échec d'écriture de la quarantaine). L'application n'a pas de journal d'accès HTTP (`app/main.py::request_meta` pose un identifiant de requête sans journaliser) et `infra/deploy/Caddyfile` ne contient pas de directive `log` : journal d'accès du proxy en production NON VÉRIFIÉ. Les métriques `GET /gps/metrics` (`gps_metrics.py`) mesurent latence et fraîcheur des points **acceptés** seulement. |
-| Rejeu par l'émetteur | PRÉSENT | Renvoi sûr : aucune double écriture, séquence non avancée sur refus. Mais l'émetteur ne distingue pas « déjà reçu » de « refusé » (409 dans les deux cas, voir `GPS_INGESTION_BOUNDARY.md`). |
+| Journalisation | PRÉSENT (P9-05) | Table `ingestion_journal` (0113) : une ligne par message authentifié, acceptée dans la transaction de la position, refus et quarantaine dans une session détachée (§7). Tests : `tests/test_ingestion_journal.py`. Avant P9-05, le seul journal était `gps_quarantine_write_failed` (échec d'écriture de la quarantaine), toujours présent. L'application n'a pas de journal d'accès HTTP (`app/main.py::request_meta` pose un identifiant de requête sans journaliser) et `infra/deploy/Caddyfile` ne contient pas de directive `log` : journal d'accès du proxy en production NON VÉRIFIÉ. Les métriques `GET /gps/metrics` (`gps_metrics.py`) mesurent latence et fraîcheur des points **acceptés** seulement. |
+| Rejeu par l'émetteur | PRÉSENT | Renvoi sûr : aucune double écriture, séquence non avancée sur refus. L'émetteur ne distingue toujours pas « déjà reçu » de « refusé » (409 dans les deux cas, voir `GPS_INGESTION_BOUNDARY.md`) ; le journal, lui, les distingue (`DUPLICATE`/`DUPLICATE_SEQUENCE` contre `REJECTED`/`SEQUENCE_OUT_OF_ORDER` ou `DUPLICATE_CONFLICT`). |
 | Retraitement serveur | ABSENT | Aucun message brut conservé (`telematics_raw_event` prévu par `INTEGRATION_GPS_OFFLINE.md` §1.5, jamais créé ; dossier de décision `docs/audit/LEDGER_BRUT_RETENTION_OPTIONS.md`). Impossible de rejouer un message après correction d'un décodeur. |
 | RLS | PRÉSENT | `set_tenant_context` depuis le jeton, RLS forcée sur les tables GPS (`DATA_CATALOG.md`). Test global `tests/test_database.py::test_dbt40_every_table_is_global_or_tenant_scoped_with_forced_rls` (le préfixe « dbt » y désigne les tests de base de données du dépôt, pas l'outil dbt). |
 | Historisation | PRÉSENT | `fleet_gps_position` en ajout seul (trigger `tg_fleet_gps_position_append_only`, 0056). |
@@ -128,13 +137,14 @@ Aucun flux n'importe de fichier (CSV, Excel) ni ne lit une API tierce. Aucun ERP
 |---|---|---|
 | Point d'entrée | PARTIEL | Complet mais **coupé par défaut** ; aucune passerelle réelle raccordée (`INDUSTRIAL_IOT_WHEEL_SAFETY_ADR.md`). Test d'activation : `tests/test_iot_telemetry_http.py::test_disabled_route_is_absent_and_activation_requires_approved_limits`. |
 | Authentification machine | PRÉSENT | `authenticate_gateway` : identifiant, secret vérifié contre `iot_gateway_credential.verifier`, révocation, validité, passerelle **physique** enregistrée, société et site actifs. Capteur résolu **dans** la passerelle authentifiée. Tests : `tests/test_iot_machine_ingestion_security.py` (rotation, révocation, autre société, société suspendue, site désactivé, débit). |
-| Contrat | PRÉSENT | `tpms_request.py::TpmsMessage` (modèle strict, clés répétées refusées, NaN refusés, fuseau obligatoire). Pas d'identifiant de version de contrat dans le message ni dans la ligne stockée. |
+| Contrat | PRÉSENT | `tpms_request.py::TpmsMessage` (modèle strict, clés répétées refusées, NaN refusés, fuseau obligatoire). Pas d'identifiant de version de contrat dans le message ni dans la mesure stockée ; le journal note `tpms-message` version 1 (P9-05). |
 | Idempotence | PRÉSENT | `uq_iot_wheel_event (tenant_id, sensor_id, external_event_id)` + empreinte du contenu normalisé (`measurement_identity.py::measurement_digest`). Réponse `ACCEPTED`, `REPLAYED` (même contenu) ou 409 (contenu différent, la première mesure est gardée). Tests : `test_iot_telemetry_http.py::test_replay_after_lost_response_is_safe_and_divergence_is_refused`, `…::test_concurrent_identical_requests_store_one_measurement`. |
 | Horodatage | PRÉSENT | `measured_at` (capteur) et `received_at` (serveur). Fenêtre `iot_future_tolerance_seconds` (30 s) et `iot_maximum_age_seconds` (3 600 s), réglables (`measurement_time.py`). Test : `test_iot_machine_ingestion_security.py::test_stale_or_future_event_is_refused_without_write`. |
 | Hors ordre | PARTIEL | Aucune séquence : une mesure plus ancienne qu'une autre déjà reçue est acceptée dans la fenêtre. Son effet sur l'état de revue d'une roue n'a pas été établi ici (NON VÉRIFIÉ). |
-| Quarantaine, journal | ABSENT | Message invalide : 422 sans écriture ni écho (`test_iot_telemetry_http.py::test_invalid_messages_are_refused_without_echo_or_write`). Aucune trace serveur du refus. |
+| Quarantaine | ABSENT | Message invalide : 422 sans écriture de mesure ni écho (`test_iot_telemetry_http.py::test_invalid_messages_are_refused_without_echo_or_write`). |
+| Journal | PRÉSENT (P9-05) | Une ligne par message authentifié : `ACCEPTED`, `DUPLICATE` (`REPLAYED`), `REJECTED` (conflit, contrat, capteur inconnu ou de mauvais type, fenêtre de temps, source révoquée). Empreinte identique à `iot_wheel_measurement.digest`. `tests/test_ingestion_journal.py::test_tpms_chaque_issue_journalisee`. |
 | Provenance | PRÉSENT | `source_kind` (`PHYSICAL`/`SIMULATED`) recopié du capteur ; une source simulée ne produit jamais de mesure physique (`test_iot_machine_ingestion_security.py::test_simulated_source_can_never_produce_a_physical_measurement`). |
-| Historisation | PARTIEL | `iot_wheel_measurement` n'a **pas** de trigger d'ajout seul (`DATA_CATALOG.md`, section Capteurs) ; les décisions et événements de revue en ont un. |
+| Historisation | PRÉSENT (P9-05) | `iot_wheel_measurement` a reçu le trigger `tg_iot_wheel_measurement_append_only` (0113). Analyse : aucun chemin applicatif, aucune migration et aucune purge ne modifient ou ne suppriment une mesure ; `mf_app` n'avait déjà que `SELECT, INSERT`. Le trigger protège aussi contre le propriétaire. Une future purge devra passer par une fonction de migration qui en tient compte (comme `app.purge_gps_positions`, 0056). Test : `test_ingestion_journal.py::test_mesure_tpms_en_ajout_seul_meme_pour_le_proprietaire`. |
 | RLS | PRÉSENT | `set_tenant_context` puis RLS forcée ; `test_iot_machine_ingestion_security.py::test_credential_of_another_tenant_or_gateway_is_refused`. |
 
 ### 1.6 Saisies terrain (session utilisateur)
@@ -184,6 +194,9 @@ flowchart LR
   end
   API[FastAPI<br/>contrat strict, auth, RLS] --> M[(Tables métier<br/>normalisées et contrôlées<br/>à l'écriture)]
   API -. refus horodatage futur .-> Q[(fleet_gps_quarantined_position)]
+  API -. issue de chaque message machine authentifié .-> J[(ingestion_journal<br/>ajout seul)]
+  J --> R[app.ingestion_reconciliation<br/>lecture seule]
+  M --> R
   M --> L[Calculs à la lecture<br/>indicateurs, coûts, fiabilité]
   M --> DQ[Contrôles qualité<br/>data_quality_run / result]
   L --> UI[Écrans, CSV]
@@ -200,9 +213,9 @@ flowchart LR
 
 ### 2.2 Ce qui manque, par ordre d'importance
 
-1. **Traçabilité des refus** : aujourd'hui, un traceur mal configuré ou une passerelle qui dérive est invisible tant
-   que personne ne remarque l'absence de points (seule la perte de signal GPS ouvre une alerte,
-   `fleet/gps_signal_sweep.py`).
+1. **Traçabilité des refus** : faite pour les flux machine en P9-05 (§7). Reste : alerte ou écran quand un traceur
+   ou une passerelle accumule des refus (aujourd'hui, lecture par la commande `minefleet ingestion-reconcile`), et
+   GPS téléphone.
 2. **Entretien planifié** des volumes : partitions d'audit et purge GPS (§3.5).
 3. **Réconciliation** entre sources (§3.3).
 4. **Agrégats** : seulement si la mesure le justifie. Le contrôle le plus lourd mesuré, `GPS_CLOCK_SUSPECT`, prend
@@ -220,7 +233,7 @@ flowchart LR
 |---|---|---|
 | Contrat d'entrée machine | PRÉSENT | GPS : identifiant d'adaptateur `minefleet-json-v1` choisi côté serveur, borne par adaptateur ≤ 1 Mio. TPMS : `TpmsMessage`, déclaré dans OpenAPI (`telemetry_router.py`, `_OPENAPI`). |
 | Contrat d'entrée utilisateur | PRÉSENT | Modèles Pydantic stricts ; OpenAPI exporté et client TypeScript régénéré, divergence refusée en CI (`.github/workflows/ci.yml` : `export_openapi.py` puis `git diff --exit-code -- src/api/schema.d.ts`). |
-| Version de contrat dans la donnée stockée | ABSENT | Ni `fleet_gps_position` ni `iot_wheel_measurement` ne gardent l'adaptateur ou la version de contrat ayant produit la ligne. |
+| Version de contrat dans la donnée stockée | PARTIEL (P9-05) | Ni `fleet_gps_position` ni `iot_wheel_measurement` ne gardent l'adaptateur ou la version ; le journal les garde (`contract_id`, `contract_version`) et pointe la ligne produite (`target_id`). |
 | Contrat de sortie (export, entrepôt) | PARTIEL | `iot/warehouse_projection.py` définit une projection autorisée « sans déploiement d'entrepôt » ; export CSV de l'historique qualité (`data_quality/export.py`). Pas d'autre contrat de sortie. |
 | Catalogue | PRÉSENT | `docs/data_catalog.yaml` + `scripts/gen_data_catalog.py`, vérifié contre la base (`tests/test_data_catalog.py`). |
 
@@ -237,7 +250,7 @@ flowchart LR
 
 | Élément | État | Détail |
 |---|---|---|
-| Messages reçus / acceptés / refusés | ABSENT | Aucun compteur. Impossible de dire combien de messages un traceur a envoyés. |
+| Messages reçus / acceptés / refusés | PRÉSENT (P9-05, flux machine) | `app.ingestion_reconciliation(from, to)` : par jour UTC, flux et site, acceptés, doublons, refus, quarantaine, lignes cibles, acceptations sans ligne cible, lignes cibles sans journal (§7). Les messages refusés **avant** authentification restent non comptés. |
 | Stock carburant | PRÉSENT (métier) | Inventaire physique : écart entre solde attendu et compté, mouvement correctif en ajout seul (`FUEL_INVENTORY.md`). Index de pompe contre sorties approuvées : dossiers d'anomalie (`fuel/anomalies.py`). |
 | Consommation | PRÉSENT (métier) | Examen de flotte `GET /fuel/consumption-review`, classement en ajout seul (`fuel_consumption_review`, 0109). |
 | Compteurs pour le préventif | PARTIEL | Contrat de provenance `maintenance/preventive_meter_reconciliation.py` : aucun cumul brut n'est promu sans approbation ; la vérification documentaire reste externe. |
@@ -249,7 +262,7 @@ flowchart LR
 |---|---|---|
 | Lignage des contrôles qualité | PRÉSENT | `data_quality_result.check_version` et `data_source` (tables lues), exportés. |
 | Lignage des indicateurs | PARTIEL | Documentaire (`INDICATORS.md`, colonne « Code ») et vérifié par `test_indicator_consistency.py` ; aucune métadonnée de lignage stockée ni renvoyée par l'API. |
-| Provenance d'une ligne | PARTIEL | GPS : `source` (`TRACKER`/`PHONE`), `device_id`, `phone_share_id`. TPMS : `source_kind`. Pesée : `source` (`WEIGHBRIDGE`/`MANUAL_DEGRADED`) — saisie humaine dans les deux cas. Version de contrat : ABSENT. |
+| Provenance d'une ligne | PARTIEL | GPS : `source` (`TRACKER`/`PHONE`), `device_id`, `phone_share_id`. TPMS : `source_kind`. Pesée : `source` (`WEIGHBRIDGE`/`MANUAL_DEGRADED`) — saisie humaine dans les deux cas. Version de contrat et liaison/passerelle émettrice : dans `ingestion_journal` pour les flux machine (P9-05). |
 | Outil de lignage | ABSENT | Aucun, et aucun n'est recommandé (§5). |
 
 ### 3.5 Historisation, conservation, entretien
@@ -285,6 +298,11 @@ Chaque tranche est livrable seule, en une PR, avec migration Alembic si besoin, 
   la couvrirait : la procédure de redistribution doit être écrite avant d'en avoir besoin.
 
 ### Tranche 2 — Journal et compteurs des issues d'ingestion machine
+
+> **Réalisée par P9-05 sous une autre forme** (§7) : un journal par message (`ingestion_journal`) plutôt qu'une table
+> de compteurs horaires ; les comptes se lisent par `app.ingestion_reconciliation`. Pas de ligne de journal JSON
+> par refus (le journal en base suffit ; seul l'échec d'écriture est journalisé). La mesure de contention prévue
+> ci-dessous n'a pas été faite.
 
 - **Objectif** : savoir, par société, site, source et heure, combien de messages ont été acceptés, rejoués ou refusés,
   et pour quel motif. Premier élément de réconciliation source/cible.
@@ -367,7 +385,7 @@ Chaque tranche est livrable seule, en une PR, avec migration Alembic si besoin, 
 
 | Sujet | Décideur | Tranches |
 |---|---|---|
-| Durées de conservation : positions, quarantaine, alertes, mesures TPMS, clés de rejeu, audit | Juriste, client | 4, 6 |
+| Durées de conservation : positions, quarantaine, alertes, mesures TPMS, clés de rejeu, audit, journal d'ingestion | Juriste, client | 4, 6, §7 |
 | Conservation du message brut et de son contenu | Juriste, client | 6 |
 | Sources approuvées : fournisseur et modèle de traceur, pont-bascule automatique, passerelle TPMS et seuils | Client, exploitant | 2 (activation TPMS), 6 |
 | Activation du GPS téléphone différé | Produit, exploitant | 1.4 |
@@ -435,3 +453,85 @@ transactionnelle et sans RLS, est un jour décidé.
 - Comportement exact d'une vue matérialisée sous RLS forcée : à confirmer par essai si l'option revient.
 - Les états de ce document vieillissent avec le code : toute PR qui change une ligne du tableau du §0 doit le mettre à
   jour.
+
+---
+
+## 7. Journal d'ingestion (P9-05)
+
+### 7.1 Ce qui est fait
+
+| Élément | Détail |
+|---|---|
+| Table | `ingestion_journal` (migration `0113`) : société, site, flux (`GPS_TRACKER`, `IOT_TPMS`), canal (`HTTP`), source (`source_ref` : liaison GPS ou passerelle TPMS), appareil (`device_ref` : `device_id` de la liaison, référence externe du capteur), contrat (`contract_id`, `contract_version` : `minefleet-json-v1`/1, `tpms-message`/1), horodatage source et réception, issue (`ACCEPTED`, `DUPLICATE`, `REJECTED`, `QUARANTINED`), motif normalisé (`reason_code`, liste fermée par contrainte), clé de déduplication (`seq:<séquence>` GPS, `<capteur>#<événement>` TPMS), empreinte SHA-256 (`payload_digest`), ligne produite (`target_table`, `target_id`). Ni coordonnées, ni corps, ni secret. |
+| Sécurité | RLS forcée par société (`app.apply_tenant_rls`, `SELECT, INSERT` pour `mf_app`), trigger d'ajout seul `tg_ingestion_journal_append_only` (même le propriétaire). Contraintes : une acceptation a une ligne produite et pas de motif, toute autre issue a un motif. |
+| Index | `(tenant_id, received_at, flow)` pour la réconciliation ; `(tenant_id, flow, source_ref, dedup_key)` pour reconnaître un rejeu ; `(tenant_id, target_table, target_id)` pour l'écart cible → journal. |
+| Écriture | `app/ingestion/journal.py::IngestionTrace`, appelée par `gps_tracker_ingest.py::ingest_tracker` et `iot/telemetry_service.py::ingest_tpms_telemetry`, **après** authentification et limite de débit. Réponses et codes HTTP inchangés (tests existants GPS et TPMS rejoués). |
+| Transaction | Acceptation (et rejeu TPMS reconnu, qui est validé) : **même transaction** que la ligne produite. Refus : la requête répond 409/422 et annule sa transaction ; la trace est donc écrite dans une **session détachée** (même mécanisme que la quarantaine GPS), sinon elle serait annulée avec la requête. Quarantaine GPS : même transaction détachée que la ligne de quarantaine. |
+| Motifs GPS | `CONTRACT_INVALID` (décodage, 422), `DEVICE_MISMATCH` (401), `TIMESTAMP_TOO_OLD` (> 24 h), `POSITION_INVALID`, `BEFORE_BINDING_ACTIVATION`, `SOURCE_INACTIVE`, `TIMESTAMP_FUTURE` (`QUARANTINED`, lié à la ligne de quarantaine), `DUPLICATE_SEQUENCE` (rejeu identique, `DUPLICATE`), `DUPLICATE_CONFLICT` (même séquence, autre contenu), `SEQUENCE_OUT_OF_ORDER`, `DUPLICATE_DEVICE_TIME` (instant déjà stocké, `DUPLICATE`). |
+| Motifs TPMS | `CONTRACT_INVALID`, `SENSOR_UNKNOWN`, `SENSOR_KIND_MISMATCH`, `TIMESTAMP_OUT_OF_WINDOW`, `DUPLICATE_EVENT` (`DUPLICATE`, lié à la mesure existante), `DUPLICATE_CONFLICT` (lié à la mesure gardée), `SOURCE_INACTIVE`. |
+| Réconciliation | Fonction `app.ingestion_reconciliation(from, to)` (SECURITY INVOKER, RLS de l'appelant, aucune ligne sans contexte société, 31 jours au plus) : par jour UTC de réception, flux et site, `accepted`, `duplicate`, `rejected`, `quarantined`, `target_rows` (lignes de la table cible reçues ce jour-là : positions `TRACKER`, mesures TPMS), `accepted_missing_in_target`, `target_rows_without_journal`. Commande `minefleet ingestion-reconcile --tenant-id … --from … --to …` (JSON, transaction READ ONLY annulée). |
+| Ajout seul `iot_wheel_measurement` | Trigger ajouté (voir §1.5). |
+| Tests | `backend/tests/test_ingestion_journal.py` : chaque issue GPS et TPMS par la vraie API, refus avant authentification sans trace, panne du journal sans effet sur la réponse, isolation (lecture et écriture d'une autre société refusées), `mf_app` sans UPDATE/DELETE/TRUNCATE, trigger contre le propriétaire, réconciliation et ses écarts, CLI, aller-retour de migration (et refus du retour arrière hors test). |
+
+### 7.2 Lecture des écarts
+
+- `accepted_missing_in_target > 0` : une acceptation journalisée dont la ligne cible n'existe plus. Cause attendue :
+  `minefleet purge-gps --apply` (les identifiants du journal ne sont pas des clés étrangères, voulu pour que le journal
+  survive à la purge). Toute autre cause est une anomalie à examiner.
+- `target_rows_without_journal > 0` : une ligne cible écrite hors des deux routes journalisées : données antérieures au
+  déploiement de `0113`, jeu de démonstration (`app/demo/gps.py` appelle le service interne sans trace), écriture
+  directe en base. À zéro attendu pour les jours postérieurs au déploiement, hors démonstration.
+- `rejected` ou `quarantined` en hausse pour une source : traceur mal réglé (horloge, séquence remise à zéro),
+  capteur non enregistré, passerelle en retard. Le détail se lit dans le journal par `source_ref`, `device_ref` et
+  `reason_code`.
+
+### 7.3 Rejeu contrôlé (procédure, aucun rejeu automatique)
+
+Le serveur ne garde **aucun corps** de message (couche brute absente, tranche 6) : un rejeu ne peut venir que de
+l'émetteur. Procédure :
+
+1. **Constater** : `minefleet ingestion-reconcile --tenant-id <société> --from <jour> --to <jour>`, puis lire les
+   lignes `REJECTED` du journal de la période (requête en lecture seule sous le contexte de la société), groupées par
+   `source_ref`, `device_ref`, `reason_code`.
+2. **Corriger la cause** chez l'émetteur ou dans le référentiel (horloge du traceur, enregistrement du capteur,
+   liaison révoquée), avec une demande tracée (ticket) et l'accord de l'exploitant.
+3. **Rejouer par la route normale**, jamais par écriture directe : la passerelle TPMS renvoie les événements avec le
+   **même** `external_event_id` tant qu'ils sont dans la fenêtre `iot_maximum_age_seconds` ; le résultat est
+   `ACCEPTED` si la mesure manquait, `DUPLICATE` si elle existait (aucune double écriture). Pour le GPS traceur, une
+   séquence inférieure à la dernière acceptée reste refusée (`SEQUENCE_OUT_OF_ORDER`) : un point perdu ne peut pas
+   être réinséré par cette route ; seul le canal différé du téléphone (coupé par défaut) insère à sa place.
+   Un point en quarantaine n'est jamais promu : il est seulement rejeté motivé.
+4. **Vérifier** : relancer la réconciliation ; le journal garde la ligne du refus initial **et** celle du rejeu (ajout
+   seul), ce qui fait la preuve du rejeu.
+5. **Interdits** : écrire directement dans `fleet_gps_position` ou `iot_wheel_measurement` (l'écart apparaît en
+   `target_rows_without_journal`), désactiver un trigger, modifier ou supprimer une ligne du journal.
+
+### 7.4 Limites
+
+- Seuls les flux **machine** sont journalisés. GPS téléphone direct et différé (session utilisateur, différé coupé
+  par défaut) et saisies terrain : non couverts.
+- Refus **avant** authentification (jeton absent ou faux, type de contenu, taille, délai de lecture) et refus pour
+  **débit** (429) : non journalisés, volontairement (sinon n'importe qui remplirait la base). Le volume journalisé est
+  donc borné par les limites de débit par liaison (60/min) et par passerelle.
+- Trace d'un refus écrite au mieux : si la session détachée échoue, la réponse est inchangée, l'échec est journalisé
+  (`ingestion_journal_write_failed`, logger `minefleet.ingest`, identifiants et type d'erreur seulement) et la ligne
+  manque. Les acceptations, elles, ne peuvent pas manquer (même transaction).
+- GPS : un rejeu de même séquence d'un point accepté **avant** le déploiement du journal est classé `DUPLICATE`
+  sans comparaison de contenu (aucune empreinte antérieure).
+- L'empreinte porte sur le contenu normalisé (coordonnées comprises pour le GPS) : non réversible en pratique, mais
+  pseudonyme ; classée donnée de gestion dans `docs/data_catalog.yaml`.
+- **Aucune purge** du journal (une ligne par message accepté ou refusé) : durée de conservation à décider (§4,
+  tableau des décisions).
+- Réconciliation : performance non mesurée sur des volumes réels (NON VÉRIFIÉ) ; jour en UTC, non dans le fuseau du
+  site.
+- Pas d'écran ni de route API : les exposer touche des fichiers réservés à d'autres lots (routeur principal, matrice
+  d'autorisation, contrat OpenAPI). Lecture par la commande d'exploitation seulement.
+
+### 7.5 Suite proposée
+
+1. Route en lecture `GET /ingestion/reconciliation` (permission de supervision existante à choisir) et écran
+   d'exploitation ; nécessite la matrice d'autorisation et le contrat OpenAPI.
+2. Contrôle qualité « source machine en refus répétés » dans `app/data_quality` (tranche 3), lu depuis le journal.
+3. Journal du GPS téléphone différé quand il sera activé (le statut par point existe déjà).
+4. Décision de conservation du journal, puis purge par lots et par société (tranche 4).
+5. Couche brute (tranche 6) : seule elle permettrait un rejeu côté serveur.

@@ -40,13 +40,15 @@ def quarantine_future_position(
     site_id: uuid.UUID,
     position: GpsPosition,
     received_at: datetime,
-) -> None:
+) -> uuid.UUID | None:
     """Copier le point refusé dans la quarantaine ; idempotent par rejeu.
 
     La contrainte unique (tenant, device, recorded_at) fait qu'un rejeu du
     même point n'ajoute rien. La séquence anti-rejeu du traceur n'est pas
     avancée : le refus contractuel reste inchangé (409), la quarantaine est
     une trace en plus, jamais un remplacement du contrat.
+
+    Renvoie l'identifiant de la ligne de quarantaine, nouvelle ou déjà présente (journal d'ingestion).
     """
     statement = (
         insert(FleetGpsQuarantinedPosition)
@@ -64,8 +66,18 @@ def quarantine_future_position(
             received_at=received_at,
         )
         .on_conflict_do_nothing(constraint="uq_fgpq_device_time")
+        .returning(FleetGpsQuarantinedPosition.gps_quarantine_id)
     )
-    db.execute(statement)
+    inserted = db.execute(statement).scalar_one_or_none()
+    if inserted is not None:
+        return inserted
+    return db.execute(
+        text(
+            "SELECT gps_quarantine_id FROM fleet_gps_quarantined_position"
+            " WHERE tenant_id = :t AND device_id = :d AND recorded_at = :r"
+        ),
+        {"t": tenant_id, "d": position.device_id, "r": position.recorded_at},
+    ).scalar_one_or_none()
 
 
 def _require_manage(auth: Authorized) -> None:
