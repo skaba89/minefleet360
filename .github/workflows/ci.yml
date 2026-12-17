@@ -111,7 +111,10 @@ jobs:
           name: minefleet-ci-dump
           path: ${{ runner.temp }}
       - name: Construire l'image API de la révision
-        run: docker build --target runtime --tag minefleet-api-restore-check:ci backend
+        run: |
+          head_rev="$(ls backend/alembic/versions | grep -E '^[0-9]{4}_.*\.py$' | sort | tail -1 | cut -d_ -f1)"
+          docker build --target runtime --build-arg "MF_MIGRATION_HEAD=${head_rev}" \
+            --tag minefleet-api-restore-check:ci backend
       - name: Installer le transport de sauvegarde hors machine
         run: |
           command -v gpg >/dev/null
@@ -169,6 +172,26 @@ jobs:
           test -s "${vault}/${backup_name}.gpg.sha256"
           bash infra/deploy/verify-offsite-backup.sh "${backup_name}.gpg" \
             --api-image minefleet-api-restore-check:ci
+      - name: Refuser une tête Alembic inattendue et un objet absent du coffre
+        run: |
+          set +e
+          MF_RESTORE_EXPECTED_ALEMBIC_HEAD=0000 bash infra/deploy/verify-restore.sh \
+            "${RUNNER_TEMP}/minefleet-ci.dump" > "${RUNNER_TEMP}/head-mismatch.log" 2>&1
+          head_status=$?
+          vault="${RUNNER_TEMP}/offsite-vault-empty"
+          mkdir -m 700 "$vault"
+          sed "s|^MF_OFFSITE_REMOTE=.*|MF_OFFSITE_REMOTE=ci-local:${vault}|" "${RUNNER_TEMP}/offsite.env" > "${RUNNER_TEMP}/offsite-empty.env"
+          chmod 600 "${RUNNER_TEMP}/offsite-empty.env"
+          MF_OFFSITE_CONFIG_FILE="${RUNNER_TEMP}/offsite-empty.env" MF_OFFSITE_RESTORE_TMPDIR="$RUNNER_TEMP" \
+            RCLONE_CONFIG="${RUNNER_TEMP}/rclone.conf" \
+            bash infra/deploy/verify-offsite-backup.sh minefleet-20991231T000000Z.dump.gpg > "${RUNNER_TEMP}/missing.log" 2>&1
+          missing_status=$?
+          set -e
+          cat "${RUNNER_TEMP}/head-mismatch.log" "${RUNNER_TEMP}/missing.log"
+          test "$head_status" -ne 0
+          grep -q "does not match the expected head 0000" "${RUNNER_TEMP}/head-mismatch.log"
+          test "$missing_status" -eq 1
+          grep -q "was not found in the off-site vault" "${RUNNER_TEMP}/missing.log"
 
   ops-monitoring:
     runs-on: ubuntu-24.04
