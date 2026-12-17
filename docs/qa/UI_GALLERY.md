@@ -1,5 +1,9 @@
 # Galerie des écrans authentifiés (P09-D)
 
+> **P8-18 (17 décembre 2026)** : galerie étendue à toutes les routes du routeur (écrans publics, fiches, console
+> plateforme) et à 5 largeurs (390, 768, 1024, 1440, 1920 px) ; couverture, défauts et corrections dans
+> `PREMIUM_UI_AUDIT.md`. Les tableaux ci-dessous décrivent l'état P09-D.
+
 État au 13 décembre 2026. Objet : montrer les **vraies** interfaces authentifiées de MineFleet360, sur des
 données exclusivement fictives, à trois largeurs, et y appliquer des contrôles responsive et d'accessibilité.
 Ce n'est ni une démonstration publique, ni une validation fonctionnelle des modules.

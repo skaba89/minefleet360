@@ -83,12 +83,18 @@ export function ActionForm({
   );
 }
 
-/** Ligne libellé / valeur d'une fiche. */
+/** Contenu sans rien à afficher (null, false, chaîne vide, ou liste de tels éléments). */
+function isBlank(node: ReactNode): boolean {
+  if (node === null || node === undefined || node === false || node === true || node === "") return true;
+  return Array.isArray(node) && node.every(isBlank);
+}
+
+/** Ligne libellé / valeur d'une fiche ; « — » quand la valeur est absente, même si plusieurs parties sont vides. */
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="fact">
       <dt>{label}</dt>
-      <dd>{children ?? "—"}</dd>
+      <dd>{isBlank(children) ? "—" : children}</dd>
     </div>
   );
 }

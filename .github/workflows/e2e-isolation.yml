@@ -13,7 +13,7 @@ permissions:
 jobs:
   tenant-isolation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       db:
         image: postgis/postgis:16-3.4
@@ -217,9 +217,10 @@ jobs:
         working-directory: backend
         run: minefleet seed-fictif-galerie
 
-      # Galerie P09-D : écrans authentifiés réels (comptes fictifs) à 390, 768 et 1440 px. Les contrôles
-      # (h1, débordement, console, axe) échouent réellement ; les captures sont publiées dans tous les cas.
-      - name: UI gallery (authenticated screens, 390/768/1440 px)
+      # Galerie P09-D, étendue par P8-18 à toutes les routes du routeur : écrans réels (comptes fictifs, compte
+      # plateforme de la base éphémère) à 390, 768, 1024, 1440 et 1920 px. Les contrôles (h1, débordement,
+      # console, axe) échouent réellement ; les captures sont publiées dans tous les cas.
+      - name: UI gallery (all routes, 390/768/1024/1440/1920 px)
         if: ${{ !cancelled() }}
         working-directory: frontend
         env:
