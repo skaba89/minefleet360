@@ -313,10 +313,14 @@ it("regroupe un grand nombre d'engins proches en un bouton qui en donne le nombr
   render(<FleetMap vehicles={many} selectedId={null} onSelect={onSelect} />);
   const cluster = await screen.findByRole("button", { name: /^10 engins proches : CAM-00, CAM-01/ });
   expect(cluster.textContent).toBe("10");
-  // Les engins regroupés ne sont plus des cibles séparées (ils restent dans la liste de la page).
+  expect(cluster.getAttribute("aria-label")).not.toMatch(/dernière position connue/);
+  // Les engins regroupés ne sont plus des cibles séparées sur la carte (ils restent dans la liste de la page).
   expect(screen.queryByRole("button", { name: /^CAM-03/ })).toBeNull();
   calls.fitBounds.mockClear();
+  // P8-07 : le bouton ouvre d'abord la liste des engins ; le zoom sur le groupe y reste proposé.
   fireEvent.click(cluster);
+  expect(calls.fitBounds).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Zoomer sur ce groupe" }));
   expect(calls.fitBounds).toHaveBeenCalledTimes(1);
   expect(onSelect).not.toHaveBeenCalled();
   expect(screen.getByText(/Engins proches/)).toBeTruthy();

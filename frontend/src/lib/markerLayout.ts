@@ -5,8 +5,11 @@
  * Deux issues, toujours signalées à l'écran par l'appelant :
  * - écartement : les marqueurs qui se recouvrent (ou passent sous un bouton de la carte) sont poussés juste assez
  *   pour ne plus se recouvrir ; chacun garde un trait vers sa position mesurée ;
- * - regroupement : un groupe de plus de `maxSpread` engins qui se recouvrent, ou qu'on ne sait pas écarter dans
- *   le cadre de la carte, devient un seul bouton portant le nombre d'engins (tant que la carte peut zoomer).
+ * - regroupement : un groupe de plus de `maxSpread` engins qui se recouvrent (tant que la carte peut zoomer), ou
+ *   qu'on ne sait pas écarter dans le cadre de la carte (à tout zoom), devient un seul bouton portant le nombre
+ *   d'engins ; ce bouton ouvre la liste des engins (chacun reste sélectionnable au clavier).
+ * Le bouton de regroupement lui-même n'est jamais laissé sous un bouton de la carte, hors du cadre, ni sur un autre
+ * regroupement : il reçoit alors un décalage d'affichage, comme un marqueur écarté.
  */
 
 /** Marqueur à placer : (x, y) = point d'ancrage en pixels (bas-centre du marqueur, position mesurée projetée). */
@@ -23,6 +26,8 @@ export interface MarkerCluster {
   /** Point d'ancrage du bouton de regroupement (bas-centre), moyenne des points d'ancrage des engins. */
   x: number;
   y: number;
+  /** Décalage d'affichage (pixels) du bouton, seulement s'il a fallu le déplacer (bouton de la carte, bord, autre groupe). */
+  offset?: [number, number];
 }
 
 export interface MarkerLayout {
@@ -55,7 +60,56 @@ function inside(r: Rect, bounds: Rect): boolean {
 }
 
 function clusterRect(c: MarkerCluster): Rect {
-  return { left: c.x - CLUSTER_SIZE / 2, right: c.x + CLUSTER_SIZE / 2, top: c.y - CLUSTER_SIZE, bottom: c.y };
+  const [dx, dy] = c.offset ?? [0, 0];
+  return { left: c.x + dx - CLUSTER_SIZE / 2, right: c.x + dx + CLUSTER_SIZE / 2, top: c.y + dy - CLUSTER_SIZE, bottom: c.y + dy };
+}
+
+/**
+ * Place les boutons de regroupement : hors des boutons de la carte, dans le cadre et sans se recouvrir entre eux.
+ * Le plus petit déplacement est retenu (axe de moindre recouvrement), comme pour les marqueurs écartés.
+ */
+function placeClusters(clusters: MarkerCluster[], gap: number, obstacles: Rect[], bounds?: Rect) {
+  const pos = clusters.map((c) => [c.x, c.y] as [number, number]);
+  const rect = (i: number): Rect => clusterRect({ ...clusters[i]!, offset: [pos[i]![0] - clusters[i]!.x, pos[i]![1] - clusters[i]!.y] });
+  const push = (i: number, other: Rect): boolean => {
+    const r = rect(i);
+    if (!overlap(r, other, gap)) return false;
+    // Quatre sorties possibles ; la plus courte qui reste dans le cadre (un bouton de la carte est collé au bord).
+    const moves: [number, number][] = [
+      [other.right + gap - r.left + 0.01, 0],
+      [other.left - gap - r.right - 0.01, 0],
+      [0, other.bottom + gap - r.top + 0.01],
+      [0, other.top - gap - r.bottom - 0.01],
+    ];
+    const fits = ([dx, dy]: [number, number]) =>
+      !bounds || (r.left + dx >= bounds.left && r.right + dx <= bounds.right && r.top + dy >= bounds.top && r.bottom + dy <= bounds.bottom);
+    const length = ([dx, dy]: [number, number]) => Math.abs(dx) + Math.abs(dy);
+    const [dx, dy] = [...moves].sort((a, b) => Number(fits(b)) - Number(fits(a)) || length(a) - length(b))[0]!;
+    pos[i] = [pos[i]![0] + dx, pos[i]![1] + dy];
+    return true;
+  };
+  for (let pass = 0; pass < ITERATIONS; pass++) {
+    let moved = false;
+    for (let i = 0; i < clusters.length; i++) {
+      for (const other of obstacles) if (push(i, other)) moved = true;
+      for (let j = 0; j < i; j++) if (push(i, rect(j))) moved = true;
+      if (bounds) {
+        const nx = Math.min(Math.max(pos[i]![0], bounds.left + CLUSTER_SIZE / 2), bounds.right - CLUSTER_SIZE / 2);
+        const ny = Math.min(Math.max(pos[i]![1], bounds.top + CLUSTER_SIZE), bounds.bottom);
+        if (nx !== pos[i]![0] || ny !== pos[i]![1]) {
+          pos[i] = [nx, ny];
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  clusters.forEach((c, i) => {
+    const dx = pos[i]![0] - c.x;
+    const dy = pos[i]![1] - c.y;
+    if (Math.hypot(dx, dy) >= 0.5) c.offset = [dx, dy];
+    else delete c.offset;
+  });
 }
 
 /** Composantes connexes du graphe « se recouvrent » (union-find). */
@@ -111,6 +165,7 @@ export function layoutMarkers(
   }
 
   const relax = (): { x: number[]; y: number[]; unresolved: Set<number> } => {
+    placeClusters(clusters, gap, obstacles, bounds);
     const fixed = [...obstacles, ...clusters.map(clusterRect)];
     const x = sorted.map((b) => b.x);
     const y = sorted.map((b) => b.y);
@@ -211,13 +266,33 @@ export function layoutMarkers(
   };
 
   let result = relax();
-  if (allowClusters && result.unresolved.size > 0) {
-    // Écartement impossible dans le cadre (coin de carte, bouton) : regrouper les engins qui se recouvraient.
+  // Écartement impossible dans le cadre (coin de carte, bouton, zoom maximal compris) : regrouper les engins qui
+  // se recouvraient. Au zoom maximal aussi, car deux cibles superposées ne sont utilisables par personne, alors que
+  // le regroupement ouvre la liste de ses engins. Chaque tour regroupe au moins un engin : la boucle se termine.
+  for (let round = 0; round < sorted.length && result.unresolved.size > 0; round++) {
+    let grouped = false;
     for (const group of components(sorted, (a, b) => overlap(home[a]!, home[b]!, gap))) {
-      if (group.some((i) => result.unresolved.has(i)) && group.length > 1 && !group.some((i) => clustered.has(i))) {
-        clusters.push(clusterOf(group.map((i) => sorted[i]!)));
-        group.forEach((i) => clustered.add(i));
+      const free = group.filter((i) => !clustered.has(i));
+      if (!free.some((i) => result.unresolved.has(i))) continue;
+      if (free.length > 1) {
+        clusters.push(clusterOf(free.map((i) => sorted[i]!)));
+        free.forEach((i) => clustered.add(i));
+        grouped = true;
       }
+    }
+    if (!grouped) {
+      // Engin seul encore recouvert par un regroupement : il le rejoint (jamais de « groupe » d'un seul engin).
+      let merged = false;
+      for (const i of [...result.unresolved].filter((k) => !clustered.has(k))) {
+        const r = rectAt(sorted[i]!, result.x[i]!, result.y[i]!);
+        const index = clusters.findIndex((c) => overlap(r, clusterRect(c), 0));
+        if (index < 0) continue;
+        const ids = new Set([...clusters[index]!.ids, sorted[i]!.id]);
+        clusters[index] = clusterOf(sorted.filter((b) => ids.has(b.id)));
+        clustered.add(i);
+        merged = true;
+      }
+      if (!merged) break;
     }
     result = relax();
   }

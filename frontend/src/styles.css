@@ -186,6 +186,20 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 .fleet-marker[hidden] { display:none; }
 .fleet-marker--displaced { border-style:dashed; }
 .fleet-cluster { min-width:44px; width:44px; height:44px; padding:0; border-radius:50%; border-color:#132338; font-size:.9rem; }
+/* P8-07 : groupe contenant une dernière position connue (signal ancien) : contour pointillé rouge, comme le signal ancien. */
+.fleet-cluster--stale { border-color:var(--marker-offline); border-style:dashed; }
+/* Marqueur survolé ou au focus : son étiquette l'élargit, il passe au-dessus de ses voisins (jamais caché). */
+.fleet-marker:hover, .fleet-marker:focus-visible { z-index:3; }
+/* Liste des engins d'un regroupement : hors de la carte, cibles pleine largeur de 44 px au moins. */
+.fleet-cluster-list { margin-top:.5rem; border:1px solid var(--border); border-radius:7px; padding:.5rem; }
+.fleet-cluster-list-title { margin:0 0 .4rem; }
+.fleet-cluster-list ul { list-style:none; margin:0; padding:0; display:grid; gap:.35rem; }
+.fleet-cluster-item { display:flex; align-items:center; gap:.5rem; width:100%; min-height:44px; text-align:left; background:#fff; color:#132338; border:2px solid var(--marker-unknown); border-radius:7px; padding:.25rem .5rem; cursor:pointer; }
+.fleet-cluster-item--moving { border-color:var(--marker-moving); }.fleet-cluster-item--stopped { border-color:#e5a126; }
+.fleet-cluster-item--offline { border-color:var(--marker-offline); border-style:dashed; }.fleet-cluster-item--offline .fleet-marker-type-icon { opacity:.6; }
+.fleet-cluster-item[aria-pressed="true"] { outline:3px solid var(--focus); outline-offset:1px; }
+.fleet-cluster-item:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.fleet-cluster-list-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.5rem; }
 /* Relecture de trajet : marqueur plein = mesure, pointillé = entre deux mesures, gris = signal interrompu. */
 .track-replay { padding:.5rem; }.track-replay-canvas { width:100%; height:clamp(300px,50vh,560px); border-radius:5px; overflow:hidden; }
 .track-replay-controls { display:flex; flex-wrap:wrap; align-items:end; gap:.8rem; margin:.7rem 0 .3rem; }.track-replay-slider { flex:1 1 220px; }.track-replay-slider input { width:100%; }
