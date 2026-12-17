@@ -49,7 +49,7 @@ jobs:
         run: echo "ref=$BUILD_REF" >> "$GITHUB_OUTPUT"
 
       - name: Extraire le dépôt
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.ref.outputs.ref }}
           fetch-depth: 0
@@ -67,10 +67,10 @@ jobs:
           fi
 
       - name: Préparer Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Connexion au registre GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -78,7 +78,7 @@ jobs:
 
       - name: Tags de l'image
         id: tags
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           # Tag sha-* et labels du commit réellement extrait (input `ref`), pas de github.sha :
           # un déclenchement manuel depuis main avec ref=<ancien commit> ne doit pas étiqueter
@@ -92,7 +92,7 @@ jobs:
 
       - name: Construire, publier (provenance SLSA + SBOM)
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
           target: runtime
@@ -126,7 +126,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Installer Cosign
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
 
       - name: Signer l'image (keyless)
         env:
