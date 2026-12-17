@@ -5,7 +5,7 @@ Exécution manuelle : MF_UI_GALLERY=1 npx playwright test --config=playwright.ga
 En CI : job e2e-isolation, étape « UI gallery », artefact `ui-gallery-captures` (14 jours).
 Les images restent dans artifacts/ui-gallery/ (ignoré par Git) : jamais commitées ni publiées sur un site.
 
-Pour chaque écran et chaque format (390, 768, 1440 px), échecs réels : retour à la connexion, page introuvable,
+Pour chaque écran et chaque format (390, 768, 1024, 1440, 1920 px ; P8-18 : toutes les routes du routeur), échecs réels : retour à la connexion, page introuvable,
 titre h1 absent, débordement horizontal de la page, erreur de console, écart axe (WCAG 2.2 A/AA, aucune règle
 désactivée). Mesures détaillées dans report-<format>.json et index.html. Voir docs/qa/UI_GALLERY.md.
  */
@@ -13,16 +13,22 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { account, type Account } from "./fixtures";
+import { account, platformAccount, type Account } from "./fixtures";
 import { redactions } from "./gallery-mask";
 
 const destination = resolve("artifacts", "ui-gallery");
 const WORKSPACE = "fictif-transport";
+/** Espace où les parcours CI précédents créent missions, ordres de travail, incidents, inspections et pneus. */
+const DETAIL_WORKSPACE = "fictif-minier";
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 interface GalleryItem {
+  /** Rôle fictif ; « PUBLIC » = écran hors connexion, « PLATFORM_ADMIN » = compte plateforme de la base éphémère. */
   role: string;
+  /** Espace fictif (fictif-transport par défaut). */
+  workspace?: string;
   slug: string;
   route: string;
   label: string;
@@ -30,6 +36,12 @@ interface GalleryItem {
   prepare?: (page: Page) => Promise<void>;
   /** État d'erreur voulu : seules les réponses portant ce statut sont attendues, toute autre erreur échoue. */
   expectedStatus?: number;
+  /** Fiche réelle : ouverte depuis la liste `route` par le premier lien dont l'adresse correspond. */
+  detail?: RegExp;
+  /** Route attrape-tout : la page « Page introuvable » est attendue. */
+  notFound?: boolean;
+  /** Masques supplémentaires (nom affiché en titre d'une fiche de personne). */
+  mask?: (page: Page) => Locator[];
 }
 
 /**
@@ -38,6 +50,14 @@ interface GalleryItem {
  * d'exploitation et verrait « Vous n'avez pas accès à cette page. »), comme dans responsive.spec.ts.
  */
 const PAGES: readonly GalleryItem[] = [
+  // P8-18 : écrans publics, mesurés avant toute connexion (aucun jeton dans l'adresse).
+  { role: "PUBLIC", slug: "connexion", route: "/connexion", label: "Connexion" },
+  { role: "PUBLIC", slug: "mot-de-passe-oublie", route: "/mot-de-passe-oublie", label: "Mot de passe oublié" },
+  { role: "PUBLIC", slug: "activation-sans-jeton", route: "/activation", label: "Activation — lien incomplet" },
+  {
+    role: "PUBLIC", slug: "reinitialisation-sans-jeton", route: "/reinitialisation",
+    label: "Réinitialisation — lien incomplet",
+  },
   { role: "OPS_MANAGER", slug: "accueil", route: "/", label: "Tableau de bord" },
   { role: "OPS_MANAGER", slug: "tour-de-controle", route: "/tour-de-controle", label: "Tour de contrôle" },
   { role: "OPS_MANAGER", slug: "vehicules", route: "/vehicules", label: "Flottes / Véhicules" },
@@ -56,6 +76,23 @@ const PAGES: readonly GalleryItem[] = [
   { role: "OPS_MANAGER", slug: "indicateurs", route: "/indicateurs", label: "Reporting / Indicateurs" },
   { role: "OPS_MANAGER", slug: "qualite-donnees", route: "/qualite-donnees", label: "Qualité des données" },
   { role: "OPS_MANAGER", slug: "pesees", route: "/pesees", label: "Pesées" },
+  // P8-18 : routes du routeur absentes de la galerie P09-D.
+  { role: "OPS_MANAGER", slug: "gps-zones", route: "/flotte-gps/zones", label: "Zones GPS" },
+  { role: "OPS_MANAGER", slug: "gps-alertes", route: "/flotte-gps/alertes", label: "Alertes GPS" },
+  { role: "OPS_MANAGER", slug: "mon-suivi", route: "/mon-suivi", label: "Mon partage GPS" },
+  { role: "OPS_MANAGER", slug: "echeances", route: "/vehicules/echeances", label: "Échéances documents" },
+  { role: "OPS_MANAGER", slug: "fiabilite", route: "/atelier/fiabilite", label: "Fiabilité parc" },
+  { role: "OPS_MANAGER", slug: "pneus", route: "/pneus", label: "Pneus" },
+  { role: "OPS_MANAGER", slug: "hse-inspections", route: "/hse/inspections", label: "Inspections HSE" },
+  { role: "OPS_MANAGER", slug: "revue-miniere", route: "/mine", label: "Revue minière" },
+  { role: "OPS_MANAGER", slug: "objectifs-sites", route: "/objectifs-sites", label: "Objectifs par site" },
+  { role: "OPS_MANAGER", slug: "mes-saisies", route: "/mes-saisies", label: "Mes saisies hors ligne" },
+  { role: "OPS_MANAGER", slug: "securite", route: "/mon-compte/securite", label: "Mon compte — sécurité" },
+  { role: "OPS_MANAGER", slug: "sessions", route: "/mon-compte/sessions", label: "Mon compte — sessions" },
+  {
+    role: "OPS_MANAGER", slug: "page-introuvable", route: "/adresse-inexistante-galerie", label: "Page introuvable",
+    notFound: true,
+  },
   // États de l'interface, obtenus du serveur réel (aucune réponse simulée).
   {
     role: "OPS_MANAGER", slug: "comparaison-periodes", route: "/", label: "Tableau de bord — comparaison de périodes",
@@ -117,12 +154,82 @@ const PAGES: readonly GalleryItem[] = [
   { role: "TENANT_ADMIN", slug: "demarrage", route: "/demarrage", label: "Démarrage" },
   { role: "TENANT_ADMIN", slug: "administration", route: "/administration", label: "Administration" },
   { role: "TENANT_ADMIN", slug: "juridique", route: "/juridique", label: "Contrats & assurances" },
+  { role: "TENANT_ADMIN", slug: "admin-sites", route: "/administration/sites", label: "Administration — sites" },
+  {
+    role: "TENANT_ADMIN", slug: "admin-utilisateurs", route: "/administration/utilisateurs",
+    label: "Administration — utilisateurs",
+  },
+  { role: "TENANT_ADMIN", slug: "admin-journal", route: "/administration/journal", label: "Administration — journal" },
+  {
+    role: "TENANT_ADMIN", slug: "admin-lieux-matieres", route: "/administration/lieux-matieres",
+    label: "Administration — lieux et matières",
+  },
+  {
+    role: "TENANT_ADMIN", slug: "admin-documents-exiges", route: "/administration/documents-exiges",
+    label: "Administration — documents exigés",
+  },
+  {
+    role: "TENANT_ADMIN", slug: "admin-sous-traitants", route: "/administration/sous-traitants",
+    label: "Administration — sous-traitants",
+  },
+  { role: "HSE", slug: "hse-checklists", route: "/hse/checklists", label: "Checklists HSE" },
+  // Fiches réelles (premier élément de chaque liste), dans l'espace où les parcours CI créent les données.
+  {
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "fiche-vehicule", route: "/vehicules",
+    label: "Fiche véhicule", detail: new RegExp(`^/vehicules/${UUID}$`),
+  },
+  {
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "fiche-conducteur", route: "/conducteurs",
+    label: "Fiche conducteur", detail: new RegExp(`^/conducteurs/${UUID}$`),
+    mask: (page) => [page.locator("main h1")],
+  },
+  {
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "fiche-mission", route: "/missions",
+    label: "Fiche mission", detail: new RegExp(`^/missions/${UUID}$`),
+  },
+  {
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "fiche-ordre-travail", route: "/atelier",
+    label: "Ordre de travail", detail: new RegExp(`^/atelier/${UUID}$`),
+  },
+  {
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "fiche-incident-hse", route: "/hse",
+    label: "Incident HSE", detail: new RegExp(`^/hse/${UUID}$`),
+  },
+  {
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "fiche-inspection-hse", route: "/hse/inspections",
+    label: "Inspection HSE", detail: new RegExp(`^/hse/inspections/${UUID}$`),
+  },
+  {
+    role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "fiche-pneu", route: "/pneus",
+    label: "Fiche pneu", detail: new RegExp(`^/pneus/${UUID}$`),
+  },
+  // Console plateforme : compte PLATFORM_ADMIN de la base éphémère (MF_PLATFORM_ACCOUNT), API locale imposée
+  // par la configuration ; les sociétés affichées sont celles du seed fictif et des parcours CI.
+  { role: "PLATFORM_ADMIN", slug: "plateforme-societes", route: "/plateforme/societes", label: "Plateforme — sociétés" },
+  {
+    role: "PLATFORM_ADMIN", slug: "plateforme-nouvelle-societe", route: "/plateforme/nouvelle-societe",
+    label: "Plateforme — nouvelle société",
+  },
+  { role: "PLATFORM_ADMIN", slug: "plateforme-plans", route: "/plateforme/plans", label: "Plateforme — plans SaaS" },
+  {
+    role: "PLATFORM_ADMIN", slug: "plateforme-abonnements", route: "/plateforme/abonnements",
+    label: "Plateforme — abonnements",
+  },
+  {
+    role: "PLATFORM_ADMIN", slug: "plateforme-facturation", route: "/plateforme/facturation",
+    label: "Plateforme — facturation",
+  },
+  { role: "PLATFORM_ADMIN", slug: "plateforme-support", route: "/plateforme/support", label: "Plateforme — support" },
+  { role: "PLATFORM_ADMIN", slug: "plateforme-etat", route: "/plateforme/etat", label: "Plateforme — état des services" },
 ];
 
+// Densité 2 aux formats tactiles, 1 au-delà (poids de l'artefact : ~330 captures pleine page).
 const VIEWPORTS = [
-  { name: "390", width: 390, height: 844, mobile: true },
-  { name: "768", width: 768, height: 1024, mobile: true },
-  { name: "1440", width: 1440, height: 900, mobile: false },
+  { name: "390", width: 390, height: 844, mobile: true, scale: 2 },
+  { name: "768", width: 768, height: 1024, mobile: true, scale: 2 },
+  { name: "1024", width: 1024, height: 768, mobile: false, scale: 1 },
+  { name: "1440", width: 1440, height: 900, mobile: false, scale: 1 },
+  { name: "1920", width: 1920, height: 1080, mobile: false, scale: 1 },
 ] as const;
 
 interface Finding {
@@ -137,18 +244,50 @@ interface Finding {
   consoleErrors: string[];
   httpErrors: string[];
   axe: { id: string; impact: string | null; nodes: number; targets: string[] }[];
+  /** Indicatif (P8-18, n'échoue pas) : commandes visibles de moins de 44 px de haut aux formats tactiles. */
+  smallTargets: string[];
+  /** Indicatif (P8-18, n'échoue pas) : textes coupés (contenu plus large que la boîte, débordement masqué). */
+  clipped: string[];
   capture: string;
 }
 
-async function inspect(page: Page): Promise<{ h1: string | null; scrollWidth: number; innerWidth: number }> {
-  return page.evaluate(() => {
+interface Measures {
+  h1: string | null;
+  scrollWidth: number;
+  innerWidth: number;
+  smallTargets: string[];
+  clipped: string[];
+}
+
+async function inspect(page: Page, touch: boolean): Promise<Measures> {
+  return page.evaluate((touch) => {
     const h1 = Array.from(document.querySelectorAll("h1")).find((el) => el.getBoundingClientRect().height > 0);
+    const describe = (el: Element) =>
+      `${el.tagName.toLowerCase()}.${(el.getAttribute("class") ?? "").split(" ")[0]} « ${(el.textContent ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 40)} »`;
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    };
+    const smallTargets = touch
+      ? Array.from(document.querySelectorAll("main button, main select, main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), main textarea"))
+        .filter((el) => visible(el) && el.getBoundingClientRect().height < 44)
+        .map((el) => `${describe(el)} (${Math.round(el.getBoundingClientRect().height)} px)`)
+      : [];
+    const clipped = Array.from(document.querySelectorAll("main *"))
+      .filter((el) => {
+        if (!visible(el) || el.children.length > 0 || !(el.textContent ?? "").trim()) return false;
+        const style = getComputedStyle(el);
+        return ["hidden", "clip"].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      })
+      .map(describe);
     return {
       h1: h1 ? (h1.textContent ?? "").trim() : null,
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
+      smallTargets: smallTargets.slice(0, 15),
+      clipped: clipped.slice(0, 15),
     };
-  });
+  }, touch);
 }
 
 /** Message du navigateur pour la seule réponse en erreur voulue par l'écran « état d'erreur ». */
@@ -183,6 +322,21 @@ async function login(page: Page, a: Account): Promise<void> {
   await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
 }
 
+/** Compte plateforme de la base éphémère ; refusé si l'API n'est pas locale (garde-fou de la configuration). */
+async function loginPlatform(page: Page): Promise<void> {
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.MF_API_URL ?? "http://localhost:8000")) {
+    throw new Error("Capture plateforme refusée : API non locale.");
+  }
+  const { email, password } = platformAccount();
+  await page.context().clearCookies();
+  await page.goto("/connexion");
+  await page.getByLabel("Code de l'espace de travail").fill("mf-platform");
+  await page.getByLabel("Adresse e-mail").fill(email);
+  await page.getByLabel("Mot de passe").fill(password);
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
+}
+
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -197,6 +351,8 @@ async function writeIndex(): Promise<void> {
       f.overflow ? `DÉBORDEMENT ${f.scrollWidth} > ${f.innerWidth}` : "sans débordement",
       `${f.consoleErrors.length} erreur(s) console`,
       `${f.axe.length} règle(s) axe en écart`,
+      `${f.smallTargets.length} cible(s) < 44 px`,
+      `${f.clipped.length} texte(s) coupé(s)`,
     ].join(" · ");
     return `<article><h2>${escapeHtml(f.page)} — ${f.viewport} px</h2><p>${escapeHtml(f.route)} · ${escapeHtml(notes)}</p><a href="${f.capture}"><img loading="lazy" alt="${escapeHtml(f.page)} à ${f.viewport} px" src="${f.capture}"></a></article>`;
   }).join("\n");
@@ -208,7 +364,7 @@ for (const viewport of VIEWPORTS) {
   test.describe(`format ${viewport.name} px`, () => {
     test.use({
       viewport: { width: viewport.width, height: viewport.height },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: viewport.scale,
       isMobile: viewport.mobile,
       hasTouch: viewport.mobile,
     });
@@ -230,9 +386,11 @@ for (const viewport of VIEWPORTS) {
       try {
         for (const item of PAGES) {
           await test.step(`${item.label} (${item.route})`, async () => {
-            if (current !== item.role) {
-              await login(page, account(item.role, WORKSPACE));
-              current = item.role;
+            const session = `${item.role}@${item.workspace ?? WORKSPACE}`;
+            if (current !== session && item.role !== "PUBLIC") {
+              if (item.role === "PLATFORM_ADMIN") await loginPlatform(page);
+              else await login(page, account(item.role, item.workspace ?? WORKSPACE));
+              current = session;
             }
             consoleErrors.length = 0;
             httpErrors.length = 0;
@@ -240,30 +398,58 @@ for (const viewport of VIEWPORTS) {
             // Certaines pages s'actualisent en continu : réseau « au repos » attendu au plus 5 s.
             await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
             await page.locator("h1").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
-            // Garde-fous bloquants : session perdue ou route absente invalident toute la galerie.
-            await expect(page).not.toHaveURL(/\/connexion(?:\?|$)/);
-            // Le menu principal n'est rendu qu'une fois déplié aux petits formats : session vérifiée par la déconnexion.
-            await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
-            await expect(page.getByText("Page introuvable.")).toHaveCount(0);
-            await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
+            let route = item.route;
+            if (item.role !== "PUBLIC") {
+              // Garde-fous bloquants : session perdue ou route absente invalident toute la galerie.
+              await expect(page).not.toHaveURL(/\/connexion(?:\?|$)/);
+              // Le menu principal n'est rendu qu'une fois déplié aux petits formats : session vérifiée par la déconnexion.
+              await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
+              await expect(page.getByText("Page introuvable.")).toHaveCount(0);
+              await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
+              if (item.notFound) await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toBeVisible();
+              else await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toHaveCount(0);
+            }
+            if (item.detail) {
+              // Fiche réelle : premier lien de la liste vers une fiche (aucun identifiant inventé).
+              const pattern = item.detail;
+              await expect.poll(
+                () => page.locator("main a[href]").evaluateAll(
+                  (links, source) => links.map((a) => a.getAttribute("href") ?? "").find((h) => new RegExp(source).test(h)) ?? null,
+                  pattern.source,
+                ),
+                { message: `aucune fiche à ouvrir depuis ${item.route}`, timeout: 10_000 },
+              ).not.toBeNull();
+              const href = await page.locator("main a[href]").evaluateAll(
+                (links, source) => links.map((a) => a.getAttribute("href") ?? "").find((h) => new RegExp(source).test(h))!,
+                pattern.source,
+              );
+              route = href.replace(new RegExp(UUID), ":id");
+              consoleErrors.length = 0;
+              httpErrors.length = 0;
+              await page.goto(href);
+              await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+              await page.locator("h1").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+              await expect(page.getByText("Vous n'avez pas accès à cette page.")).toHaveCount(0);
+              await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toHaveCount(0);
+            }
             if (item.prepare) {
               await item.prepare(page);
               await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
             }
-            const measures = await inspect(page);
+            const measures = await inspect(page, viewport.mobile);
             const axe = await accessibility(page);
             const capture = `${item.slug}-${viewport.name}.png`;
             await page.screenshot({
               path: resolve(destination, capture),
               fullPage: true,
               animations: "disabled",
-              mask: redactions(page),
+              mask: [...redactions(page), ...(item.mask?.(page) ?? [])],
               maskColor: "#1f2a3c",
             });
             const finding: Finding = {
               page: item.label,
-              route: item.route,
-              role: item.role,
+              route,
+              role: item.workspace ? `${item.role} (${item.workspace})` : item.role,
               viewport: viewport.name,
               h1: measures.h1,
               scrollWidth: measures.scrollWidth,
@@ -272,22 +458,24 @@ for (const viewport of VIEWPORTS) {
               consoleErrors: consoleErrors.filter((message) => !isExpected(item, message)),
               httpErrors: [...new Set(httpErrors)],
               axe,
+              smallTargets: measures.smallTargets,
+              clipped: measures.clipped,
               capture,
             };
             findings.push(finding);
             // Échecs réels, relevés sans interrompre la galerie : chaque écran est mesuré et capturé.
-            expect.soft(finding.h1, `${item.route} à ${viewport.name} px : titre h1 absent`).not.toBeNull();
+            expect.soft(finding.h1, `${route} à ${viewport.name} px : titre h1 absent`).not.toBeNull();
             expect.soft(
               finding.scrollWidth,
-              `${item.route} à ${viewport.name} px : débordement horizontal ${finding.scrollWidth} > ${finding.innerWidth}`,
+              `${route} à ${viewport.name} px : débordement horizontal ${finding.scrollWidth} > ${finding.innerWidth}`,
             ).toBeLessThanOrEqual(finding.innerWidth);
             if (item.expectedStatus) {
               const others = finding.httpErrors.filter((e) => !e.startsWith(`HTTP ${item.expectedStatus} `));
-              expect.soft(others, `${item.route} à ${viewport.name} px : erreurs HTTP inattendues`).toEqual([]);
+              expect.soft(others, `${route} à ${viewport.name} px : erreurs HTTP inattendues`).toEqual([]);
               expect.soft(finding.httpErrors, `${item.route} : erreur serveur réelle attendue`).not.toEqual([]);
             }
-            expect.soft(finding.consoleErrors, `${item.route} à ${viewport.name} px : erreurs de console`).toEqual([]);
-            expect.soft(finding.axe, `${item.route} à ${viewport.name} px : écarts axe WCAG 2.2 A/AA`).toEqual([]);
+            expect.soft(finding.consoleErrors, `${route} à ${viewport.name} px : erreurs de console`).toEqual([]);
+            expect.soft(finding.axe, `${route} à ${viewport.name} px : écarts axe WCAG 2.2 A/AA`).toEqual([]);
           });
         }
       } finally {
