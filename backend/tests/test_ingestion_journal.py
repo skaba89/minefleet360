@@ -21,7 +21,8 @@ from alembic import command
 from app.core.config import Settings, get_settings
 from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
-from app.ingestion.reconciliation import reconcile, reconcile_tenant
+from app.ingestion.cli import reconcile_tenant
+from app.ingestion.reconciliation import reconcile
 from tests.conftest import API, Api
 from tests.test_assignment import World, _vehicle, w  # noqa: F401
 from tests.test_gps_simulateur_degrades import _compte_positions, _envoi, _tracker

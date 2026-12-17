@@ -12,8 +12,6 @@ from datetime import date
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.tenancy import set_tenant_context
-
 MAX_DAYS = 31
 
 
@@ -45,13 +43,3 @@ def reconcile(db: Session, *, start: date, end: date) -> list[ReconciliationRow]
         text("SELECT * FROM app.ingestion_reconciliation(:start, :end)"), {"start": start, "end": end}
     ).all()
     return [ReconciliationRow(**row._asdict()) for row in rows]
-
-
-def reconcile_tenant(db: Session, tenant_id: uuid.UUID, *, start: date, end: date) -> list[ReconciliationRow]:
-    """Transaction en lecture seule, annulée en fin de lecture."""
-    try:
-        db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-        set_tenant_context(db, tenant_id)
-        return reconcile(db, start=start, end=end)
-    finally:
-        db.rollback()

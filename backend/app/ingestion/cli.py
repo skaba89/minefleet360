@@ -15,10 +15,13 @@ import sys
 import uuid
 from datetime import date
 
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.db import new_session
-from app.ingestion.reconciliation import reconcile_tenant
+from app.core.tenancy import set_tenant_context
+from app.ingestion.reconciliation import ReconciliationRow, reconcile
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -26,6 +29,16 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     command.add_argument("--tenant-id", type=uuid.UUID, required=True)
     command.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
     command.add_argument("--to", dest="end", type=date.fromisoformat, required=True)
+
+
+def reconcile_tenant(db: Session, tenant_id: uuid.UUID, *, start: date, end: date) -> list[ReconciliationRow]:
+    """Transaction en lecture seule sous le contexte de la société, annulée en fin de lecture."""
+    try:
+        db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+        set_tenant_context(db, tenant_id)
+        return reconcile(db, start=start, end=end)
+    finally:
+        db.rollback()
 
 
 def run(args: argparse.Namespace) -> int:

@@ -67,6 +67,11 @@ def check_source_rate(now: datetime) -> None:
     limiter.record_failure(key, now)
 
 
+def _write_detached(trace: IngestionTrace) -> None:
+    """Trace d'un refus, hors de la transaction annulée de la requête, sous la société authentifiée."""
+    trace.write_detached(lambda session: set_tenant_context(session, trace.tenant_id))
+
+
 def ingest_tpms_telemetry(
     db: Session,
     *,
@@ -136,7 +141,7 @@ def ingest_tpms_telemetry(
         check_gateway_rate(gateway.tenant_id, credential.record_id, received_at)
         # Trace écrite après la limite de débit : une passerelle bloquée n'écrit plus rien.
         trace.outcome("REJECTED", reason)
-        trace.write_detached()
+        _write_detached(trace)
         raise
     result = ingest_and_review(
         db,
@@ -152,14 +157,14 @@ def ingest_tpms_telemetry(
     )
     if result is None:  # révocation ou retrait validé entre les deux lectures
         trace.outcome("REJECTED", "SOURCE_INACTIVE")
-        trace.write_detached()
+        _write_detached(trace)
         raise AppError("AUTH_REQUIRED")
     decision, measurement_id, _ = result
     if decision == "CONFLICT":
         trace.outcome(
             "REJECTED", "DUPLICATE_CONFLICT", target_table="iot_wheel_measurement", target_id=measurement_id
         )
-        trace.write_detached()
+        _write_detached(trace)
         raise AppError("CONFLICT", message_fr="Cet identifiant d'événement porte déjà une autre mesure.")
     if decision == "NEW":
         trace.outcome("ACCEPTED", target_table="iot_wheel_measurement", target_id=measurement_id)

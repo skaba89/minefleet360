@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -27,7 +28,6 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.db import new_detached_session
-from app.core.tenancy import set_tenant_context
 
 logger = logging.getLogger("minefleet.ingest")
 
@@ -140,13 +140,14 @@ class IngestionTrace:
         db.execute(_INSERT, self._params())
         self.written = True
 
-    def write_detached(self) -> None:
+    def write_detached(self, contextualize: Callable[[Session], None]) -> None:
         """Écrire dans une transaction dédiée, qui survit à l'annulation de la requête ; ne lève jamais."""
         if self.written:
             return
         try:
             with new_detached_session() as journal_db:
-                set_tenant_context(journal_db, self.tenant_id)
+                # Le contexte société est posé par l'appelant authentifié (règle d'architecture ADR-002).
+                contextualize(journal_db)
                 self.write(journal_db)
                 journal_db.commit()
         except Exception as exc:  # noqa: BLE001 — trace best-effort, réponse inchangée

@@ -47,6 +47,11 @@ def _message_digest(message: GpsDeviceMessage) -> str:
     )
 
 
+def _write_detached(trace: IngestionTrace) -> None:
+    """Trace d'un refus, hors de la transaction annulée de la requête, sous la société authentifiée."""
+    trace.write_detached(lambda session: set_tenant_context(session, trace.tenant_id))
+
+
 def ingest_tracker(db: Session, credential: CompositeToken, payload: bytes, now: datetime) -> None:
     # Le tenant du jeton opaque est seulement un sélecteur RLS jusqu'à vérification de son secret.
     # Aucune écriture ni réponse de données n'est autorisée à cette étape.
@@ -124,14 +129,14 @@ def ingest_tracker(db: Session, credential: CompositeToken, payload: bytes, now:
         message = decode_gps_telemetry(payload)
     except AppError:
         trace.outcome("REJECTED", "CONTRACT_INVALID")
-        trace.write_detached()
+        _write_detached(trace)
         raise
     trace.payload_digest = _message_digest(message)
     trace.source_recorded_at = message.recorded_at
     trace.dedup_key = f"seq:{message.sequence}"
     if message.device_id != binding.device_id:
         trace.outcome("REJECTED", "DEVICE_MISMATCH")
-        trace.write_detached()
+        _write_detached(trace)
         raise AppError("AUTH_REQUIRED")
     accepted = accept_gps_telemetry_payload(
         db,
@@ -143,7 +148,7 @@ def ingest_tracker(db: Session, credential: CompositeToken, payload: bytes, now:
     )
     if not accepted:
         # La requête annule sa transaction (409) : la trace du refus est écrite à part.
-        trace.write_detached()
+        _write_detached(trace)
         raise AppError("CONFLICT", message_fr="Message GPS refusé, ancien ou déjà reçu.")
     # Acceptation : même transaction que la position, validée ou annulée avec elle.
     trace.write(db)
