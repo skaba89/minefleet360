@@ -4,6 +4,7 @@ Un serveur HTTP local tient le rôle de la passerelle : ces essais ne prouvent a
 """
 
 import json
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -24,32 +25,87 @@ from tests.test_data_quality import _vehicle
 
 KEY = "x" * 40
 URL = f"{API}/data-quality/summary"
-GOOD = {"model": "modele-fictif", "text": "Un engin est à revoir.", "request_id": "r1", "usage": {}}
+# Réponse 200 réelle de `POST /v1/chat` (ChatResponse, dsig-ai-gateway@1f6b630).
+GOOD = {
+    "model": "modele-fictif",
+    "text": "Un engin est à revoir.",
+    "request_id": "r1",
+    "usage": {"prompt_tokens": 10, "completion_tokens": 8, "duration_ms": 900},
+}
+# Identifiant de corrélation accepté par la passerelle (app/gateway/main.py, `_CORRELATION`).
+CORRELATION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$")
+
+
+def envelope(code: str) -> bytes:
+    """Enveloppe d'erreur réelle de la passerelle : `{"error": {"code", "message", "request_id"}}`."""
+    error = {"code": code, "message": code.replace("_", " "), "request_id": "r1"}
+    return json.dumps({"error": error}).encode()
 
 
 class Stub:
+    """Imite `POST /v1/chat` : contrôles d'entrée de la passerelle réelle, puis réponse scénarisée."""
+
     def __init__(self) -> None:
         self.status, self.body, self.headers = 200, json.dumps(GOOD).encode(), {}  # type: ignore[var-annotated]
         self.delay = 0.0
+        self.trickle = 0.0
         self.calls: list[tuple[str, str | None, dict[str, Any]]] = []
+        self.request_ids: list[str | None] = []
         self.on_call: Callable[[], None] = lambda: None
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_POST(self) -> None:
-                raw = self.rfile.read(int(self.headers["Content-Length"]))
-                stub.calls.append((self.path, self.headers["Authorization"], json.loads(raw)))
-                stub.on_call()
-                time.sleep(stub.delay)
+            def _send(self, status: int, body: bytes, headers: dict[str, str]) -> None:
                 try:
-                    self.send_response(stub.status)
-                    for name, value in stub.headers.items():
+                    self.send_response(status)
+                    for name, value in headers.items():
                         self.send_header(name, value)
-                    self.send_header("Content-Length", str(len(stub.body)))
+                    self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
-                    self.wfile.write(stub.body)
+                    if stub.trickle:
+                        for byte in body:
+                            self.wfile.write(bytes([byte]))
+                            self.wfile.flush()
+                            time.sleep(stub.trickle)
+                    else:
+                        self.wfile.write(body)
                 except OSError:
                     pass  # client parti après son délai
+
+            def _contract_error(self, raw: bytes) -> tuple[int, bytes, dict[str, str]] | None:
+                # Ordre de la passerelle : taille du corps (middleware), clé (dépendance), puis schéma.
+                length = self.headers.get("Content-Length")
+                if length is None or int(length) > 32_768:
+                    return 413, envelope("body_size"), {}
+                auth = self.headers.get("Authorization") or ""
+                if auth != f"Bearer {KEY}":
+                    return 401, envelope("unauthorized"), {"WWW-Authenticate": "Bearer"}
+                try:
+                    body = json.loads(raw)
+                except ValueError:
+                    return 422, envelope("validation_error"), {}
+                prompt, tokens = body.get("prompt"), body.get("max_tokens", 128)
+                if (
+                    set(body) - {"prompt", "max_tokens", "model"}
+                    or not isinstance(prompt, str)
+                    or not 1 <= len(prompt) <= 6000
+                    or not isinstance(tokens, int)
+                    or not 1 <= tokens <= 256
+                ):
+                    return 422, envelope("validation_error"), {}
+                return None
+
+            def do_POST(self) -> None:
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                stub.calls.append((self.path, self.headers["Authorization"], json.loads(raw)))
+                stub.request_ids.append(self.headers.get("X-Request-ID"))
+                stub.on_call()
+                time.sleep(stub.delay)
+                refused = self._contract_error(raw)
+                if refused is not None:
+                    self._send(*refused)
+                    return
+                self._send(stub.status, stub.body, {"Content-Type": "application/json", **stub.headers})
 
             def log_message(self, *args: object) -> None:
                 pass
@@ -74,8 +130,12 @@ def _settings(url: str, **extra: object) -> Settings:
 
 
 def _reason(settings: Settings) -> str:
+    return _reason_for(settings, "constats")
+
+
+def _reason_for(settings: Settings, prompt: str) -> str:
     with pytest.raises(GatewayUnavailable) as caught:
-        complete(settings, "constats")
+        complete(settings, prompt)
     return caught.value.reason
 
 
@@ -109,11 +169,98 @@ def test_request_follows_the_gateway_contract(stub: Stub) -> None:
     assert stub.calls == [("/v1/chat", f"Bearer {KEY}", {"prompt": "constats", "max_tokens": 256})]
 
 
+def test_request_id_is_random_and_carries_nothing_from_the_tenant(stub: Stub) -> None:
+    settings = _settings(stub.url)
+    complete(settings, "constats")
+    complete(settings, "constats")
+    first, second = stub.request_ids
+    assert first is not None and second is not None and first != second
+    assert CORRELATION.match(first) and CORRELATION.match(second)
+
+
+def test_wrong_key_gets_the_real_401(stub: Stub, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger="app.ai_gateway")
+    with pytest.raises(GatewayUnavailable) as caught:
+        complete(_settings(stub.url, ai_gateway_api_key="y" * 40), "constats")
+    assert (caught.value.reason, caught.value.status, caught.value.code) == ("REFUSED", 401, "unauthorized")
+    assert len(stub.calls) == 1
+    # Le journal dit pourquoi, sans la clé ni la demande.
+    assert "status=401 code=unauthorized" in caplog.text
+    assert "y" * 40 not in caplog.text and "constats" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    ["", "   ", "é" * 6001, "é" * 6000],
+)
+def test_out_of_contract_prompt_is_refused_without_a_call(stub: Stub, prompt: str) -> None:
+    if len(prompt) == 6000:  # limite exacte : acceptée par la passerelle, et le corps tient sous 32 Kio
+        assert complete(_settings(stub.url), prompt).model == "modele-fictif"
+        assert len(stub.calls) == 1
+        return
+    assert _reason_for(_settings(stub.url), prompt) == "REFUSED"
+    assert stub.calls == []
+
+
+@pytest.mark.parametrize("max_tokens", [0, 257])
+def test_out_of_contract_max_tokens_is_refused_without_a_call(stub: Stub, max_tokens: int) -> None:
+    with pytest.raises(GatewayUnavailable) as caught:
+        complete(_settings(stub.url), "constats", max_tokens=max_tokens)
+    assert caught.value.reason == "REFUSED"
+    assert stub.calls == []
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "reason"),
+    [
+        (429, "rate_limited", "BUSY"),
+        (429, "busy", "BUSY"),
+        (429, "quota_exceeded", "BUSY"),
+        (503, "no_model_available", "UNAVAILABLE"),
+        (503, "quota_unavailable", "UNAVAILABLE"),
+    ],
+)
+def test_retry_after_is_honoured_then_calls_resume(
+    stub: Stub, monkeypatch: pytest.MonkeyPatch, status: int, code: str, reason: str
+) -> None:
+    settings = _settings(stub.url)
+    stub.status, stub.body, stub.headers = status, envelope(code), {"Retry-After": "30"}
+    assert _reason(settings) == reason
+    # Pendant la pause demandée, aucun appel ne part.
+    assert _reason(settings) == reason
+    assert len(stub.calls) == 1
+    later = time.monotonic() + 31
+    monkeypatch.setattr(ai_gateway.time, "monotonic", lambda: later)
+    stub.status, stub.body, stub.headers = 200, json.dumps(GOOD).encode(), {}
+    assert complete(settings, "constats").model == "modele-fictif"
+    assert len(stub.calls) == 2
+
+
+def test_retry_after_is_capped(stub: Stub, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings(stub.url)
+    stub.status, stub.body, stub.headers = 429, envelope("quota_exceeded"), {"Retry-After": "86400"}
+    assert _reason(settings) == "BUSY"
+    later = time.monotonic() + ai_gateway.MAX_RETRY_AFTER_S + 1
+    monkeypatch.setattr(ai_gateway.time, "monotonic", lambda: later)
+    stub.status, stub.body, stub.headers = 200, json.dumps(GOOD).encode(), {}
+    assert complete(settings, "constats").model == "modele-fictif"
+
+
+def test_body_trickled_past_the_deadline_is_abandoned(stub: Stub) -> None:
+    stub.trickle = 0.05  # chaque octet arrive avant le délai de lecture, mais pas le tout
+    started = time.monotonic()
+    assert _reason(_settings(stub.url, ai_gateway_timeout_seconds=0.3)) == "UNAVAILABLE"
+    assert time.monotonic() - started < 1.5
+
+
 @pytest.mark.parametrize(
     ("status", "body", "reason"),
     [
-        (429, b'{"error":{"code":"quota_exceeded"}}', "BUSY"),
-        (503, b'{"error":{"code":"model_unavailable"}}', "UNAVAILABLE"),
+        (429, envelope("quota_exceeded"), "BUSY"),
+        (503, envelope("model_unavailable"), "UNAVAILABLE"),
+        (500, b"Internal Server Error", "UNAVAILABLE"),
+        (403, envelope("forbidden"), "REFUSED"),
+        (400, envelope("model_not_allowed"), "REFUSED"),
         (401, b"{}", "REFUSED"),
         (200, b"pas du json", "INVALID_RESPONSE"),
         (200, b"[]", "INVALID_RESPONSE"),
