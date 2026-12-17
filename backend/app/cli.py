@@ -40,6 +40,10 @@ minefleet staging-reset [--apply --confirm <code>]
     seule transaction contrôlée (référentiels et version de schéma vérifiés avant commit) et
     journal JSONL sans secrets. Exige MF_OWNER_PASSWORD (traverse les RLS, comme les migrations).
     Jamais : DROP DATABASE, down -v, TRUNCATE CASCADE global, suppression de volume.
+minefleet audit ensure-partitions [--months-ahead 12]
+minefleet audit check-partitions [--min-months 3]
+    P8-04 (DB-03) : partitions mensuelles du journal d'audit (app/audit/cli.py). La création exige
+    MF_OWNER_PASSWORD (propriétaire du schéma) ; la vérification est en lecture seule (mf_app).
 """
 
 import argparse
@@ -555,10 +559,14 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--disable", action="store_true")
     entitlement.add_argument("--reason", required=True)
     entitlement.add_argument("--apply", action="store_true")
+    from app.audit import cli as audit_cli
     from app.demo import cli as demo_cli
 
     demo_cli.register(sub)
+    audit_cli.register(sub)
     args = parser.parse_args(argv)
+    if args.command == "audit":
+        return audit_cli.run(args)
     if args.command == "iot-entitlement":
         return change_iot_entitlement(args.tenant_id, args.enable, args.reason, args.apply)
     if args.command == "demo":

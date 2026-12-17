@@ -158,3 +158,44 @@ de mot de passe, d'URL contenant un secret ni de contenu métier dans un ticket.
 - `max_connections`, saturation du pool sous charge, latences p95/p99.
 - Synchronisation NTP, saturation disque, rotation et confidentialité des journaux sur l'hôte.
 - Comportement derrière le proxy partagé (`docker-compose.edge.yml`) et délais du proxy pour les flux SSE.
+
+## 8. Partitions mensuelles du journal d'audit (P8-04 tranche 1, écart DB-03)
+
+`audit_event` est partitionnée par mois (migration 0004) avec une partition par défaut `audit_event_default` qui
+doit rester vide. La migration n'a créé que 12 mois d'avance ; sans entretien, l'audit tomberait ensuite dans la
+partition par défaut, et la création ultérieure de la partition du mois serait refusée par PostgreSQL.
+
+| Élément | Rôle |
+| --- | --- |
+| `minefleet audit ensure-partitions [--months-ahead 12]` | crée les partitions manquantes du mois courant à N mois (1 à 36) par `app.ensure_audit_partitions` (0004) : mêmes bornes, propriétaire `mf_owner`, RLS activée et forcée, aucun droit pour `PUBLIC`/`mf_app` ; index et triggers d'ajout seul clonés de la table mère. Idempotente, verrou consultatif, `lock_timeout` 5 s. N'altère ni ne supprime aucune partition, ne déplace aucune ligne. Exige le propriétaire du schéma (`MF_OWNER_PASSWORD`) ; refuse tout autre rôle, super-utilisateur compris. Codes : 0, 2 refus, 3 échec base (rien n'est créé). |
+| `minefleet audit check-partitions [--min-months 3]` | lecture seule du catalogue, rôle `mf_app` : partition par défaut vide (taille physique nulle : la RLS forcée sans politique empêche tout rôle sans `BYPASSRLS` d'en compter les lignes) et couverture sans trou d'au moins M mois. Codes : 0 OK, 2 CRITIQUE, 3 indéterminé. |
+| `infra/deploy/systemd/minefleet-audit-partitions.{service,timer}` | le 1er de chaque mois à 04:15 : création (service compose `migrate`, propriétaire) puis vérification (service `api`, rôle applicatif), via `run-scheduled-job.sh` et l'image de la release. **Non activé.** |
+
+Installation (sur décision de l'exploitant, jamais pendant une recette en cours) :
+
+1. Contrôle manuel depuis `infra/deploy`, reçu de release présent :
+   `bash run-scheduled-job.sh audit-check-partitions` puis `bash run-scheduled-job.sh audit-ensure-partitions`.
+   Le premier doit afficher deux lignes `OK` ; le second « aucune à créer » ou la liste des partitions créées.
+2. `sudo cp infra/deploy/systemd/minefleet-audit-partitions.{service,timer} /etc/systemd/system/`, adapter
+   `WorkingDirectory` et les chemins au déploiement réel, `sudo systemctl daemon-reload`.
+3. Premier passage : `sudo systemctl start minefleet-audit-partitions.service`, puis
+   `journalctl -u minefleet-audit-partitions.service` (aucun secret n'y est écrit).
+4. `sudo systemctl enable --now minefleet-audit-partitions.timer`.
+5. Alerte : ajouter `minefleet-audit-partitions:840` (35 jours, l'unité est mensuelle) à `MF_SCHEDULED_UNITS`
+   dans `/etc/minefleet/monitor.env`. Un échec de création ou de vérification met l'unité en échec ;
+   `probe-scheduled-jobs.sh`, donc `probe-all.sh` et `alert-state.py`, passent en CRITIQUE. La sonde de
+   supervision n'est pas élargie : elle n'a ni accès Docker ni identifiant SQL et n'interroge pas la base.
+   La vérification n'a donc lieu qu'au passage mensuel ; pour une détection plus rapide, lancer
+   `run-scheduled-job.sh audit-check-partitions` plus souvent (timer distinct, à décider).
+
+Retour arrière : `sudo systemctl disable --now minefleet-audit-partitions.timer` et supprimer les deux fichiers
+de `/etc/systemd/system/`. Les partitions déjà créées sont vides ou contiennent l'audit de leur mois : ne pas les
+supprimer.
+
+**Partition par défaut non vide (CRITIQUE).** Ne pas relancer la création en boucle : PostgreSQL refuse de
+créer la partition d'un mois dont des lignes sont dans la partition par défaut (`SQLSTATE 23514`, code 3, rien
+n'est créé). La redistribution (détacher la partition par défaut, créer la partition du mois, recopier les
+lignes, rattacher) exige de lever temporairement la RLS forcée et le trigger d'ajout seul de la partition par
+défaut : c'est une opération sur le journal d'audit, **non outillée par cette tranche**, à écrire, tester sur une
+copie restaurée et faire approuver avant usage. En attendant, l'audit continue d'être écrit (dans la partition
+par défaut) : aucune perte, seule la répartition est dégradée.

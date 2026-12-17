@@ -6,17 +6,31 @@
 # (minefleet-api:local) et peut CONSTRUIRE une image depuis les sources — constat staging du
 # 2026-11-16. Ici : reçu obligatoire, --no-build (échec plutôt que build), liste blanche des tâches.
 #
-# Usage : bash run-scheduled-job.sh {send-hse-digest|evaluate-preventive|sweep-gps-signal}
+# Usage : bash run-scheduled-job.sh {send-hse-digest|evaluate-preventive|sweep-gps-signal
+#                                     |audit-ensure-partitions|audit-check-partitions}
 # Codes de sortie : code de la tâche · 2 configuration (tâche inconnue, reçu absent ou invalide).
+#
+# audit-ensure-partitions (P8-04, DB-03) est la seule tâche exécutée avec le propriétaire du schéma : elle
+# passe par le service compose « migrate » (MF_OWNER_PASSWORD, comme les migrations), jamais par « api »
+# qui ne reçoit pas ce secret. audit-check-partitions est en lecture seule, rôle applicatif.
 set -euo pipefail
 umask 077
 
 cd "$(dirname "$0")"
 job="${1:-}"
+service=api
+command=(minefleet "$job")
 case "$job" in
   send-hse-digest|evaluate-preventive|sweep-gps-signal) ;;
+  audit-ensure-partitions)
+    service=migrate
+    command=(minefleet audit ensure-partitions --months-ahead 12)
+    ;;
+  audit-check-partitions)
+    command=(minefleet audit check-partitions --min-months 3)
+    ;;
   *)
-    echo "Usage: $0 {send-hse-digest|evaluate-preventive|sweep-gps-signal}" >&2
+    echo "Usage: $0 {send-hse-digest|evaluate-preventive|sweep-gps-signal|audit-ensure-partitions|audit-check-partitions}" >&2
     exit 2
     ;;
 esac
@@ -54,5 +68,5 @@ fi
 
 status=0
 docker compose -f docker-compose.prod.yml --env-file "$secrets_file" --env-file "$release_env" \
-  run --rm --no-deps api minefleet "$job" || status=$?
+  run --rm --no-deps "$service" "${command[@]}" || status=$?
 exit "$status"
