@@ -93,6 +93,8 @@ Les réservations antérieures à #967 sont levées : ces PR sont fusionnées.
 |---|---|---|
 | Migration 0112 | #1016 (objectifs par site) | fusion de #1016 |
 | Migration 0113 | personne : numéro libre, révisera 0112 | — |
+| `frontend/src/styles.css` | P8-07 (marqueurs superposés) | fusion de sa PR |
+| `authz_matrix.yaml`, permissions générées, OpenAPI, `schema.d.ts` | P8-13 (route de suggestions de dispatching) | fusion de sa PR |
 | `docs/roadmap/FINAL99_REGISTRY.md` | coordinateur | permanent |
 
 ## Transmission (phases 3 à 6, 14 décembre 2026)
@@ -146,3 +148,45 @@ Base : `main` = `cedd11c7` (#1002). #1003 à #1014 fusionnées par le propriéta
 | 20 Supervision et résilience | FUSIONNÉ | `feature/final99-p7-ops-resilience` | #1009 | délais de connexion (5 s) et d'exécution (30 s, à valider) ; reconnexion après coupure testée en local. Reste : panne réelle et alerte éprouvée (OBS-01) sur recette |
 
 « CI VALIDÉE » : 9 contrôles verts sur le SHA de tête, PR en brouillon, non fusionnée (#1015, #1016).
+
+## Phase 8 (17 décembre 2026)
+
+Ce registre reste **unique** : le cahier de la phase 8 demandait un `FINAL99_PHASE8_REGISTRY.md`, mais la règle
+« ne pas créer un registre concurrent » prévaut. Les livrables de la phase 8 renvoient ici.
+
+**Baseline vérifiée le 17 décembre 2026, 07:05 UTC** :
+- `main` = `90a80ac1` (#1029), 0 PR ouverte, `ci`, `e2e-isolation` et `security-static` verts ; tête Alembic 0112.
+- Recette OVH en `0c144291` (images signées, tête 0112), surveillance et alertes actives, preuve R1 acquise le 16 décembre.
+- VPS partagé : charge jusqu'à 64 pour 6 cœurs (autres projets), mémoire 9/11 Go, disque 90 %. Les suites complètes
+  tournent donc en CI ; en local, seulement les tests ciblés.
+
+Score officiel inchangé : **86/100**. Ce registre n'ajoute aucun point ; toute réévaluation reste une proposition
+soumise au propriétaire (P8-25).
+
+| Chantier | Prio. | Statut (17-12) | Branche / PR | Preuve / reste |
+|---|---|---|---|---|
+| P8-01 Présentation du 22 | P0 | EN TEST | — | 24 étapes vérifiées ou automatisées (#1007, #1021, #1022, #1024). Candidat : images `0c144291` signées. Reste : gel le 19, répétitions les 20 et 21, mise à jour de l'instance de présentation le 21 (accord donné) |
+| P8-02 Recette OVH | P0 | QUALIFIÉ EN RECETTE (périmètre) | #1025, #1026 | mise à jour, audit A 0 échec, isolation 164 lectures 0 fuite, surveillance. Reste : retour arrière exercé, objets métier absents de la recette |
+| P8-03 Stockage VPS | P0 | EN COURS | — | 90 % → 82 % (dépendances JavaScript régénérables de 12 copies de travail fusionnées). Le gros du disque appartient à d'autres projets : décision du propriétaire |
+| P8-04 Ingénierie des données | P1 | NON COMMENCÉ | — | P05-A et lot P7-07 jamais commencés |
+| P8-05 Qualité des données | P1 | FUSIONNÉ (lot partiel) | #952, #958, #1005 | historique et export CSV faits. Reste : seuils par client (migration), XLSX, affectation des anomalies |
+| P8-06 Passerelle IA DSIG | P1 | BLOQUÉ | #992 | client coupé par défaut ; activation et clé dédiée : décision du propriétaire |
+| P8-07 GPS temps réel | P1 | EN DÉVELOPPEMENT | `feature/final99-p8-07-markers` | marqueurs superposés (risque de la présentation), hors candidat |
+| P8-08 Traceurs physiques | P1 | BLOQUÉ | — | aucun traceur ni SIM |
+| P8-09 Hors ligne | P1 | EN DÉVELOPPEMENT | `feature/final99-p8-09-offline-logout` | message de déconnexion avec saisies en attente. PIN local : décision produit |
+| P8-10 Android réel | P0 | EN TEST | `docs/qa/ESSAI_ANDROID_PHYSIQUE.md` | essai assisté lancé le 16 avec le propriétaire, un appareil ; la matrice à deux appareils demande un second téléphone |
+| P8-11 Rentabilité par contrat | P1 | FUSIONNÉ (lot partiel) | #1003 | répartition des coûts sans route tant que la méthode n'est pas approuvée |
+| P8-12 Coûts unitaires | P1 | FUSIONNÉ (lot partiel) | #1011 | validation finance absente |
+| P8-13 Dispatching | P1 | EN DÉVELOPPEMENT | `feature/final99-p8-13-dispatch-route` | route de suggestions en lecture seule, validation humaine |
+| P8-14 Maintenance prédictive | P2 | BLOQUÉ | — | jeu physique et labels absents (`docs/ops/C1_PREDICTIVE_DATA_READINESS.md`) |
+| P8-15 Smart Wheel / TPMS | P1 | FUSIONNÉ (côté code) | P04-A à C | capteurs physiques et seuils approuvés absents |
+| P8-16 Carburant | P1 | FUSIONNÉ (lot partiel) | P06-C | — |
+| P8-17 Cockpits | P1 | NON COMMENCÉ | — | lot P7-16 jamais commencé |
+| P8-18 Design premium | P1 | FUSIONNÉ (lot partiel) | #947, #940 | audit de toutes les routes aux 5 largeurs non fait |
+| P8-19 Sécurité multi-tenant | P1 | FUSIONNÉ (lot partiel) | P10-A, P10-B | isolation de la recette étendue aux objets métier : données fictives à charger (décision) |
+| P8-20 GitHub DevSecOps | P1 | BLOQUÉ (lecture faite) | — | actions tierces non figées ; réglages de protection : décision |
+| P8-21 Charge | P1 | BLOQUÉ | #1012 | charge GPS de nuit approuvée, mais compte administrateur de la recette sous double authentification inconnue |
+| P8-22 Reprise après sinistre | P0 | PR OUVERTE | #1030 | R1 acquise (#1027–#1029) ; E3 et E4 corrigés et prouvés sur le coffre réel. Reste : E5 (clé B2), second hôte |
+| P8-23 Observabilité | P1 | QUALIFIÉ EN RECETTE (périmètre) | #1026, #1027 | alerte puis retour reçus sur incident simulé. Reste : base, API et IA indisponibles |
+| P8-24 Commercial et conformité | P2 | BLOQUÉ | — | tarifs, SLA, revue juridique : décisions et compétences externes |
+| P8-25 Maturité | — | NON COMMENCÉ | — | après les vagues A à E |
