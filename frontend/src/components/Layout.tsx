@@ -5,7 +5,7 @@ import { Link, NavLink, Outlet } from "react-router";
 
 import { read } from "../api/client";
 import { useAuth, useMe } from "../auth/AuthContext";
-import { accountOf, countUnrecorded } from "../lib/hseOfflineSync";
+import { inventoryBeforeLogout, unsentCount, type LogoutInventory } from "../lib/offlineLogout";
 import { can } from "../lib/permissions";
 import { watchScrollable } from "../lib/scrollable";
 import { canAdminister } from "../pages/AdminPages";
@@ -13,6 +13,7 @@ import { SecurityPage } from "../pages/SecurityPage";
 import { useSites } from "../site/SiteContext";
 import { Icon, type IconName } from "./Icon";
 import { ConnectivityStatus } from "./Connectivity";
+import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
 import { OfflineQueueStatus } from "./OfflineQueueStatus";
 
 function normalizeModuleSearch(value: string): string {
@@ -46,6 +47,8 @@ export function Layout() {
     return () => media.removeEventListener("change", update);
   }, []);
   const [logoutFailed, setLogoutFailed] = useState(false);
+  /** Inventaire à confirmer avant déconnexion (null : stockage illisible) ; undefined : pas de confirmation ouverte. */
+  const [logoutCheck, setLogoutCheck] = useState<LogoutInventory | null | undefined>(undefined);
   const [menuOpen, setMenuOpen] = useState(false);
   const [moduleSearch, setModuleSearch] = useState("");
   const canReadFuel = can(me.grants, "fuel.stock.read", siteId);
@@ -176,19 +179,11 @@ export function Layout() {
             onClick={() => {
               setLogoutFailed(false);
               void (async () => {
-                // La déconnexion volontaire efface la file locale et les brouillons de CE compte seulement
-                // (lot 14 : les saisies des autres comptes de l'appareil restent en place) : prévenir si des
-                // déclarations n'ont pas encore été acquittées par le serveur.
-                const { waiting, rejected } = await countUnrecorded(accountOf(me)).catch(() => ({ waiting: 0, rejected: 0 }));
-                if (
-                  waiting + rejected > 0 &&
-                  !window.confirm(
-                    `${[
-                      waiting > 0 && `${waiting} déclaration(s) saisie(s) sur cet appareil ne sont pas encore synchronisées`,
-                      rejected > 0 && `${rejected} saisie(s) refusée(s) par le serveur restent à relire`,
-                    ].filter(Boolean).join(" et ")}. Vos saisies et brouillons seront supprimés de cet appareil ; celles des autres comptes y restent. Se déconnecter quand même ?`,
-                  )
-                ) {
+                // La déconnexion volontaire efface les saisies, brouillons, profil terrain et kit de CE compte (lot 14) :
+                // s'il reste des saisies non enregistrées, confirmation détaillée d'abord (P8-09, LogoutConfirmDialog).
+                const inventory = await inventoryBeforeLogout(me).catch(() => null);
+                if (inventory === null || unsentCount(inventory) > 0) {
+                  setLogoutCheck(inventory);
                   return;
                 }
                 await logout();
@@ -199,6 +194,22 @@ export function Layout() {
           </button>
         </div>
       </header>
+      {logoutCheck !== undefined && (
+        <LogoutConfirmDialog
+          owner={me}
+          initial={logoutCheck}
+          onCancel={() => setLogoutCheck(undefined)}
+          onConfirm={async () => {
+            try {
+              await logout();
+            } catch {
+              setLogoutFailed(true);
+            } finally {
+              setLogoutCheck(undefined);
+            }
+          }}
+        />
+      )}
       {logoutFailed && (
         <p className="error" role="alert">
           Déconnexion non confirmée par le serveur (réseau indisponible ?). Votre session reste ouverte :
