@@ -125,13 +125,17 @@ passerelle pour la séance (activation soumise à l'accord du propriétaire).
 
 ## Candidat proposé
 
-- **Proposé** : la tête de la branche `feature/final99-p7-demo-qualif` une fois ses 9 contrôles CI réussis et
-  la PR acceptée par le propriétaire. Le SHA exact et l'état des contrôles sont reportés dans la PR (un fichier
-  ne peut pas contenir le SHA du commit qui le crée).
-- **Repli** : `cedd11c` (`main`, #1002), 9 contrôles CI réussis le 15 décembre 2026. Défauts connus sur ce repli :
-  engins sans mission absents de la carte, risque latent
-  d'excès de vitesse fictif dans l'historique chargé selon la graine, approbation simulée non liée à la base
-  DEMO ni au principe des quatre yeux (corrigés dans la branche proposée).
+- **Candidat retenu** : `0c144291` (#1022), images signées construites le 16 décembre 2026 (run 49741233496),
+  signatures vérifiées :
+  - API `ghcr.io/skaba89/minefleet360/api@sha256:6d8d6fc178cff28fdff666c10d589c51dab2cce97659f4f5c63d54f32fd8da55` ;
+  - interface `ghcr.io/skaba89/minefleet360/web@sha256:a337a58b64635ffe36c9643205170046734cd7c53d40cfdb494963dec47b83f3`.
+- Les fusions suivantes (#1023 à #1030) ne touchent ni l'application ni sa base : tests, documentation et scripts
+  d'exploitation. Le candidat reste donc `0c144291` ; la même image tourne sur la recette depuis le 16 décembre.
+- **Gel le 19 décembre** : à partir de cette date, l'instance de présentation ne change plus, sauf défaut bloquant
+  constaté en répétition et accord du propriétaire.
+- **Mise à jour de l'instance de présentation le 21 décembre** (accord du propriétaire du 16) : sauvegarde, images
+  ci-dessus, rechargement des données, `demo verify` 41/41, puis répétition générale.
+- **Repli** : les images actuelles de l'instance de présentation (`00d2534d`), en place depuis le 15 décembre.
 
 ## Risques pour la séance
 
