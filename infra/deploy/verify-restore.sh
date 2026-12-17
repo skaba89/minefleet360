@@ -60,8 +60,9 @@ cleanup() {
     echo "PostgreSQL container log (restore failed):" >&2
     docker logs "$name" >&2 || true
   fi
-  docker rm -f "$api_name" >/dev/null 2>&1 || true
-  docker rm -f "$name" >/dev/null 2>&1 || true
+  # -v also removes the anonymous data volume of the PostGIS image; without it every run leaks a copy of the restored database.
+  docker rm -f -v "$api_name" >/dev/null 2>&1 || true
+  docker rm -f -v "$name" >/dev/null 2>&1 || true
   if [[ "$network_created" == "1" ]]; then
     docker network rm "$network_name" >/dev/null 2>&1 || true
   fi
