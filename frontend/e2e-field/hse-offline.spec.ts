@@ -177,6 +177,32 @@ test("saisie hors ligne envoyée seule quand l'application est rouverte en ligne
   await expect.poll(() => incidentsTitled(request, title), { timeout: 45_000 }).toBe(1);
 });
 
+// Hypothèse de l'essai iPhone réel du 17-12-2026 : application installée iOS rouverte avec le réseau, mais
+// `navigator.onLine` resté faux. Le réseau est réellement disponible ici ; seul l'état annoncé par le navigateur ment.
+// Avant la correction P9-02, la saisie restait en attente indéfiniment. Cette émulation ne prouve pas la correction
+// sur un iPhone réel : l'essai physique reste à refaire.
+test("saisie envoyée quand le navigateur se croit hors ligne alors que le serveur répond", async ({ page, context, request }) => {
+  const title = `Réseau mal annoncé ${Date.now()}`;
+  await uiLogin(page, dispatcher());
+  await openHse(page);
+  await waitForServiceWorker(page);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /mode hors ligne/ })).toBeVisible();
+  await declareUntilClosed(page, title, "Enregistrer sur l'appareil");
+  await expect(page.getByText("En attente de synchronisation", { exact: true })).toBeVisible();
+  await page.close();
+
+  await context.setOffline(false);
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
+  });
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await expect(reopened.getByRole("button", { name: "Se déconnecter" })).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => incidentsTitled(request, title), { timeout: 45_000 }).toBe(1);
+});
+
 test("la déconnexion volontaire prévient puis efface la file locale", async ({ page, context }) => {
   await uiLogin(page, dispatcher());
   await openHse(page);

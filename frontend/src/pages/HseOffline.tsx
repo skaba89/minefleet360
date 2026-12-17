@@ -18,11 +18,13 @@ import {
   type QuarantineSummary,
 } from "../lib/offline-outbox";
 import { endpointKind, entryDetails, entryLink, entryTitle, entryTitleWithoutFreeText, erasedAfter, registerQueue } from "../lib/offlineEntryInfo";
-import { useConnectivity } from "../lib/connectivity";
+import { onForegroundOrReconnect, useConnectivity } from "../lib/connectivity";
+import { recordSyncAttempt, type SyncTrigger } from "../lib/offlineSyncDiagnostics";
 import { loadInspectionKit } from "../lib/offlineInspectionKit";
 import { onStoragePersistenceChange, storagePersistence, storagePersistenceText } from "../lib/offlineStoragePersistence";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { QueueInspectionForm } from "./HseInspectionOffline";
+import { SyncDiagnostics } from "../components/SyncDiagnostics";
 
 export interface DeclarationSite {
   site_id: string;
@@ -227,12 +229,18 @@ export function OfflineIncidentQueue({
     }
   }, [tenantId, userId]);
 
-  const sync = useCallback(async () => {
+  const sync = useCallback(async (trigger: SyncTrigger = "minuterie") => {
     if (running.current || !canSync) return;
     running.current = true;
     setError(null);
     try {
       const result = await syncAccount({ tenantId, userId });
+      recordSyncAttempt({
+        at: Date.now(),
+        trigger,
+        outcome: result.kind === "reauthenticate" ? "session" : result.kind === "locked" ? "verrou" : result.waiting > 0 ? "en-attente" : "envoye",
+        detail: result.kind === "done" ? `${result.synchronized} envoyée(s), ${result.rejected} refusée(s), ${result.waiting} en attente` : result.kind,
+      });
       if (result.kind === "reauthenticate") setMessage("Session expirée : reconnectez-vous pour synchroniser.");
       else if (result.kind === "locked") setMessage("Synchronisation déjà en cours dans un autre onglet.");
       else {
@@ -240,6 +248,7 @@ export function OfflineIncidentQueue({
         if (result.synchronized > 0) notify.current?.();
       }
     } catch (err) {
+      recordSyncAttempt({ at: Date.now(), trigger, outcome: "erreur", detail: err instanceof Error ? err.name : "inconnue" });
       setError(err);
     } finally {
       running.current = false;
@@ -267,7 +276,12 @@ export function OfflineIncidentQueue({
       }, lastAttemptFailed.current ? RETRY_FAST_MS : SYNC_INTERVAL_MS);
     };
     schedule();
-    return () => window.clearTimeout(timer);
+    // Application installée iOS : la reprise au premier plan ne relance ni la minuterie ni l'événement « online ».
+    const stopForeground = onForegroundOrReconnect(() => void sync("premier-plan"));
+    return () => {
+      window.clearTimeout(timer);
+      stopForeground();
+    };
   }, [online, canSync, pending, sync]);
 
   if (entries.length === 0 && !error) return emptyText ? <p className="empty-state">{emptyText}</p> : null;
@@ -326,7 +340,7 @@ export function OfflineIncidentQueue({
         })}
       </ul>
       {pending && (
-        <button type="button" disabled={!online || !canSync} onClick={() => void sync()}>
+        <button type="button" disabled={!online || !canSync} onClick={() => void sync("bouton")}>
           Synchroniser maintenant
         </button>
       )}
@@ -347,6 +361,7 @@ export function MyEntriesPage() {
       <OfflineIncidentQueue account={accountOf(me)} canSync canOpen timeZone={me.timezone} emptyText="Aucune saisie en attente sur cet appareil." />
       <OtherAccountsNotice account={accountOf(me)} />
       <QuarantineSection account={accountOf(me)} timeZone={me.timezone} />
+      <SyncDiagnostics account={accountOf(me)} timeZone={me.timezone} />
     </section>
   );
 }
