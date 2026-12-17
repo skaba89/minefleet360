@@ -45,6 +45,7 @@ flowchart LR
 | [ADR-004](adr/ADR-004-stack-et-outillage.md) | Stack | Python 3.12 en Docker, FastAPI, SQLAlchemy 2, PostgreSQL 16/PostGIS, React/Vite, OpenAPI -> client TS |
 | [ADR-005](adr/ADR-005-audit-et-evenements.md) | Audit | `audit_event` unique, append-only, partitionné par mois, même transaction ; chaînage de hash reporté (scellement asynchrone) ; outbox plus tard |
 | [INTEGRATION_GPS_OFFLINE](INTEGRATION_GPS_OFFLINE.md) | GPS et offline | Port/adaptateur, ingestion idempotente, PWA avec file locale et idempotency keys (lot 4 pour la partie offline, D-14) |
+| [DATA_ENGINEERING_ARCHITECTURE](architecture/DATA_ENGINEERING_ARCHITECTURE.md) | Ingénierie des données | État réel des flux d'ingestion et des couches, tranches cibles, évaluation de dbt (FINAL99 P8-04) |
 
 ## 4. Invariants transverses
 - Toute lecture/écriture métier est tenant-scopée et autorisée (rôle + portée site) ; accès inter-tenant -> 404.
