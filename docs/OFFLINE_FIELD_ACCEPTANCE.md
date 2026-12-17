@@ -78,7 +78,7 @@ sur 7) et par `frontend/e2e-field/shared-device-offline.spec.ts`.
 | Événement | Saisies du compte concerné | Saisies des autres comptes | Quarantaine |
 | --- | --- | --- | --- |
 | Expiration de session (401 puis rafraîchissement refusé) | non enregistrées (en attente, refusées) conservées pour sa reconnexion ; acquittées et plus vieilles que 7 jours (date annoncée à l'écran) supprimées | jamais touchées | jamais touchée |
-| Déconnexion volontaire (après avertissement) | toutes supprimées, avec ses brouillons, et son profil terrain et son kit d'inspection s'ils sont les siens | jamais touchées | jamais touchée |
+| Déconnexion volontaire (après confirmation détaillée, voir « Déconnexion avec des saisies en attente ») | toutes supprimées, avec ses brouillons, et son profil terrain et son kit d'inspection s'ils sont les siens | jamais touchées | jamais touchée |
 | Connexion d'un autre compte | invisibles pour lui | seul leur **nombre** lui est indiqué dans « Mes saisies » | voir plus bas |
 
 - **Cloisonnement** : chaque saisie porte la société (code d'espace), le compte (UUID) et le site. Lecture, envoi,
@@ -136,10 +136,53 @@ propriétaire certain reste attribuée à son auteur enregistré ; aucun compte 
   la saisie d'un autre » repose donc sur le navigateur. Proposition : accepter un en-tête facultatif
   `X-Offline-Author` (UUID de l'auteur enregistré localement) sur les routes hors ligne et répondre 409
   `OFFLINE_AUTHOR_MISMATCH` s'il diffère du compte du jeton, pour une défense en profondeur côté serveur.
-- Message de confirmation de la déconnexion (`frontend/src/components/Layout.tsx`) : il disait « Tout sera supprimé
-  de cet appareil », ce qui surestimait l'effacement. Corrigé (FINAL99 phase 7, démonstration UX) : « Vos saisies et
-  brouillons seront supprimés de cet appareil ; celles des autres comptes y restent. » Test :
-  `frontend/src/components/Layout.test.tsx`.
+- Message de confirmation de la déconnexion : il disait « Tout sera supprimé de cet appareil », ce qui surestimait
+  l'effacement. Remplacé par la fenêtre de confirmation décrite ci-dessous (P8-09).
+
+## Déconnexion avec des saisies en attente (P8-09, FINAL99 phase 8)
+
+Comportement **avant** (main `90a80ac`) : un `window.confirm` non accessible, affiché seulement s'il restait des
+saisies en attente ou refusées ; il ne proposait pas d'envoyer, ne comptait pas les brouillons de note d'atelier (un
+compte qui n'avait qu'un brouillon le perdait sans avertissement) et n'annonçait ni le profil terrain ni le kit
+d'inspection effacés.
+
+Comportement **après** :
+
+- Au clic sur « Se déconnecter », l'appareil est relu (`inventoryBeforeLogout`, `frontend/src/lib/offlineLogout.ts`).
+  S'il reste au moins une saisie en attente, une saisie refusée ou un brouillon de CE compte, ou si le stockage local
+  est illisible, une fenêtre modale (`<dialog>` natif, rôle `alertdialog`, titre et résumé reliés, Échap = Annuler)
+  s'ouvre (`frontend/src/components/LogoutConfirmDialog.tsx`). Sinon, la déconnexion est immédiate : un profil terrain
+  ou un kit d'inspection seuls se retéléchargent à la connexion suivante.
+- Elle annonce : le nombre de saisies en attente d'envoi et de saisies refusées conservées (et de brouillons) ; la
+  liste « Supprimé de cet appareil » (saisies en attente, refusées, brouillons, trace locale des saisies déjà
+  enregistrées, profil terrain, kit d'inspection — seulement ceux qui existent) ; la liste « Conservé » (nombre de
+  saisies d'autres comptes, nombre de saisies en quarantaine, et ce que le serveur a déjà enregistré).
+- Actions, dans cet ordre : **Envoyer maintenant** (seulement avec le réseau, s'il y a des saisies en attente et si
+  l'enrôlement du second facteur n'est pas exigé ; il lance la synchronisation du compte puis recompte) ;
+  **Annuler** (focus par défaut quand l'envoi n'est pas proposé) ; **Supprimer de l'appareil et se déconnecter**,
+  désactivé tant que la case « Je comprends que ces saisies seront définitivement supprimées de cet appareil »
+  n'est pas cochée. Quand plus rien n'est à perdre (tout est envoyé), le bouton devient « Se déconnecter », sans case.
+- Juste avant de supprimer, l'appareil est relu : si le nombre de saisies à perdre a changé (autre onglet, envoi en
+  arrière-plan), rien n'est supprimé, l'écran est mis à jour et la case est décochée.
+- Sans réseau, l'écran le dit : la déconnexion doit être confirmée par le serveur (révocation de la session) ; tant
+  qu'elle ne l'est pas, **rien n'est supprimé** et la session reste ouverte (comportement existant d'`AuthContext`).
+- Le texte est dérivé du seul inventaire (`describeLogout`), et l'inventaire compte exactement ce que
+  `purgeDraftsForSignedOutUser` efface ou laisse. Aucune règle de purge n'a changé.
+- **Isolation** inchangée : un compte qui se connecte ensuite sur la tablette ne voit jamais les saisies du
+  précédent (seulement leur nombre s'il a annulé), qu'il ait confirmé ou annulé.
+
+Tests : `frontend/src/lib/offlineLogout.inventory.test.ts` (inventaire exact, annonce = effet réel de la purge sur la
+file IndexedDB factice, isolation entre deux comptes), `frontend/src/components/LogoutConfirmDialog.test.tsx` (ce que
+la fenêtre affiche est ce qui disparaît ou reste), `frontend/src/components/Layout.test.tsx` (ordre des actions,
+annulation, Échap, envoi complet et partiel, hors ligne, situation changée, stockage illisible),
+`frontend/e2e-field/hse-offline.spec.ts` (fenêtre dans Chromium, hors ligne).
+
+Reste à faire, hors de ce chantier :
+
+- **PIN local par compte** : non implémenté, décision produit nécessaire (voir les limites ci-dessus).
+- La protection repose sur l'écran : une fermeture de l'onglet ou l'effacement des données du navigateur par
+  l'utilisateur échappent à cette confirmation.
+- Essai sur Android physique (protocole `docs/qa/ESSAI_ANDROID_PHYSIQUE.md`, étape 12) non réalisé.
 
 ## Synchronisation PWA : service worker, mise à jour de version, file d'envoi (lot 15, FINAL99 phase 7)
 

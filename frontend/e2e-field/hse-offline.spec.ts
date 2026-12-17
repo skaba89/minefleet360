@@ -161,13 +161,17 @@ test("la déconnexion volontaire prévient puis efface la file locale", async ({
   await context.setOffline(true);
   await declareUntilClosed(page, `Non envoyée ${Date.now()}`, "Enregistrer sur l'appareil");
   await expect(page.getByText("En attente de synchronisation")).toBeVisible();
-  let warned = "";
-  page.once("dialog", async (dialog) => {
-    warned = dialog.message();
-    await dialog.dismiss();
-  });
+  // P8-09 : fenêtre accessible (plus de window.confirm) qui annonce les nombres exacts et ce qui sera supprimé.
   await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect.poll(() => warned).toContain("ne sont pas encore synchronisées");
+  const dialog = page.getByRole("alertdialog", { name: "Se déconnecter de cet appareil ?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("1 saisie(s) en attente d'envoi et 0 saisie(s) refusée(s) conservée(s) sur cet appareil");
+  await expect(dialog.getByRole("list", { name: "Supprimé de cet appareil" })).toContainText("1 saisie(s) en attente d'envoi");
+  // Sans réseau : pas d'envoi proposé ; la suppression exige une case cochée.
+  await expect(dialog.getByRole("button", { name: "Envoyer maintenant" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Supprimer de l'appareil et se déconnecter" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Annuler" }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByText("En attente de synchronisation")).toBeVisible();
   await context.setOffline(false);
 });
