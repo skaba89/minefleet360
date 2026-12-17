@@ -75,3 +75,100 @@ Nouvelles observations sur la capture de l'accueil à 1024 px, à traiter :
 
 - carré sombre et vide à gauche du lien « Sécurité » dans la barre du haut ;
 - barre latérale coupée dans la capture pleine page (probablement un effet de la capture d'un élément fixe ; à confirmer dans un navigateur).
+
+## Thème sombre complet (lot P8-18 « thème sombre »)
+
+### Avant / après
+
+- **Avant** : « Thème : Sombre » ne changeait que la barre du haut (bloc « Opt-in dark workspace frame » de
+  `styles.css`) ; tout le contenu restait clair, la préférence était perdue à chaque rechargement et « Automatique »
+  n'était pas mémorisé.
+- **Après** : toute l'application authentifiée passe en sombre (barre du haut, contenu, cartes, tableaux,
+  formulaires, onglets, badges d'état, bannières, état hors ligne, fenêtre de déconnexion, graphiques du tableau de
+  bord et du carburant, liste des engins regroupés de la carte). La barre latérale, déjà sombre, est inchangée.
+  L'écran de connexion a sa propre maquette sombre (« nuit minière ») et n'est pas concerné.
+
+### Mise en œuvre
+
+- `frontend/src/styles.css` : bloc `[data-enterprise-theme=dark] { … }` en fin de feuille qui redéfinit **tous** les
+  jetons de couleur de `:root` (sauf `--nav-muted`, barre latérale) et pose `color-scheme:dark` (listes déroulantes,
+  cases à cocher, barres de défilement natives). 16 couleurs écrites en dur dans les règles du thème clair sont
+  devenues des jetons (`--link`, `--accent-hover`, `--on-danger`, `--hover-bg`, `--hover-border`, `--marker-stopped`,
+  `--field-bg-soft`, `--table-head-bg`, `--table-head-text`, `--row-hover`, `--badge-neutral`, `--chart-axis`,
+  `--chart-grid`, `--chart-track`, `--skeleton`, `--bg-glow`) **avec la même valeur en clair** ; les autres
+  remplacements utilisent des jetons existants de même valeur (`#fff` → `--surface`, `#132338` → `--text`). Une
+  comparaison automatique (jetons remplacés par leur valeur claire) ne montre aucune différence de règle claire hors du
+  bloc « Opt-in » supprimé, qui ne s'appliquait qu'en sombre.
+- Le reste (barre du haut, avatars, tuiles d'indicateurs, pastilles GPS, tracé des positions, bandeau hors ligne,
+  ombres, fond de `<dialog>` modal) est surchargé uniquement sous l'attribut.
+- `frontend/src/components/Layout.tsx` (changement minimal) : préférence lue avant le premier rendu (pas de flash du
+  thème clair dans le cadre), mémorisée à chaque choix, attribut posé aussi sur `<html>` (fond de page, contrôles natifs,
+  fenêtres modales) et retiré à la déconnexion ; l'option « Automatique » s'appelle désormais « Système » et suit
+  `prefers-color-scheme` en direct.
+- `frontend/src/lib/enterpriseTheme.ts` : clé dédiée `minefleet-theme-v1` (préférence d'appareil, aucune donnée
+  personnelle), valeur validée (`light`, `dark`, `system`) ; valeur invalide → thème clair et clé effacée ; stockage
+  refusé → thème clair sans erreur. Thème clair par défaut (aucun changement pour les utilisateurs existants).
+- `frontend/src/pages/FleetDashboard.tsx` : classe `chart-track` sur les deux pistes des graphiques (attribut SVG
+  `#edf3fa` conservé en clair, piste sombre en thème sombre).
+
+### Contrastes mesurés (thème sombre)
+
+Calculés par `frontend/src/styles.test.ts` sur la vraie feuille de style (formule WCAG 2.x) ; le test échoue si un
+jeton sombre descend sous le seuil.
+
+| Paire | Rapport | Seuil |
+|---|---|---|
+| texte `#eef4fa` / fond `#0d1828` | 16,09 | 4,5 |
+| texte / surface `#16263a` | 13,81 | 4,5 |
+| texte secondaire `#b8c9dd` / surface | 9,06 | 4,5 |
+| texte secondaire / en-tête de tableau `#1c2f46` | 8,05 | 4,5 |
+| en-tête de tableau `#d3e0ee` / `#1c2f46` | 10,14 | 4,5 |
+| badge neutre `#c9d6e5` / `#24384f` | 8,12 | 4,5 |
+| ok `#77e3ac` / `#133a2b` | 8,02 | 4,5 |
+| attention `#ffd080` / `#3b2c10` | 9,39 | 4,5 |
+| danger `#ff9fa9` / `#401d25` | 7,59 | 4,5 |
+| bouton principal `#0d1828` / `#8bc4ff` | 9,71 | 4,5 |
+| bouton danger `#0d1828` / `#ff9fa9` | 9,15 | 4,5 |
+| lien et accent `#8bc4ff` / surface | 8,33 | 4,5 |
+| texte indicatif `#a3b6cc` / surface | 7,37 | 4,5 |
+| axes des graphiques `#a9bbd0` / surface | 7,80 | 4,5 |
+| contour de champ `#8aa3bf` / surface | 5,88 | 3 |
+| focus `#e8c17a` / fond | 10,47 | 3 |
+| engin en mouvement `#77e3ac` / surface | 9,74 | 3 |
+| engin à l'état inconnu `#8bc4ff` / surface | 8,33 | 3 |
+| signal ancien (hors ligne) `#ff9fa9` / surface | 7,86 | 3 |
+| engin à l'arrêt `#ffc35c` / surface | 9,63 | 3 |
+| courbes `#5fb0ff` et `#3fd08a` / surface | 6,66 et 7,72 | 3 |
+| plus faible couleur de graphique écrite dans un `.tsx` (`#6685ad`, répartition des états) / surface | 4,02 | 3 |
+
+Couleurs de sécurité : quatre teintes distinctes (vert, bleu, rouge rosé, ambre) ; le signal ancien garde en plus son
+contour pointillé, la couleur n'est jamais le seul indice (libellés dans les titres et la liste).
+
+Axe (WCAG 2.0/2.1/2.2 A et AA, aucune règle désactivée) : exécuté par la galerie en CI sur les écrans sombres
+ci-dessous ; résultat dans la section « Résultats CI » plus bas.
+
+### Routes couvertes par la galerie en thème sombre
+
+`frontend/e2e/ui-gallery.spec.ts`, liste `DARK_PAGES`, aux 5 largeurs (390, 768, 1024, 1440, 1920 px), mêmes contrôles
+bloquants que le thème clair (h1, débordement, console, HTTP, axe) et en plus : attribut `data-enterprise-theme=dark`
+vérifié sur le cadre et sur `<html>`. Captures `<écran>-sombre-<largeur>.png`, rapports `report-sombre-<largeur>.json`.
+
+Tableau de bord (`/`), tour de contrôle, véhicules, carte GPS (`/flotte-gps`), zones GPS, atelier, carburant, HSE,
+indicateurs, formulaire « nouvelle mission », état d'erreur (fiche véhicule introuvable), Smart Wheel (capteur simulé,
+graphique), administration des utilisateurs, ordre de travail (fiche), **fenêtre de déconnexion hors ligne** (brouillon
+local fictif conservé sur l'appareil, réseau coupé : bandeau hors ligne et fenêtre modale ; rien n'est envoyé au
+serveur). 15 écrans × 5 largeurs = 75 captures.
+
+### Limites
+
+- **Fond de carte MapLibre clair** : le fond auto-hébergé n'a pas de style sombre validé. Dans la carte, marqueurs,
+  contours d'état, focus et fenêtres gardent la palette claire mesurée sur ce fond (bloc `.maplibregl-map`) ; la carte
+  apparaît donc comme un panneau clair dans une page sombre. Un fond sombre demande un style de tuiles dédié et une
+  nouvelle mesure des marqueurs.
+- Couleurs des tracés de cartes (géofences, relecture de trajet) inchangées pour la même raison.
+- Pas de script dans `index.html` (CSP, fichier hors périmètre) : avant le montage de l'application (écran de
+  chargement, connexion), la page reste claire ; le cadre authentifié est sombre dès son premier rendu.
+- Thème clair par défaut ; « Système » doit être choisi une fois pour suivre le système.
+- Les pages publiques (connexion, mot de passe oublié, activation) ne suivent pas la préférence.
+- Contraste des bordures décoratives des cartes (`#40556d` / surface : 2,0) : non requis par WCAG 1.4.11 (la carte
+  n'est pas une commande) ; les contours de champs sont, eux, à 5,88.

@@ -87,3 +87,87 @@ it("n'utilise aucun jeton non défini", () => {
   expect(used.length).toBeGreaterThan(0);
   expect(used.filter((name) => !defined.has(name))).toEqual([]);
 });
+
+/** P8-18 : jetons du thème sombre, lus dans le bloc `[data-enterprise-theme=dark] {` de la vraie feuille. */
+const darkBlock = /\n\[data-enterprise-theme=dark\] \{([^}]+)\}/.exec(css)?.[1] ?? "";
+const mapBlock = /\[data-enterprise-theme=dark\] \.maplibregl-map \{([^}]+)\}/.exec(css)?.[1] ?? "";
+function token(block: string, value: string): string {
+  if (!value.startsWith("--")) return value;
+  const hex = new RegExp(`${value}:(#[0-9a-f]{3,6})`).exec(block)?.[1];
+  if (!hex) throw new Error(`Jeton sombre absent : ${value}`);
+  return hex;
+}
+const darkContrast = (fg: string, bg: string, block = darkBlock) => contrast(token(block, fg), token(block, bg));
+
+it("le thème sombre redéfinit tous les jetons de couleur du thème clair (sauf la barre latérale, déjà sombre)", () => {
+  const root = /:root \{([^}]+)\}/.exec(css)![1]!;
+  const light = [...root.matchAll(/(--[\w-]+):#/g)].map((m) => m[1]!).filter((name) => name !== "--nav-muted");
+  const missing = light.filter((name) => !new RegExp(`${name}:#`).test(darkBlock));
+  expect(light.length).toBeGreaterThan(30);
+  expect(missing).toEqual([]);
+  expect(darkBlock).toContain("color-scheme:dark");
+});
+
+it.each([
+  ["--text", "--bg"],
+  ["--text", "--surface"],
+  ["--text", "--hover-bg"],
+  ["--muted", "--surface"],
+  ["--muted", "--bg"],
+  ["--muted", "--bad-bg"],
+  ["--muted", "--table-head-bg"],
+  ["--muted", "--row-hover"],
+  ["--table-head-text", "--table-head-bg"],
+  ["--badge-neutral", "--line-soft"],
+  ["--ok", "--ok-bg"],
+  ["--warn", "--warn-bg"],
+  ["--bad", "--bad-bg"],
+  ["--ok", "--surface"],
+  ["--warn", "--surface"],
+  ["--bad", "--surface"],
+  ["--accent-text", "--accent"],
+  ["--accent-text", "--accent-hover"],
+  ["--on-danger", "--bad"],
+  ["--accent", "--bg"],
+  ["--accent", "--surface"],
+  ["--link", "--surface"],
+  ["--chart-axis", "--surface"],
+  ["--placeholder", "--surface"],
+  ["--placeholder", "--field-bg-soft"],
+])("sombre : texte %s sur %s au moins 4,5:1", (fg, bg) => {
+  expect(darkContrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+});
+
+it.each([
+  ["--field-border", "--surface"],
+  ["--field-border", "--bg"],
+  ["--field-border", "--field-bg-soft"],
+  ["--focus", "--bg"],
+  ["--focus", "--surface"],
+  ["--focus", "#0d283b"],
+  ["--chart-blue", "--surface"],
+  ["--chart-green", "--surface"],
+  // Liste des engins d'un regroupement (hors carte) : contour d'état sur fond sombre.
+  ["--marker-moving", "--surface"],
+  ["--marker-unknown", "--surface"],
+  ["--marker-offline", "--surface"],
+  ["--marker-stopped", "--surface"],
+  // Couleurs des graphiques encore écrites dans les .tsx (FleetDashboard, WheelHistoryChart).
+  ["#18b878", "--surface"],
+  ["#ffad26", "--surface"],
+  ["#6685ad", "--surface"],
+  ["#ef5665", "--surface"],
+  ["#1784ef", "--surface"],
+  ["#0877ee", "--surface"],
+])("sombre : contour ou graphique %s sur %s au moins 3:1", (fg, bg) => {
+  expect(darkContrast(fg, bg)).toBeGreaterThanOrEqual(3);
+});
+
+it.each([
+  ["--marker-moving", "#ffffff"],
+  ["--marker-unknown", "#ffffff"],
+  ["--marker-offline", "#ffffff"],
+  ["--focus", "#eef1f4"],
+])("sombre, carte au fond clair : %s sur %s au moins 3:1", (fg, bg) => {
+  expect(darkContrast(fg, bg, mapBlock)).toBeGreaterThanOrEqual(3);
+});

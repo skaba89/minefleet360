@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { resolveEnterpriseTheme, type EnterpriseTheme } from "../lib/enterpriseTheme";
+import { isEnterpriseTheme, loadEnterpriseTheme, resolveEnterpriseTheme, saveEnterpriseTheme, type EnterpriseTheme } from "../lib/enterpriseTheme";
 import { Link, NavLink, Outlet } from "react-router";
 
 import { read } from "../api/client";
@@ -35,7 +35,8 @@ export function Layout() {
   const me = useMe();
   const { logout } = useAuth();
   const { sites, siteId, setSiteId } = useSites();
-  const [theme, setTheme] = useState<EnterpriseTheme>("light");
+  // Préférence mémorisée lue avant le premier rendu : pas de passage par le thème clair au chargement.
+  const [theme, setTheme] = useState<EnterpriseTheme>(loadEnterpriseTheme);
   const [systemDark, setSystemDark] = useState(() => typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -46,6 +47,12 @@ export function Layout() {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  const resolvedTheme = resolveEnterpriseTheme(theme, systemDark);
+  // Aussi sur <html> : fond hors du cadre et contrôles natifs (color-scheme) suivent le thème ; retiré à la sortie.
+  useEffect(() => {
+    document.documentElement.dataset.enterpriseTheme = resolvedTheme;
+    return () => { delete document.documentElement.dataset.enterpriseTheme; };
+  }, [resolvedTheme]);
   const [logoutFailed, setLogoutFailed] = useState(false);
   /** Inventaire à confirmer avant déconnexion (null : stockage illisible) ; undefined : pas de confirmation ouverte. */
   const [logoutCheck, setLogoutCheck] = useState<LogoutInventory | null | undefined>(undefined);
@@ -138,7 +145,7 @@ export function Layout() {
     return "calendar";
   };
   return (
-    <div className={`shell${menuOpen ? " menu-open" : ""}`} data-enterprise-theme={resolveEnterpriseTheme(theme, systemDark)}>
+    <div className={`shell${menuOpen ? " menu-open" : ""}`} data-enterprise-theme={resolvedTheme}>
       <header className="topbar">
         <button type="button" className="menu-toggle" aria-label="Afficher le menu" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}><Icon name="menu" /></button>
         <div className="workspace-brand">
@@ -159,12 +166,13 @@ export function Layout() {
         <OfflineQueueStatus />
         <label className="theme-picker">Thème
           <select value={theme} onChange={(event) => {
-            const value = event.target.value;
-            setTheme(value === "dark" || value === "system" ? value : "light");
+            const value = isEnterpriseTheme(event.target.value) ? event.target.value : "light";
+            setTheme(value);
+            saveEnterpriseTheme(value);
           }}>
             <option value="light">Clair</option>
             <option value="dark">Sombre</option>
-            <option value="system">Automatique</option>
+            <option value="system">Système</option>
           </select>
         </label>
         {canReadFuel && <Link className="notification-link" to="/carburant" aria-label={`${fuelAlerts.data?.total ?? 0} alerte(s) de stock carburant`}><Icon name="bell" />{(fuelAlerts.data?.total ?? 0) > 0 && <span>{fuelAlerts.data?.total}</span>}</Link>}
