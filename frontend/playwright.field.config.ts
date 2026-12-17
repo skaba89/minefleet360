@@ -24,10 +24,12 @@ export default defineConfig({
     timezoneId: "Africa/Conakry",
     trace: "retain-on-failure",
   },
-  // L'émulation Android (Chrome mobile, écran tactile) ne remplace pas un essai sur appareil réel.
+  // Les émulations Android (Chrome mobile) et iPhone (WebKit) ne remplacent pas un essai sur appareil réel.
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "android", use: { ...devices["Pixel 7"] } },
+    // Moteur de Safari (WebKit) : aucun parcours ne le couvrait avant l'essai iPhone réel du 17-12-2026.
+    { name: "iphone", use: { ...devices["iPhone 15"] } },
   ],
   webServer: {
     command: "npm run build && npx vite preview --host localhost --port 4173 --strictPort",

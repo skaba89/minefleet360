@@ -138,11 +138,11 @@ jobs:
           ok=0
           for attempt in 1 2 3 4; do
             if [ "$attempt" = "1" ]; then
-              if npx playwright install --with-deps chromium; then ok=1; break; fi
+              if npx playwright install --with-deps chromium webkit; then ok=1; break; fi
             else
               # Playwright CDN works even when apt is down: retry without system deps
               # (ubuntu-latest images already ship the required shared libraries).
-              if npx playwright install chromium; then ok=1; break; fi
+              if npx playwright install chromium webkit; then ok=1; break; fi
             fi
             echo "Attempt $attempt failed (network), retrying in 30 s…"
             sleep 30

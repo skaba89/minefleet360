@@ -155,6 +155,28 @@ test("ouverture de l'application sans réseau puis reconnexion", async ({ page, 
   expect(await incidentsTitled(request, title)).toBe(1);
 });
 
+// Essai iPhone réel du 17-12-2026 : saisie en mode hors ligne restreint, téléphone redémarré, application rouverte
+// avec le réseau sur un autre écran que HSE. La saisie restait « en attente » plus d'une heure. Ce parcours rejoue
+// ce cas sans ouvrir l'écran HSE ni toucher au bouton de synchronisation.
+test("saisie hors ligne envoyée seule quand l'application est rouverte en ligne sur un autre écran", async ({ page, context, request }) => {
+  const title = `Rouverte en ligne ${Date.now()}`;
+  await uiLogin(page, dispatcher());
+  await openHse(page);
+  await waitForServiceWorker(page);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /mode hors ligne/ })).toBeVisible();
+  await declareUntilClosed(page, title, "Enregistrer sur l'appareil");
+  await expect(page.getByText("En attente de synchronisation", { exact: true })).toBeVisible();
+  await page.close();
+
+  await context.setOffline(false);
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await expect(reopened.getByRole("button", { name: "Se déconnecter" })).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => incidentsTitled(request, title), { timeout: 45_000 }).toBe(1);
+});
+
 test("la déconnexion volontaire prévient puis efface la file locale", async ({ page, context }) => {
   await uiLogin(page, dispatcher());
   await openHse(page);
