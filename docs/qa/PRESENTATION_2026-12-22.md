@@ -136,7 +136,9 @@ passerelle pour la séance (activation soumise à l'accord du propriétaire).
 ## Risques pour la séance
 
 - Accessibilité : sur `/flotte-gps`, deux engins proches superposent leurs marqueurs (axe « target-size »,
-  sérieux, à 390 et 1440 px) ; corrigé dans #1033 sur main ; non inclus dans le candidat 0c144291 de la présentation.
+  sérieux, à 390 et 1440 px) ; le cas de deux engins proches est traité par #1015 (écartement et regroupement), **inclus dans le candidat
+  `0c144291`** : à revérifier aux répétitions. Cas résiduels (7 engins serrés ou plus au zoom maximal, bouton de groupe sous
+  les commandes de zoom, liste accessible des engins d'un groupe) corrigés dans #1033 sur `main`, **hors candidat**.
 - Valeurs fictives (limite de 40 km/h, tarifs à la tonne) : à présenter comme telles, oralement.
 - Les répétitions des 20 et 21 décembre restent à faire ; aucune étape « non vérifiée » ne doit être montrée sans
   avoir été rejouée à ces répétitions.
