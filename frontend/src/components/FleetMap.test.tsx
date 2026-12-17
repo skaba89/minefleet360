@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { FleetMap, type MapVehicle } from "./FleetMap";
@@ -313,10 +313,14 @@ it("regroupe un grand nombre d'engins proches en un bouton qui en donne le nombr
   render(<FleetMap vehicles={many} selectedId={null} onSelect={onSelect} />);
   const cluster = await screen.findByRole("button", { name: /^10 engins proches : CAM-00, CAM-01/ });
   expect(cluster.textContent).toBe("10");
-  // Les engins regroupés ne sont plus des cibles séparées (ils restent dans la liste de la page).
+  expect(cluster.getAttribute("aria-label")).not.toMatch(/dernière position connue/);
+  // Les engins regroupés ne sont plus des cibles séparées sur la carte (ils restent dans la liste de la page).
   expect(screen.queryByRole("button", { name: /^CAM-03/ })).toBeNull();
   calls.fitBounds.mockClear();
+  // P8-07 : le bouton ouvre d'abord la liste des engins ; le zoom sur le groupe y reste proposé.
   fireEvent.click(cluster);
+  expect(calls.fitBounds).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Zoomer sur ce groupe" }));
   expect(calls.fitBounds).toHaveBeenCalledTimes(1);
   expect(onSelect).not.toHaveBeenCalled();
   expect(screen.getByText(/Engins proches/)).toBeTruthy();
@@ -358,4 +362,71 @@ it("garde la classe MapLibre de position absolue : le marqueur reste sur sa posi
   expect(first.classList.contains("fleet-marker--offline")).toBe(true);
   expect(first.classList.contains("fleet-marker--moving")).toBe(false);
   expect(first.classList.contains("fleet-marker--selected")).toBe(true);
+});
+
+it("P8-07 : le regroupement ouvre au clavier une liste des engins, silhouettes et état du signal compris", async () => {
+  const many = Array.from({ length: 10 }, (_, i) =>
+    truck({
+      id: `v${i}`, label: `CAM-${String(i).padStart(2, "0")}`, longitude: -12.9 + i * 0.000001, typeIcon: i === 1 ? "excavator" : "dump-truck",
+      ...(i === 1 ? { state: "offline" as const, stateLabel: "Signal ancien ou invalide", speedText: "vitesse inconnue", recordedText: "04/11/2026 06:12" } : {}),
+    }),
+  );
+  const onSelect = vi.fn();
+  render(<FleetMap vehicles={many} selectedId={null} onSelect={onSelect} />);
+  const cluster = await screen.findByRole("button", { name: /^10 engins proches : CAM-00, CAM-01/ });
+  // Une dernière position connue n'est jamais confondue avec une position en direct, même regroupée.
+  expect(cluster.getAttribute("aria-label")).toMatch(/dont 1 en dernière position connue/);
+  expect(cluster.getAttribute("aria-expanded")).toBe("false");
+  calls.fitBounds.mockClear();
+  fireEvent.click(cluster);
+  expect(cluster.getAttribute("aria-expanded")).toBe("true");
+  const list = screen.getByRole("region", { name: /10 engins proches/ });
+  expect(cluster.getAttribute("aria-controls")).toBe(list.id);
+  expect(calls.fitBounds).not.toHaveBeenCalled();
+  const items = within(list).getAllByRole("button", { name: /^CAM-/ });
+  expect(items).toHaveLength(10);
+  // Le focus passe dans la liste : chaque engin est atteignable au clavier.
+  expect(document.activeElement).toBe(items[0]);
+  const stale = within(list).getByRole("button", { name: /^CAM-01 · Signal ancien ou invalide · vitesse inconnue · position mesurée 04\/11\/2026 06:12/ });
+  expect(stale.className).toContain("fleet-cluster-item--offline");
+  expect(stale.querySelector("use")?.getAttribute("href")).toBe("/fleet-icons.svg#excavator");
+  expect(items[0]!.querySelector("use")?.getAttribute("href")).toBe("/fleet-icons.svg#dump-truck");
+  // Les entrées de la liste ne sont pas des marqueurs posés sur la carte.
+  expect(stale.classList.contains("fleet-marker")).toBe(false);
+  fireEvent.click(stale);
+  expect(onSelect).toHaveBeenCalledWith("v1");
+  fireEvent.click(within(list).getByRole("button", { name: "Zoomer sur ce groupe" }));
+  expect(calls.fitBounds).toHaveBeenCalledTimes(1);
+  // Échap ferme la liste et rend le focus au bouton de regroupement.
+  fireEvent.keyDown(within(list).getAllByRole("button")[0]!, { key: "Escape" });
+  expect(screen.queryByRole("region", { name: /10 engins proches/ })).toBeNull();
+  expect(cluster.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(cluster);
+});
+
+it("P8-07 : deux engins proches qui bougent sautent sur leur nouvelle mesure, sans glissement qui les superposerait", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  // Animation possible mais jamais jouée ici : seule une position posée sans animation est visible.
+  vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const { rerender } = render(<FleetMap vehicles={[truck(), truck({ id: "v2", label: "CAM-02" })]} selectedId={null} onSelect={vi.fn()} />);
+  const first = await screen.findByRole("button", { name: /^CAM-01/ });
+  const second = screen.getByRole("button", { name: /^CAM-02/ });
+  rerender(<FleetMap vehicles={[truck({ latitude: 10.2, longitude: -12.8 }), truck({ id: "v2", label: "CAM-02", latitude: 10.2, longitude: -12.8 })]} selectedId={null} onSelect={vi.fn()} />);
+  // Le décalage d'affichage est calculé sur la mesure : le marqueur doit y être tout de suite.
+  expect(calls.positions.get(first)).toEqual([-12.8, 10.2]);
+  expect(calls.positions.get(second)).toEqual([-12.8, 10.2]);
+  expect(first.className).toContain("fleet-marker--displaced");
+});
+
+it("P8-07 : un engin isolé continue de glisser vers sa nouvelle mesure", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", vi.fn((cb: FrameRequestCallback) => frames.push(cb)));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const { rerender } = render(<FleetMap vehicles={[truck()]} selectedId={null} onSelect={vi.fn()} />);
+  const marker = await screen.findByRole("button", { name: /^CAM-01/ });
+  rerender(<FleetMap vehicles={[truck({ latitude: 10.2, longitude: -12.8 })]} selectedId={null} onSelect={vi.fn()} />);
+  expect(calls.positions.get(marker)).toEqual([-12.9, 10.1]);
+  expect(frames.length).toBeGreaterThan(0);
 });

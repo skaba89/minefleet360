@@ -1,10 +1,10 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import type { GpsSignalState } from "../lib/gpsSignal";
 import { createMap, reducedMotion } from "../lib/maplibre";
-import { layoutMarkers, type MarkerBox, type Rect } from "../lib/markerLayout";
+import { CLUSTER_SIZE, layoutMarkers, type MarkerBox, type Rect } from "../lib/markerLayout";
 import { compass } from "../lib/replay";
 import { fleetIconHref, type FleetIconName } from "../lib/vehicleTypeIcon";
 
@@ -71,6 +71,25 @@ function glide(marker: Marker, to: [number, number]) {
   animationFrames.set(marker, requestAnimationFrame(step));
 }
 
+/** Silhouette de l'engin (SVG local, décorative : le libellé accessible nomme déjà l'engin). */
+function typeIconElement(v: MapVehicle): SVGSVGElement {
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("class", "fleet-marker-type-icon");
+  icon.setAttribute("viewBox", "0 0 40 32");
+  icon.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", fleetIconHref(v.typeIcon ?? "fleet"));
+  icon.appendChild(use);
+  return icon;
+}
+
+/** Libellé du bouton de regroupement : nombre d'engins, noms, et part de dernières positions connues (jamais « en direct »). */
+function clusterTitle(members: MapVehicle[]): string {
+  const stale = members.filter((v) => v.state === "offline").length;
+  const staleText = stale > 0 ? ` — dont ${stale} en dernière position connue (signal ancien)` : "";
+  return `${members.length} engins proches : ${members.map((v) => v.label).join(", ")}${staleText}`;
+}
+
 function showHeading(v: MapVehicle): v is MapVehicle & { headingDeg: number } {
   return v.state === "moving" && v.headingDeg != null && Number.isFinite(v.headingDeg);
 }
@@ -121,6 +140,13 @@ export function FleetMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const markers = useRef(new Map<string, { marker: Marker; button: HTMLButtonElement; vehicle: MapVehicle }>());
   const clusterMarkers = useRef(new Map<string, { marker: Marker; button: HTMLButtonElement; ids: string[] }>());
+  /** Regroupement dont la liste est ouverte (identifiants des engins, et bouton auquel rendre le focus). */
+  const [openCluster, setOpenCluster] = useState<{ key: string; ids: string[] } | null>(null);
+  const openClusterRef = useRef(openCluster);
+  openClusterRef.current = openCluster;
+  const clusterListId = useId();
+  const clusterList = useRef<HTMLDivElement>(null);
+  const focusListOnOpen = useRef(false);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
   const relayoutRef = useRef<() => void>(() => {});
@@ -222,13 +248,7 @@ export function FleetMap({
         glide(entry.marker, target);
       }
       setStateClasses(entry.button, ["fleet-marker", `fleet-marker--${v.state}`, ...(v.id === selectedId ? ["fleet-marker--selected"] : [])]);
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      icon.setAttribute("class", "fleet-marker-type-icon");
-      icon.setAttribute("viewBox", "0 0 40 32");
-      icon.setAttribute("aria-hidden", "true");
-      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-      use.setAttribute("href", fleetIconHref(v.typeIcon ?? "fleet"));
-      icon.appendChild(use);
+      const icon = typeIconElement(v);
       const text = document.createElement("span");
       text.className = "fleet-marker-label";
       text.textContent = v.label;
@@ -300,6 +320,12 @@ export function FleetMap({
       const offset = layout.offsets.get(id);
       marker.setOffset(offset ?? [0, 0]);
       button.hidden = clustered.has(id);
+      if (offset || clustered.has(id)) {
+        // Le décalage est calculé sur la mesure : un glissement en cours ferait passer ce marqueur sur ses voisins.
+        // Il saute donc directement sur la position mesurée (jamais sur une position intermédiaire).
+        cancelGlide(marker);
+        marker.setLngLat([vehicle.longitude, vehicle.latitude]);
+      }
       button.classList.toggle("fleet-marker--displaced", offset !== undefined);
       if (offset) {
         const box = boxes.find((b) => b.id === id)!;
@@ -323,13 +349,11 @@ export function FleetMap({
       if (!entry) {
         const button = document.createElement("button");
         button.type = "button";
+        // Le regroupement ouvre (ou ferme) la liste de ses engins, chacun sélectionnable au clavier.
         button.addEventListener("click", () => {
-          const bounds = new maplibregl.LngLatBounds();
-          for (const id of entry!.ids) {
-            const v = markers.current.get(id)?.vehicle;
-            if (v) bounds.extend([v.longitude, v.latitude]);
-          }
-          map.fitBounds(bounds, { padding: 80, maxZoom: map.getMaxZoom(), duration: reducedMotion() ? 0 : 500 });
+          const open = openClusterRef.current?.key === key;
+          focusListOnOpen.current = !open;
+          setOpenCluster(open ? null : { key, ids: entry!.ids });
         });
         entry = { marker: new maplibregl.Marker({ element: button, anchor: "bottom" }).setLngLat([lng, lat]).addTo(map), button, ids: cluster.ids };
         clusterMarkers.current.set(key, entry);
@@ -337,11 +361,20 @@ export function FleetMap({
         entry.marker.setLngLat([lng, lat]);
       }
       const selected = selectedRef.current !== null && cluster.ids.includes(selectedRef.current);
-      setStateClasses(entry.button, ["fleet-marker", "fleet-cluster", ...(selected ? ["fleet-marker--selected"] : [])]);
+      const stale = members.some((v) => v.state === "offline");
+      setStateClasses(entry.button, ["fleet-marker", "fleet-cluster", ...(stale ? ["fleet-cluster--stale"] : []), ...(selected ? ["fleet-marker--selected"] : [])]);
       entry.button.textContent = String(members.length);
-      const label = `${members.length} engins proches : ${members.map((v) => v.label).join(", ")} — zoomer sur ce groupe`;
+      entry.marker.setOffset(cluster.offset ?? [0, 0]);
+      if (cluster.offset) {
+        // Bouton déplacé (bouton de zoom, bord) : un trait le relie au centre du groupe, comme un marqueur écarté.
+        const shown = map.unproject([cluster.x + cluster.offset[0], cluster.y + cluster.offset[1] - CLUSTER_SIZE / 2]);
+        leaders.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[lng, lat], [shown.lng, shown.lat]] } });
+      }
+      const label = `${clusterTitle(members)} — afficher la liste`;
       entry.button.title = label;
       entry.button.setAttribute("aria-label", label);
+      entry.button.setAttribute("aria-expanded", String(openClusterRef.current?.key === key));
+      entry.button.setAttribute("aria-controls", clusterListId);
     }
     for (const [key, entry] of clusterMarkers.current) {
       if (!kept.has(key)) {
@@ -352,6 +385,42 @@ export function FleetMap({
     (map.getSource("marker-leaders") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: leaders });
     setSpread(layout.offsets.size > 0 || layout.clusters.length > 0);
   };
+
+  // Liste ouverte : aria-expanded suit, le focus entre dans la liste à l'ouverture.
+  useEffect(() => {
+    for (const [key, { button }] of clusterMarkers.current) button.setAttribute("aria-expanded", String(openCluster?.key === key));
+    if (openCluster && focusListOnOpen.current) {
+      focusListOnOpen.current = false;
+      clusterList.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    }
+  }, [openCluster]);
+
+  const openMembers = openCluster ? openCluster.ids.map((id) => vehicles.find((v) => v.id === id && validPosition(v))).filter((v): v is MapVehicle => v !== undefined) : [];
+  // Plus aucun engin du groupe n'est transmis : la liste se ferme.
+  useEffect(() => {
+    if (openCluster && openMembers.length === 0) setOpenCluster(null);
+  }, [openCluster, openMembers.length]);
+
+  function closeClusterList() {
+    const key = openCluster?.key;
+    setOpenCluster(null);
+    if (key) clusterMarkers.current.get(key)?.button.focus();
+  }
+
+  function onClusterListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeClusterList();
+    }
+  }
+
+  function zoomOnOpenCluster() {
+    const map = mapRef.current;
+    if (!map || openMembers.length === 0) return;
+    const bounds = new maplibregl.LngLatBounds();
+    for (const v of openMembers) bounds.extend([v.longitude, v.latitude]);
+    map.fitBounds(bounds, { padding: 80, maxZoom: map.getMaxZoom(), duration: reducedMotion() ? 0 : 500 });
+  }
 
   useEffect(() => {
     const map = mapRef.current;
@@ -426,10 +495,37 @@ export function FleetMap({
       ) : (
         <div ref={container} className="fleet-map-canvas" data-testid="fleet-map" />
       )}
+      {openCluster && openMembers.length > 0 && !failure && (
+        <div ref={clusterList} id={clusterListId} role="region" aria-label={clusterTitle(openMembers)} className="fleet-cluster-list" onKeyDown={onClusterListKeyDown}>
+          <p className="fleet-cluster-list-title"><strong>{openMembers.length} engins proches</strong> · positions mesurées, signal ancien signalé</p>
+          <ul>
+            {openMembers.map((v) => (
+              <li key={v.id}>
+                <button
+                  type="button"
+                  className={`fleet-cluster-item fleet-cluster-item--${v.state}`}
+                  aria-label={markerTitle(v)}
+                  aria-pressed={v.id === selectedId}
+                  onClick={() => onSelect(v.id)}
+                >
+                  <svg className="fleet-marker-type-icon" viewBox="0 0 40 32" aria-hidden="true"><use href={fleetIconHref(v.typeIcon ?? "fleet")} /></svg>
+                  <span><strong>{v.label}</strong> · {v.stateLabel} · {v.speedText}<br /><span className="small">position mesurée {v.recordedText}</span></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="fleet-cluster-list-actions">
+            {mapRef.current && mapRef.current.getZoom() < mapRef.current.getMaxZoom() - 0.5 && (
+              <button type="button" onClick={zoomOnOpenCluster}>Zoomer sur ce groupe</button>
+            )}
+            <button type="button" onClick={closeClusterList}>Fermer la liste</button>
+          </div>
+        </div>
+      )}
       {spread && !failure && (
         <p className="muted small">
           Engins proches : écartés pour rester sélectionnables (un trait relie chacun à sa position mesurée) ou
-          regroupés avec leur nombre (cliquer pour zoomer). Les positions affichées en liste sont les positions mesurées.
+          regroupés avec leur nombre (cliquer pour afficher la liste de ces engins). Les positions affichées en liste sont les positions mesurées.
         </p>
       )}
       {withBasemap === false && !failure && (

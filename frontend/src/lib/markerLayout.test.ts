@@ -14,7 +14,9 @@ function shownRects(boxes: MarkerBox[], layout: ReturnType<typeof layoutMarkers>
       return { id: b.id, left: b.x + dx - b.width / 2, right: b.x + dx + b.width / 2, top: b.y + dy - b.height, bottom: b.y + dy };
     });
   for (const c of layout.clusters) {
-    rects.push({ id: c.ids.join("+"), left: c.x - CLUSTER_SIZE / 2, right: c.x + CLUSTER_SIZE / 2, top: c.y - CLUSTER_SIZE, bottom: c.y });
+    // Bouton de regroupement tel qu'affiché : point d'ancrage moyen plus son éventuel décalage d'affichage.
+    const [dx, dy] = c.offset ?? [0, 0];
+    rects.push({ id: c.ids.join("+"), left: c.x + dx - CLUSTER_SIZE / 2, right: c.x + dx + CLUSTER_SIZE / 2, top: c.y + dy - CLUSTER_SIZE, bottom: c.y + dy });
   }
   return rects;
 }
@@ -112,4 +114,57 @@ it("regroupe plutôt qu'écarter quand le cadre est trop petit pour séparer les
   const layout = layoutMarkers(boxes, { allowClusters: true, bounds });
   expect(layout.clusters).toEqual([{ ids: ["a", "b"], x: 30, y: 46 }]);
   expect(layout.offsets.size).toBe(0);
+});
+
+it("P8-07 : ne laisse jamais le bouton de regroupement sous les boutons de zoom ni hors du cadre", () => {
+  const bounds = { left: 0, top: 0, right: 374, bottom: 320 };
+  const zoomButtons = { left: 335, top: 10, right: 364, bottom: 70 };
+  const boxes = Array.from({ length: 10 }, (_, i) => box(`e${i}`, 355 + (i % 3), 60));
+  const layout = layoutMarkers(boxes, { allowClusters: true, bounds, obstacles: [zoomButtons] });
+  expect(layout.clusters).toHaveLength(1);
+  const rects = shownRects(boxes, layout);
+  expect(overlapping(rects)).toEqual([]);
+  for (const r of rects) {
+    expect(r.left < zoomButtons.right && zoomButtons.left < r.right && r.top < zoomButtons.bottom && zoomButtons.top < r.bottom).toBe(false);
+    expect(r.left).toBeGreaterThanOrEqual(0);
+    expect(r.right).toBeLessThanOrEqual(374);
+    expect(r.top).toBeGreaterThanOrEqual(0);
+  }
+});
+
+it("P8-07 : au zoom maximal, des engins impossibles à écarter dans le cadre sont regroupés plutôt que superposés", () => {
+  const bounds = { left: 0, top: 0, right: 374, bottom: 320 };
+  const zoomButtons = { left: 335, top: 10, right: 364, bottom: 70 };
+  // Aire de chargement dans le coin, sous les boutons de zoom, en écran étroit (390 px).
+  for (const n of [2, 7, 10, 13]) {
+    const boxes = Array.from({ length: n }, (_, i) => box(`e${String(i).padStart(2, "0")}`, 350 + (i % 4) * 5, 50 + (i % 3) * 6));
+    const layout = layoutMarkers(boxes, { allowClusters: false, bounds, obstacles: [zoomButtons] });
+    const rects = shownRects(boxes, layout);
+    expect(overlapping(rects)).toEqual([]);
+    for (const r of rects) {
+      expect(r.left < zoomButtons.right && zoomButtons.left < r.right && r.top < zoomButtons.bottom && zoomButtons.top < r.bottom).toBe(false);
+    }
+  }
+});
+
+it("P8-07 : sur un cadre aléatoire (390 et 1440 px), aucune cible ne reste recouverte ni sous les boutons de zoom", () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let t = 0; t < 600; t++) {
+    const width = random() < 0.5 ? 374 : 1424;
+    const height = random() < 0.5 ? 320 : 600;
+    const bounds = { left: 0, top: 0, right: width, bottom: height };
+    const zoomButtons = { left: width - 39, top: 10, right: width - 10, bottom: 70 };
+    const n = 2 + Math.floor(random() * 12);
+    const cx = random() * width;
+    const cy = 44 + random() * (height - 44);
+    const spread = random() < 0.5 ? 24 : 150;
+    const boxes = Array.from({ length: n }, (_, i) => box(`v${i}`, cx + (random() - 0.5) * spread, cy + (random() - 0.5) * spread, random() < 0.8 ? 48 : 110));
+    const layout = layoutMarkers(boxes, { allowClusters: random() < 0.7, bounds, obstacles: [zoomButtons] });
+    const rects = shownRects(boxes, layout);
+    expect(overlapping(rects), `tirage ${t}`).toEqual([]);
+    for (const r of rects) {
+      expect(r.left < zoomButtons.right && zoomButtons.left < r.right && r.top < zoomButtons.bottom && zoomButtons.top < r.bottom, `tirage ${t}`).toBe(false);
+    }
+  }
 });
