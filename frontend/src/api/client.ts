@@ -135,12 +135,13 @@ export function lastRefreshFailedOffline(): boolean {
 
 export function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
+    const startedAt = Date.now();
     try {
       const response = await fetch(`${API_PREFIX}/auth/refresh`, {
         method: "POST",
         credentials: "same-origin",
       });
-      markServerResponse();
+      markServerResponse(startedAt);
       lastRefreshNetworkFailure = false;
       if (!response.ok) {
         accessToken = null;
@@ -196,6 +197,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
   if (options.ifMatch) headers["If-Match"] = options.ifMatch;
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
   let response: Response;
+  const startedAt = Date.now();
   try {
     response = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET",
@@ -212,7 +214,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       request_id: null,
     });
   }
-  markServerResponse();
+  markServerResponse(startedAt);
   if (response.status === 401 && !retried && !path.startsWith("/auth/")) {
     // Le rejeu revérifie `asUser` : une saisie ne repart jamais sous un autre compte.
     if (await renewSameAccount(sentWith)) return request<T>(path, options, true);
@@ -237,6 +239,7 @@ export async function binaryRequest(
   if (options.contentType) headers["Content-Type"] = options.contentType;
   if (options.filename) headers["X-Filename"] = options.filename;
   let response: Response;
+  const startedAt = Date.now();
   try {
     response = await fetch(`${API_PREFIX}${path}`, {
       method: options.method ?? "GET",
@@ -253,7 +256,7 @@ export async function binaryRequest(
       request_id: null,
     });
   }
-  markServerResponse();
+  markServerResponse(startedAt);
   if (response.status === 401 && !retried) {
     if (await renewSameAccount(sentWith)) return binaryRequest(path, options, true);
   }

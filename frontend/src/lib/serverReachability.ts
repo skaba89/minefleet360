@@ -8,7 +8,7 @@
  */
 type Listener = () => void;
 
-let lastResponseAt = 0;
+let lastResponseAt = 0; // départ de la plus récente requête ayant reçu une réponse
 let lastOfflineEventAt = 0; // dernière coupure : événement « offline » ou requête échouée faute de réseau
 const listeners = new Set<Listener>();
 
@@ -16,11 +16,16 @@ function notify(): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** Appelé par le client API pour toute réponse HTTP reçue, quel que soit son statut. */
-export function markServerResponse(now = Date.now()): void {
+/**
+ * Appelé par le client API pour toute réponse HTTP reçue, quel que soit son statut, avec l'heure de DÉPART de la
+ * requête : une réponse à une requête partie avant une coupure (encore en vol au moment de la coupure) ne prouve pas
+ * que le réseau est revenu.
+ */
+export function markServerResponse(requestStartedAt = Date.now()): void {
+  if (requestStartedAt <= lastResponseAt) return;
   const wasReachable = serverRecentlyReachable();
-  lastResponseAt = now;
-  if (!wasReachable) notify();
+  lastResponseAt = requestStartedAt;
+  if (!wasReachable && serverRecentlyReachable()) notify();
 }
 
 /**
@@ -32,7 +37,7 @@ export function markNetworkFailure(now = Date.now()): void {
   notify();
 }
 
-/** Vrai si une réponse du serveur est arrivée depuis la dernière coupure annoncée. */
+/** Vrai si une requête partie après la dernière coupure a reçu une réponse du serveur. */
 export function serverRecentlyReachable(): boolean {
   return lastResponseAt > 0 && lastResponseAt > lastOfflineEventAt;
 }

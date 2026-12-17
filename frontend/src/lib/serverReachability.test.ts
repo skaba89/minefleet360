@@ -59,3 +59,13 @@ it("prévient les écouteurs au passage à joignable et à chaque coupure, une s
   markServerResponse(3_000);
   expect(listener).toHaveBeenCalledTimes(2);
 });
+
+it("une réponse à une requête partie avant la coupure ne prouve pas le retour du réseau", () => {
+  browserOnline = false;
+  markNetworkFailure(2_000);
+  markServerResponse(1_500); // requête partie avant la coupure, réponse arrivée après
+  expect(serverRecentlyReachable()).toBe(false);
+  expect(isOnline()).toBe(false);
+  markServerResponse(2_500);
+  expect(isOnline()).toBe(true);
+});
