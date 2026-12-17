@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from app.core.security import CompositeToken
 from app.core.tenancy import set_tenant_context
 from app.fleet.gps_authenticated_device import resolve_authenticated_gps_device
 from app.fleet.gps_binding_models import FleetGpsDeviceBinding
+from app.fleet.gps_gateway_contract import GpsDeviceMessage
 from app.fleet.gps_gateway_ingestion import TrustedGatewayContext
 from app.fleet.gps_notifications import notify_gps_position
 from app.fleet.gps_payload_ingestion import (
@@ -17,6 +18,7 @@ from app.fleet.gps_payload_ingestion import (
     decode_gps_telemetry,
 )
 from app.fleet.models import Vehicle
+from app.ingestion.journal import IngestionTrace, bytes_digest, canonical_digest
 from app.organization.models import Tenant
 
 
@@ -27,6 +29,22 @@ def check_source_rate(now: datetime) -> None:
     if limiter.is_blocked(key, now):
         raise AppError("RATE_LIMITED", headers={"Retry-After": "60"})
     limiter.record_failure(key, now)
+
+
+def _message_digest(message: GpsDeviceMessage) -> str:
+    """Empreinte du message décodé (contenu normalisé) : un rejeu identique a la même empreinte."""
+    return canonical_digest(
+        {
+            "device_id": message.device_id,
+            "sequence": message.sequence,
+            "recorded_at": message.recorded_at.astimezone(UTC).isoformat(),
+            "latitude": message.latitude,
+            "longitude": message.longitude,
+            "speed_kmh": message.speed_kmh,
+            "accuracy_m": message.accuracy_m,
+            "heading_deg": message.heading_deg,
+        }
+    )
 
 
 def ingest_tracker(db: Session, credential: CompositeToken, payload: bytes, now: datetime) -> None:
@@ -92,8 +110,28 @@ def ingest_tracker(db: Session, credential: CompositeToken, payload: bytes, now:
     if device_limiter.is_blocked(key, now):
         raise AppError("RATE_LIMITED", headers={"Retry-After": "60"})
     device_limiter.record_failure(key, now)
-    message = decode_gps_telemetry(payload)
+    # Journal d'ingestion (0113) : seulement après authentification et limite de débit, jamais avant.
+    trace = IngestionTrace(
+        flow="GPS_TRACKER",
+        tenant_id=trusted.tenant_id,
+        received_at=now,
+        payload_digest=bytes_digest(bytes(payload)),
+        site_id=trusted.site_id,
+        source_ref=credential.record_id,
+        device_ref=binding.device_id,
+    )
+    try:
+        message = decode_gps_telemetry(payload)
+    except AppError:
+        trace.outcome("REJECTED", "CONTRACT_INVALID")
+        trace.write_detached()
+        raise
+    trace.payload_digest = _message_digest(message)
+    trace.source_recorded_at = message.recorded_at
+    trace.dedup_key = f"seq:{message.sequence}"
     if message.device_id != binding.device_id:
+        trace.outcome("REJECTED", "DEVICE_MISMATCH")
+        trace.write_detached()
         raise AppError("AUTH_REQUIRED")
     accepted = accept_gps_telemetry_payload(
         db,
@@ -101,8 +139,13 @@ def ingest_tracker(db: Session, credential: CompositeToken, payload: bytes, now:
         payload=bytes(payload),
         supplied_secret=credential.secret,
         received_at=now,
+        trace=trace,
     )
     if not accepted:
+        # La requête annule sa transaction (409) : la trace du refus est écrite à part.
+        trace.write_detached()
         raise AppError("CONFLICT", message_fr="Message GPS refusé, ancien ou déjà reçu.")
+    # Acceptation : même transaction que la position, validée ou annulée avec elle.
+    trace.write(db)
     notify_gps_position(db, trusted.tenant_id)
     db.commit()

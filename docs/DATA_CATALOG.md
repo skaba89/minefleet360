@@ -2,7 +2,7 @@
 
 > Généré par `scripts/gen_data_catalog.py` (base et `docs/data_catalog.yaml`). Ne pas modifier.
 
-121 tables : 113 isolées par société (RLS forcée), 8 communes, 39 protégées contre la modification par un trigger.
+122 tables : 114 isolées par société (RLS forcée), 8 communes, 41 protégées contre la modification par un trigger.
 
 Ce classement est technique. Il ne vaut pas avis juridique : la revue par un juriste reste à faire.
 
@@ -11,6 +11,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 - Positions GPS (`fleet_gps_position`) : 180 jours par défaut (`MF_GPS_RETENTION_DAYS`), seulement quand `minefleet purge-gps --apply` est exécutée.
 - Positions GPS en quarantaine (`fleet_gps_quarantined_position`) et positions des alertes (`gps_alert`) : **aucune purge**. Elles survivent à la purge des positions.
 - Comptes et conducteurs : une colonne `anonymized_at` existe, mais **aucune fonction ne l'alimente** : rien n'est anonymisé aujourd'hui.
+- Journal d'ingestion machine (`ingestion_journal`) : **aucune purge**, ajout seul (trigger) ; ni coordonnées ni corps de message, seulement identifiants, horodatages, issue, motif et empreinte. Il survit à la purge des positions.
 - Journal d'audit, adresses IP comprises : aucune purge ; la modification est bloquée par conception.
 - Autres tables : aucune purge automatique. Les durées restent à fixer avec un juriste.
 
@@ -262,7 +263,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 | `iot_manufacturer` | oui | non | — |
 | `iot_sensor` | oui | non | — |
 | `iot_wheel_binding` | oui | non | `created_by`, `closed_by` |
-| `iot_wheel_measurement` | oui | non | — |
+| `iot_wheel_measurement` | oui | oui | — |
 | `iot_wheel_review_decision` | oui | oui | `assignee_user_id`, `actor_user_id` |
 | `iot_wheel_review_event` | oui | oui | — |
 
@@ -301,6 +302,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 |---|---|---|---|
 | `data_quality_result` | oui | oui | — |
 | `data_quality_run` | oui | oui | `requested_by` |
+| `ingestion_journal` | oui | oui | — |
 
 ### Objectifs par site
 

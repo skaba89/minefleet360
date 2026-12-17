@@ -16,6 +16,7 @@ from app.fleet.gps_payload_adapters import (
     GPS_PAYLOAD_ADAPTERS,
     MAX_GPS_PAYLOAD_BYTES,
 )
+from app.ingestion.journal import IngestionTrace
 
 __all__ = ["MAX_GPS_PAYLOAD_BYTES", "accept_gps_telemetry_payload", "decode_gps_telemetry"]
 
@@ -37,6 +38,7 @@ def accept_gps_telemetry_payload(
     supplied_secret: str,
     received_at: datetime,
     adapter_id: str = DEFAULT_GPS_ADAPTER_ID,
+    trace: IngestionTrace | None = None,
 ) -> bool:
     """Décoder puis authentifier le traceur et stocker atomiquement.
 
@@ -54,4 +56,5 @@ def accept_gps_telemetry_payload(
         message=message,
         supplied_secret=supplied_secret,
         received_at=received_at,
+        trace=trace,
     )
