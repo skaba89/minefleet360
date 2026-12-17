@@ -159,6 +159,17 @@ graphique), administration des utilisateurs, ordre de travail (fiche), **fenêtr
 local fictif conservé sur l'appareil, réseau coupé : bandeau hors ligne et fenêtre modale ; rien n'est envoyé au
 serveur). 15 écrans × 5 largeurs = 75 captures.
 
+### Défaut révélé par la galerie sombre et corrigé (thème clair et sombre)
+
+Première exécution CI (run 50145048088, tête `95147002`) : à 1024 px, la galerie sombre a bloqué 7,5 min sur le clic
+« Se déconnecter » de l'écran « fenêtre de déconnexion ». Cause, visible sur la capture `fiche-ordre-travail-sombre-1024`
+: entre 901 et 1180 px, la barre du haut passe sur deux lignes (correction P8-18 précédente) mais sa rangée de grille
+restait fixée à 66 px ; la 2e ligne (« Sécurité », « Mes sessions », « Se déconnecter ») débordait sous le contenu, qui
+interceptait le clic. Ce défaut existait aussi en thème clair (la galerie claire vérifie la visibilité du bouton, pas
+le clic). Correction : `grid-template-rows:minmax(66px,auto) …` dans cette seule plage ; hauteur inchangée quand la
+barre tient sur une ligne. C'est le **seul** changement de rendu du thème clair de ce lot, et il corrige un défaut.
+Les actions de l'écran ont désormais un délai de 10 s (échec lisible au lieu d'un blocage).
+
 ### Limites
 
 - **Fond de carte MapLibre clair** : le fond auto-hébergé n'a pas de style sombre validé. Dans la carte, marqueurs,

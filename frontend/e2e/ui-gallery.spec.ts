@@ -252,12 +252,13 @@ const DARK_PAGES: readonly GalleryItem[] = [
     role: "OPS_MANAGER", workspace: DETAIL_WORKSPACE, slug: "dialogue-deconnexion-hors-ligne", route: "/atelier",
     label: "Fenêtre de déconnexion — hors ligne, brouillon local", detail: new RegExp(`^/atelier/${UUID}$`), offline: true,
     prepare: async (page) => {
-      await page.getByLabel("Note brouillon", { exact: true }).fill("Note fictive de galerie, conservée sur l'appareil.");
-      await page.getByRole("button", { name: "Conserver sur cet appareil" }).click();
+      await page.getByLabel("Note brouillon", { exact: true }).fill("Note fictive de galerie, conservée sur l'appareil.", { timeout: 10_000 });
+      await page.getByRole("button", { name: "Conserver sur cet appareil" }).click({ timeout: 10_000 });
       await expect(page.getByRole("button", { name: "Supprimer ce brouillon" }).first()).toBeVisible();
       await page.context().setOffline(true);
       await expect(page.locator(".offline-notice")).toBeVisible();
-      await page.getByRole("button", { name: "Se déconnecter" }).click();
+      // Délai explicite : un bouton recouvert échoue en 10 s au lieu de bloquer la galerie jusqu'au délai du test.
+      await page.getByRole("button", { name: "Se déconnecter" }).click({ timeout: 10_000 });
       const dialog = page.getByRole("alertdialog", { name: "Se déconnecter de cet appareil ?" });
       await expect(dialog).toBeVisible();
       await expect(dialog).toContainText("brouillon");

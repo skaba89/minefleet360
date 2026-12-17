@@ -311,6 +311,9 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 /* P8-18 (audit 5 largeurs) : de 901 à 1180 px, la barre supérieure débordait de 3 px et coupait « Se déconnecter »
    (galerie à 1024 px) ; elle passe à la ligne au lieu de déborder, liens du compte sur une seule ligne. */
 @media (min-width:901px) and (max-width:1180px) {
+  /* P8-18 thème sombre (galerie à 1024 px) : la 2e ligne de la barre débordait de sa rangée fixe de 66 px et
+     « Se déconnecter » était recouvert par le contenu (clic intercepté). La rangée grandit avec la barre. */
+  .shell { grid-template-rows:minmax(66px,auto) minmax(0,1fr); }
   .shell .topbar { flex-wrap:wrap; row-gap:.5rem; }
   .shell .user { margin-left:auto; }
   .shell .user a,.shell .user button { white-space:nowrap; }
