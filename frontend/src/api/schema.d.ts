@@ -3326,7 +3326,9 @@ export interface paths {
         };
         /**
          * Site Dispatch Suggestions
-         * @description Suggestions d'affectation à valider par un humain (P8-13) : lecture seule, rien n'est créé.
+         * @description Suggestions d'affectation classées, à valider par un humain (P8-13, P9-14) : rien n'est créé.
+         *
+         *     `payload_kg` (facultatif) : charge prévue, comparée à la capacité nominale de chaque engin.
          */
         get: operations["site_dispatch_suggestions_api_v1_sites__site_id__dispatch_suggestions_get"];
         put?: never;
@@ -6107,10 +6109,23 @@ export interface components {
         };
         /** DispatchSuggestion */
         DispatchSuggestion: {
+            /** Baseline Rank */
+            baseline_rank: number;
+            /**
+             * Capacity
+             * @enum {string}
+             */
+            capacity: "SUFFICIENT" | "INSUFFICIENT" | "UNKNOWN" | "NOT_REQUESTED";
             /** Constraints Met */
             constraints_met: string[];
             /** Constraints Not Evaluated */
             constraints_not_evaluated: string[];
+            /** Criteria */
+            criteria: components["schemas"]["SuggestionCriterion"][];
+            /** Distance M */
+            distance_m: number | null;
+            /** Distance Unavailable Reason */
+            distance_unavailable_reason: string | null;
             /**
              * Driver Id
              * Format: uuid
@@ -6118,10 +6133,23 @@ export interface components {
             driver_id: string;
             /** Eta Seconds */
             eta_seconds?: null;
+            /**
+             * Eta Unavailable Reason
+             * @default Aucun calculateur d'itinéraire fiable n'est branché ; une distance à vol d'oiseau ou une vitesse instantanée ne donnent pas un temps de trajet fiable
+             */
+            eta_unavailable_reason: string;
+            /** Fleet Number */
+            fleet_number: string;
+            /** Gps Age Seconds */
+            gps_age_seconds: number | null;
             /** Rank */
-            rank?: null;
+            rank: number;
+            /** Rated Payload Kg */
+            rated_payload_kg: number | null;
             /** Reasons */
             reasons: string[];
+            /** Recent Missions */
+            recent_missions: number;
             /**
              * Requires Human Validation
              * @default true
@@ -6141,11 +6169,13 @@ export interface components {
         };
         /** DispatchSuggestionsOut */
         DispatchSuggestionsOut: {
-            /**
-             * Baseline Comparison
-             * @default Comparaison à une stratégie de référence (ordre d'arrivée) non calculée : aucun gain n'est annoncé.
-             */
+            /** Baseline Comparison */
             baseline_comparison: string;
+            /**
+             * Baseline Strategy
+             * @default Stratégie de référence : premier engin disponible par numéro de parc
+             */
+            baseline_strategy: string;
             /** Excluded */
             excluded: components["schemas"]["DispatchExclusion"][];
             /**
@@ -6158,9 +6188,11 @@ export interface components {
              * @default Suggestion à valider par un humain : aucune affectation ni mission n'est créée
              */
             notice: string;
+            /** Payload Kg */
+            payload_kg: number | null;
             /**
              * Ranking
-             * @default Aucun classement : aucun calculateur d'itinéraire fiable n'est branché. L'ordre affiché (identifiant d'affectation) ne traduit aucune priorité.
+             * @default Classement déterministe, sans affectation automatique : capacité nominale suffisante (si une charge prévue est saisie), puis distance à vol d'oiseau depuis la dernière position GPS fraîche (distance inconnue en dernier), puis moins de missions récentes, puis numéro de parc. Le temps de trajet n'est pas estimé.
              */
             ranking: string;
             /**
@@ -11978,6 +12010,25 @@ export interface components {
             tenant_id: string;
             /** Trial Ends At */
             trial_ends_at: string | null;
+        };
+        /**
+         * SuggestionCriterion
+         * @description Un critère du calcul : vérifié ou non, utilisé ou non pour le classement, avec sa valeur.
+         */
+        SuggestionCriterion: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "ELIGIBILITY" | "CAPACITY" | "DISTANCE" | "RECENT_WORKLOAD" | "FLEET_NUMBER" | "TRAVEL_TIME" | "IDLE_TIME";
+            /** Label */
+            label: string;
+            /** Used For Ranking */
+            used_for_ranking: boolean;
+            /** Value */
+            value: string | null;
+            /** Verified */
+            verified: boolean;
         };
         /** SupplierCreate */
         SupplierCreate: {
@@ -22097,7 +22148,9 @@ export interface operations {
     };
     site_dispatch_suggestions_api_v1_sites__site_id__dispatch_suggestions_get: {
         parameters: {
-            query?: never;
+            query?: {
+                payload_kg?: number | null;
+            };
             header?: {
                 authorization?: string | null;
             };

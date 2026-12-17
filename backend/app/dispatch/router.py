@@ -167,9 +167,13 @@ def billable_contracts(
 def site_dispatch_suggestions(
     site_id: uuid.UUID,
     auth: Annotated[Authorized, Depends(Require("dispatch.mission.create"))],
+    payload_kg: Annotated[int | None, Query(ge=1, le=1_000_000)] = None,
 ) -> DispatchSuggestionsOut:
-    """Suggestions d'affectation à valider par un humain (P8-13) : lecture seule, rien n'est créé."""
-    return dispatch_suggestions(auth, site_id)
+    """Suggestions d'affectation classées, à valider par un humain (P8-13, P9-14) : rien n'est créé.
+
+    `payload_kg` (facultatif) : charge prévue, comparée à la capacité nominale de chaque engin.
+    """
+    return dispatch_suggestions(auth, site_id, payload_kg)
 
 
 @router.post("/missions/{mission_id}/events", response_model=MissionOut, response_model_exclude_unset=True)
