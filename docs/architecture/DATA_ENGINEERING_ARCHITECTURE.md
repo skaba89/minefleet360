@@ -262,7 +262,7 @@ flowchart LR
 | Versionnement des référentiels (type SCD2) | ABSENT | `row_version` sert la concurrence optimiste, pas l'historique. Exceptions : révisions du réseau minier (`mining_route_revision`), tarifs et budgets en ajout seul. |
 | Purge GPS | PARTIEL | `minefleet purge-gps [--days N] [--apply]` (`app/cli.py::purge_gps`) appelle `app.purge_gps_positions` (0056). **Aucun timer** ne la lance (`infra/deploy/systemd/` : 5 timers, aucun pour la purge). La fonction supprime tous les tenants en une seule transaction, après `ALTER TABLE … NO FORCE ROW LEVEL SECURITY` (verrou exclusif sur la table pendant la purge) ; aucune écriture dans `audit_event` trouvée. Durée de 180 jours non approuvée. |
 | Purge quarantaine, alertes, mesures TPMS, clés de rejeu | ABSENT | Voir `DATA_CATALOG.md`. Simulation en lecture seule disponible : `minefleet retention-simulate` (`app/governance/retention.py`, `tests/test_retention_simulation.py`). |
-| Partitions d'audit | PARTIEL | `app.ensure_audit_partitions(12)` appelée **une fois** par la migration 0004 ; aucune commande ni timer ne la rappelle ; aucune alerte sur `audit_event_default` non vide. Écart déjà relevé (`docs/audit/AUDIT_DATABASE.md`, DB-03). À l'horizon de 12 mois après la migration, l'audit tombera dans la partition par défaut. |
+| Partitions d'audit | PARTIEL | `minefleet audit ensure-partitions` (rôle propriétaire, réutilise `app.ensure_audit_partitions` de 0004) et `minefleet audit check-partitions` (lecture seule : partition par défaut vide, couverture ≥ M mois) ; unités `minefleet-audit-partitions.{service,timer}` mensuelles fournies **non activées** (`docs/ops/RUNBOOK_RESILIENCE.md` §8). Reste : activation sur serveur, procédure de redistribution de la partition par défaut (DB-03). |
 
 ---
 

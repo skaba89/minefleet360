@@ -1,0 +1,23 @@
+[Unit]
+Description=MineFleet 360 monthly audit log partitions maintenance (idempotent, schema owner) and check
+Documentation=file:/opt/minefleet/docs/ops/RUNBOOK_RESILIENCE.md
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# P8-04 tranche 1 (DB-03). NON activé par défaut : installation décrite dans docs/ops/RUNBOOK_RESILIENCE.md §8.
+# 1) Création des partitions mensuelles manquantes jusqu'à 12 mois (rôle propriétaire mf_owner, service compose
+#    « migrate », image de la release lue dans le reçu) ; n'altère ni ne supprime aucune partition existante.
+# 2) Vérification en lecture seule (rôle mf_app) : partition par défaut vide, couverture d'au moins 3 mois.
+# Un échec de l'une ou l'autre met l'unité en échec, signalé par probe-scheduled-jobs.sh (alert-state.py).
+WorkingDirectory=/opt/minefleet/infra/deploy
+ExecStart=/usr/bin/bash /opt/minefleet/infra/deploy/run-scheduled-job.sh audit-ensure-partitions
+ExecStart=/usr/bin/bash /opt/minefleet/infra/deploy/run-scheduled-job.sh audit-check-partitions
+# Marqueur de réussite (ExecStartPost ne s'exécute que si toutes les commandes ExecStart ont réussi).
+StateDirectory=minefleet-jobs
+StateDirectoryMode=0755
+ExecStartPost=/usr/bin/touch /var/lib/minefleet-jobs/%N.success
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=900

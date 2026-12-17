@@ -1,0 +1,11 @@
+[Unit]
+Description=Maintain MineFleet 360 audit log monthly partitions (1st of each month, 04:15 server time)
+
+[Timer]
+OnCalendar=*-*-01 04:15:00
+Persistent=true
+RandomizedDelaySec=600
+Unit=minefleet-audit-partitions.service
+
+[Install]
+WantedBy=timers.target

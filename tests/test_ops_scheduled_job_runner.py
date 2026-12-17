@@ -106,6 +106,24 @@ class ScheduledJobRunnerTests(unittest.TestCase):
         self.assertIn(f"MF_API_IMAGE={API_IMAGE}", release_env)
         self.assertNotIn("PASSWORD", release_env)
 
+    def test_audit_partition_jobs_use_owner_only_for_creation(self) -> None:
+        # P8-04 (DB-03) : création par le service « migrate » (propriétaire du schéma, comme les
+        # migrations), vérification par « api » (rôle applicatif, lecture seule) ; même image déployée.
+        result, docker_log, release_env = self.run_job("audit-ensure-partitions")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = docker_log.splitlines()
+        self.assertEqual(lines[0], f"image inspect {API_IMAGE}")
+        self.assertIn(
+            "run --rm --no-deps migrate minefleet audit ensure-partitions --months-ahead 12", lines[1]
+        )
+        self.assertNotIn("PASSWORD", release_env)
+        result, docker_log, _ = self.run_job("audit-check-partitions")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "run --rm --no-deps api minefleet audit check-partitions --min-months 3",
+            docker_log.splitlines()[1],
+        )
+
     def test_absent_deployed_image_refuses_instead_of_building(self) -> None:
         result, docker_log, _ = self.run_job("send-hse-digest", image_present=False)
         self.assertEqual(result.returncode, 2)
@@ -167,6 +185,7 @@ class SystemdUnitsTests(unittest.TestCase):
             "minefleet-preventive-evaluate.service",
             "minefleet-gps-signal-sweep.service",
             "minefleet-notify-deliver.service",
+            "minefleet-audit-partitions.service",
         ):
             with self.subTest(unit=name):
                 body = (SYSTEMD / name).read_text()
@@ -181,11 +200,21 @@ class SystemdUnitsTests(unittest.TestCase):
             "minefleet-preventive-evaluate.service": "evaluate-preventive",
             "minefleet-gps-signal-sweep.service": "sweep-gps-signal",
         }
+        audit = (SYSTEMD / "minefleet-audit-partitions.service").read_text()
+        self.assertIn("run-scheduled-job.sh audit-ensure-partitions", audit)
+        self.assertIn("run-scheduled-job.sh audit-check-partitions", audit)
+        self.assertLess(audit.index("audit-ensure-partitions"), audit.index("audit-check-partitions"))
         for name, job in expected.items():
             with self.subTest(unit=name):
                 self.assertIn(
                     f"run-scheduled-job.sh {job}", (SYSTEMD / name).read_text()
                 )
+
+    def test_audit_partitions_timer_is_monthly(self) -> None:
+        timer = (SYSTEMD / "minefleet-audit-partitions.timer").read_text()
+        self.assertIn("OnCalendar=*-*-01 ", timer)
+        self.assertIn("Persistent=true", timer)
+        self.assertIn("Unit=minefleet-audit-partitions.service", timer)
 
 
 if __name__ == "__main__":
