@@ -5,6 +5,9 @@ indépendant : il ne le remplace pas et ne vaut pas attestation. Rien de ce qui 
 instance réelle (recette, démonstration, production) ; toutes les preuves citées sont des tests automatisés sur
 PostgreSQL jetable, des tests unitaires ou la lecture du code. Données entièrement fictives.
 
+Suite (P11-21, 18-12) : [dossier remis à l'auditeur externe](DOSSIER_AUDIT_EXTERNE.md), qui couvre aussi
+cockpits, rapports, data marts, purges et API analytique.
+
 Documents liés, à lire avec celui-ci : [modèle de menaces](../MENACES_ET_CONTROLES.md),
 [registre des risques ouverts](OPEN_RISKS.md), [matrice RBAC](../MATRICE_RBAC.md),
 [passerelle IA](../AI_GATEWAY.md), [qualité des données](../DATA_QUALITY.md),
