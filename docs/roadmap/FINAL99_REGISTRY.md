@@ -255,8 +255,12 @@ Score officiel : **89/100** depuis le 18-12 (recalcul P9-30 validé par le propr
 Même registre unique. **Baseline du 18-12, 16:50 UTC** : `main` = `07a4f2b8` (#1068, score officiel **89/100** validé
 par le propriétaire) ; `ci`, `e2e-isolation` et `security-static` verts sur `7018ade6` ; un échec isolé de
 `e2e-isolation` sur `42333af0` (parcours démo S9, rattaché à P11-02). Tête Alembic **0116**. Migrations attribuées :
-**0117 à P11-12**, **0118 à P11-23**. Recette `3965c691` (0113) ; candidat de la présentation `0c144291` inchangé,
+**0117 à P11-12**, **0118 à P11-23**, **0119 à P11-09**. Recette `3965c691` (0113) ; candidat de la présentation `0c144291` inchangé,
 repli `00d2534d` ; gel le 19-12. Verdict : NO-GO commercial, GO conditionnel pilote fermé.
+
+**Point du 18-12, fin de journée** : `main` = `497122ba` (#1072), tête Alembic **0119** ; CI de `main` verte sur les trois
+workflows jusqu'à `bb3e190f`. Fusions de la vague : #1069 à #1080 (#1074 fusionnée par le compte propriétaire). Rien
+n'est installé sur la recette (`3965c691`) ni sur la présentation (`0c144291`). Score officiel inchangé : 89/100.
 
 Statuts : NON COMMENCÉ, EN ANALYSE, EN DÉVELOPPEMENT, EN TEST, PR OUVERTE, CI VALIDÉE, FUSIONNÉ, COMPLET CÔTÉ CODE,
 QUALIFIÉ EN RECETTE, QUALIFIÉ TERRAIN, BLOQUÉ. Un code fusionné n'est pas une qualification industrielle.
@@ -264,17 +268,17 @@ QUALIFIÉ EN RECETTE, QUALIFIÉ TERRAIN, BLOQUÉ. Un code fusionné n'est pas un
 | Chantier | Prio. | Statut (18-12) | Branche / PR | Reprend | Preuve / blocage / prochaine action |
 |---|---|---|---|---|---|
 | P11-01 Qualification 89/100 | P0 | FUSIONNÉ | #1068 | P9-30 | 89/100 officiel, verdict inchangé |
-| P11-02 Hors ligne iPhone | P0 | EN ANALYSE | `feature/final99-p11-02-offline-iphone` | P9-02 | piste : refresh concurrent → révocation de session (Android `hse-offline:161`, S9) ; essai physique à refaire par le propriétaire |
+| P11-02 Hors ligne iPhone | P0 | FUSIONNÉ (essai physique à refaire) | #1074, #1076 | P9-02 | 3 défauts prouvés : saisie en ligne gardée en mémoire seulement (cause la plus probable), refresh sans réseau pris pour une session perdue, effacement à la déconnexion non tracé ; écriture préalable dans IndexedDB, refresh sérialisé (Web Locks), journal de l'appareil. S9 : liste des sites lente, envoi bloqué en silence, corrigé (#1076). **Non résolu sur l'appareil** : protocole en 9 étapes (`docs/OFFLINE_FIELD_ACCEPTANCE.md`), sur une recette portant la correction. Reste : compteur, panne, carburant, pesée, mission |
 | P11-03 Offline-first et Android | P0 | BLOQUÉ (appareils) | — | P9-03 | 2 appareils Android et l'iPhone du propriétaire nécessaires ; extension des écritures hors ligne après règles métier |
-| P11-04 Passerelle IA | P1 | EN ANALYSE | `feature/final99-p11-04-gateway-preparation` | P9-10 | préparation sans démarrage ; activation : accord, clé dédiée, instance |
-| P11-05 Copilote IA | P1 | NON COMMENCÉ | — | P9-11 | outils de lecture déterministes possibles avant la passerelle ; explication LLM après activation |
+| P11-04 Passerelle IA | P1 | FUSIONNÉ (préparation), BLOQUÉ (activation) | #1071 | P9-10 | instance `minefleet-ai` prête non démarrée, journal corrélé ; mémoire insuffisante (4,9 Go requis, ~3,8 disponibles), coexistence impossible avec l'IA de la démo GSP : fenêtre après le 26-12, accord requis |
+| P11-05 Copilote IA | P1 | FUSIONNÉ (socle déterministe) | #1079 | P9-11 | 8 questions fermées, chiffres = écrans sources (33 tests), IA `available: false`, contrats : méthode non validée. Reste : écran, IA après P11-04 |
 | P11-06 Centre de commande IA | P1 | BLOQUÉ (P11-04) | — | P9-22 | n'afficher actif que ce qui l'est |
 | P11-07 RAG | P2 | BLOQUÉ (P11-04) | — | P9-19 | — |
 | P11-08 OCR | P2 | BLOQUÉ (P11-04) | — | P9-20 | — |
-| P11-09 Ingestion complète | P1 | NON COMMENCÉ | — | P9-05 | — |
+| P11-09 Ingestion complète | P1 | FUSIONNÉ (tranche saisies terrain) | #1080 | P9-05 | migration 0119 : 6 saisies rejouées journalisées (accepté, doublon, refusé, quarantaine, tardif), réconciliation, rattrapage. Reste : GPS téléphone, missions, saisies sans clé, conservation |
 | P11-10 Pipelines | P1 | NON COMMENCÉ | — | P9-06 | planification : décision |
-| P11-11 Data marts et API analytique | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-11-analytics-api` | P9-07 | API lecture seule, droits par domaine et site |
-| P11-12 Qualité et gouvernance | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-12-retention-purge` | P9-08, P9-09 | 2 xfailed, 3 skipped, défauts de purge ; aucune purge activée |
+| P11-11 Data marts et API analytique | P1 | FUSIONNÉ | #1073 | P9-07 | 4 faits en lecture + CSV journalisé, fraîcheur, provenance, IDOR et inter-sociétés testés. Reste : fait rotations (migration), coûts (méthode), seuil de matérialisation |
+| P11-12 Qualité et gouvernance | P1 | FUSIONNÉ | #1070, #1077 | P9-08, P9-09 | migration 0117 : 2 xfailed levés (purge GPS tracée, quarantaine purgeable), purge réelle qui ignorait les exceptions corrigée ; 0 xfailed ; aucune purge active (durée + approbation exigées). Reste : durées (juriste) |
 | P11-13 Rentabilité | P1 | BLOQUÉ (validation financière) | — | P9-12 | méthode de répartition à approuver |
 | P11-14 Carburant avancé | P2 | NON COMMENCÉ | — | P9-13 | seuils à valider |
 | P11-15 Dispatching | P2 | NON COMMENCÉ | — | P9-14 | itinéraires approuvés absents |
@@ -282,9 +286,9 @@ QUALIFIÉ EN RECETTE, QUALIFIÉ TERRAIN, BLOQUÉ. Un code fusionné n'est pas un
 | P11-17 Traceurs et Smart Wheel | P2 | BLOQUÉ (matériel) | — | P9-16, P9-18 | aucune certification sans matériel |
 | P11-18 Prédictif et MLOps | P3 | BLOQUÉ (données) | — | P9-17 | aucun modèle sans données représentatives |
 | P11-19 Cockpits et rapports | P2 | NON COMMENCÉ | — | P9-21, P9-23 | XLSX/PDF serveur : décision |
-| P11-20 Design premium | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-20-design-residuel` | P9-24 | fond de carte sombre, écran de chargement, nouvelles routes |
-| P11-21 Sécurité et gouvernance IA | P1 | NON COMMENCÉ | — | P9-25 | audit indépendant : décision externe |
+| P11-20 Design premium | P1 | FUSIONNÉ | #1072 | P9-24 | fond de carte sombre (tuiles locales), écran de chargement, pages publiques, cibles tactiles ; galerie 440 écrans, 0 débordement, 0 écart axe. Reste : marqueurs clairs, relecture sur vraies tuiles |
+| P11-21 Sécurité et gouvernance IA | P1 | FUSIONNÉ (preuves), BLOQUÉ (audit indépendant) | #1078 | P9-25 | 17 tests (refus uniformes, CSV, IA sans fuite, CSP, cache) ; aucun défaut ; dossier d'audit externe (audit interne, pas une certification) ; protections GitHub de `main` relevées : 5/9 contrôles requis, contournement administrateur possible (décision) |
 | P11-22 Charge OVH | P1 | BLOQUÉ (accès MFA) | — | P9-26 | autorisation et compte de charge |
-| P11-23 Observabilité et recette | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-23-supervision-moindre-privilege` | P9-28 | rôle de supervision minimal (0118) ; plan de mise à jour 0113 → tête, sans exécution |
+| P11-23 Observabilité et recette | P1 | FUSIONNÉ (non activé) | #1075 | P9-28 | migration 0118 : rôle `mf_monitor` (agrégats seulement, sans super-utilisateur ni BYPASSRLS) ; plan de mise à jour recette 0113 → tête (mesuré < 2 s sur base jetable). Reste : activation, autorisation de la mise à jour |
 | P11-24 Reprise sur second hôte | P1 | BLOQUÉ (second hôte) | — | P9-27 | exercice réel à faire ; CI seulement à ce jour |
 | P11-25 Qualification commerciale | P2 | BLOQUÉ (validations externes) | — | P9-29, P9-30 | tarifs, SLA, juriste, pilote |
