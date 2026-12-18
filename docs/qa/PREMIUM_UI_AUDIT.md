@@ -283,7 +283,7 @@ modifiés. Thème clair des écrans authentifiés inchangé hors cibles tactiles
 
 | Défaut (registre, limites P8-18 et P9-24) | Avant (capture) | Correction | Après (capture) |
 |---|---|---|---|
-| **Fond de carte sombre** : panneau clair dans la page sombre | `gps-sombre-1440`, `gps-zones-sombre-*` : rectangle `#eef1f4` éblouissant | `lib/basemap.ts` : en sombre, **mêmes tuiles locales** (PMTiles auto-hébergées, aucune tuile ni service ajouté) avec la variante de couleurs `dark` déjà livrée par `@protomaps/basemaps` 5.7.2 (mêmes couches, mêmes identifiants) ; fond neutre (pas de fichier de tuiles, carte hors ligne) à la couleur `earth` de cette variante (`#1f1f1f`). `lib/maplibre.ts` : la carte est créée dans le thème courant et repeinte au changement de thème (propriétés de peinture seulement : sources, marqueurs et tracés conservés, carte non recréée) | `gps-sombre-*`, `gps-zones-sombre-*` |
+| **Fond de carte sombre** : panneau clair dans la page sombre | `gps-sombre-1440` : rectangle `#eef1f4` éblouissant | `lib/basemap.ts` : en sombre, **mêmes tuiles locales** (PMTiles auto-hébergées, aucune tuile ni service ajouté) avec la variante de couleurs `dark` déjà livrée par `@protomaps/basemaps` 5.7.2 (mêmes couches, mêmes identifiants) ; fond neutre (pas de fichier de tuiles, carte hors ligne) à la couleur `earth` de cette variante (`#1f1f1f`). `lib/maplibre.ts` : la carte est créée dans le thème courant et repeinte au changement de thème (propriétés de peinture seulement : sources, marqueurs et tracés conservés, carte non recréée) | `gps-sombre-*` (fond neutre sombre : la CI ne sert pas de tuiles ; `gps-zones-sombre-*` n'affiche pas de carte sans zone) |
 | Tracés des cartes (zones, traits des engins écartés, relecture de trajet) écrits en dur pour le fond clair | `#132338` (trait des engins écartés) quasi invisible sur un fond sombre | `MAP_OVERLAY_COLORS` (clair : valeurs historiques ; sombre : jetons du thème sombre), utilisé par `FleetMap`, `GeofenceOverviewMap`, `GeofenceDrawMap`, `TrackReplay` ; contraste ≥ 3:1 de chaque tracé sur chaque surface étendue de la variante sombre (terre, eau, routes, bâtiments, couverts végétaux), vérifié par `basemap.test.ts` | idem |
 | **Écran de chargement** clair (restauration de la session) | « Chargement… » en haut de page, toujours clair | `enterpriseTheme.applyStoredThemeToDocument` appelé par `main.tsx` avant le premier rendu : thème sombre mémorisé (ou « Système » sur un système sombre) posé sur `<html>` ; thème clair : aucun attribut (rendu inchangé). `styles.css` : écran centré, indicateur circulaire aux jetons (`--skeleton`, `--accent`), immobile si l'utilisateur limite les animations | non capturable par la galerie (état transitoire) ; test `enterpriseTheme.test.ts` |
 | **Pages publiques incohérentes** : connexion « nuit minière » sombre, mot de passe oublié / activation / réinitialisation sur fond clair uni | `connexion-1440` puis `mot-de-passe-oublie-1440` | `.login` reçoit les jetons sombres mesurés (bloc P8-18) et la photo de la connexion voilée (`login-mine.webp`, déjà servie), dans les deux thèmes comme la connexion ; carte du formulaire sur la surface sombre | `mot-de-passe-oublie-*`, `mot-de-passe-oublie-sombre-*`, `activation-sans-jeton-*`, `reinitialisation-sans-jeton-*` |
@@ -292,6 +292,18 @@ modifiés. Thème clair des écrans authentifiés inchangé hors cibles tactiles
 | `/rapports` : colonne « Définition » sur une seule ligne (tableau étiré sur plusieurs écrans, défilement interne obligatoire pour lire l'indicateur) | — (route absente de la galerie) | la colonne passe à la ligne (16 à 32 rem) | `rapports-*` |
 | Couverture : `/cockpits` et `/rapports` absents de la galerie ; qualité des données, cockpits, rapports et pages publiques absents de la galerie sombre | — | ajoutés (`ui-gallery.spec.ts`) ; pages publiques sombres : attribut sombre exigé sur `<html>` avant connexion, absent en clair | 440 captures |
 | « Carré sombre près de Sécurité » à 1024 px | — | **déjà fermé par P9-24** (initiale masquée sur la plage du nom) ; contrôle de galerie « pas d'initiale sans le nom » toujours actif | `accueil-1024` |
+
+### Résultats CI P11-20
+
+- Exécution 50344111532 (tête `bca1718d`) : la galerie a bloqué sur `/cockpits` (axe `target-size`, 1024 à 1920 px,
+  clair et sombre), défaut corrigé par le commit suivant (ligne dédiée ci-dessus).
+- Exécution 50350135961 (tête `a1067448`), artefact `ui-gallery-captures` : 440 captures (68 écrans en clair, 20 en
+  sombre, × 5 largeurs), 0 débordement horizontal, 0 écart axe, 0 erreur de console, 0 texte coupé, 0 commande de
+  moins de 44 px aux formats tactiles. Les 9 contrôles de la PR #1072 sont verts sur cette tête.
+- Captures relues : `gps-sombre-1440` (fond neutre sombre au lieu du panneau clair), `mot-de-passe-oublie-1440` et
+  `-390` (photo voilée, carte sombre), `reinitialisation-sans-jeton-768`, `connexion-sombre-1440` (inchangée),
+  `cockpits-1440`, `cockpits-390`, `rapports-1440` (définitions à la ligne, tableau dans la carte),
+  `rapports-sombre-390`, `qualite-donnees-sombre-390`.
 
 ### Contrastes ajoutés
 
