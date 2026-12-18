@@ -6,18 +6,24 @@ After=docker.service
 
 [Service]
 Type=oneshot
-# P9-28. NON activé par défaut : installation sur accord du propriétaire (docs/ops/OBSERVABILITE_SONDES.md §4).
-# Lecture seule : `docker exec -i minefleet-db-1 psql -U postgres` dans une transaction READ ONLY annulée,
-# statement_timeout 20 s. Écrit uniquement /var/lib/minefleet-observability/snapshot.json (0640, groupe de
-# l'identité de surveillance) ; ne lit ni .env.prod ni /etc/minefleet. Exécuté en root pour l'accès Docker,
-# jamais par l'identité minefleet-monitor (qui ne lit que le relevé).
+# P9-28, P11-23. NON activé par défaut : installation sur accord du propriétaire
+# (docs/ops/OBSERVABILITE_SONDES.md §4), APRÈS activation du rôle mf_monitor (infra/db/monitor-role.sql).
+# Lecture seule : `docker exec -i -e PGPASSWORD minefleet-db-1 psql -h minefleet-db -U mf_monitor`, puis
+# `SELECT monitor.snapshot()` (migration 0118) dans une transaction READ ONLY annulée, statement_timeout 20 s.
+# mf_monitor n'a aucun droit sur les tables (ni super-utilisateur ni BYPASSRLS). Mot de passe : fichier root 0600
+# hors dépôt, transmis par LoadCredential (copie privée 0400 dans %d), jamais en argument ni dans le journal.
+# Écrit uniquement /var/lib/minefleet-observability/snapshot.json (0640, groupe de l'identité de surveillance) ;
+# ne lit ni .env.prod ni aucun autre secret. Exécuté en root pour l'accès Docker, jamais par l'identité
+# minefleet-monitor (qui ne lit que le relevé).
 # Utilisateur root (socket Docker) ; groupe de surveillance : répertoire d'état root:minefleet-monitor 0750.
 Group=minefleet-monitor
 WorkingDirectory=/opt/minefleet/infra/deploy
 Environment=MF_OBS_DB_CONTAINER=minefleet-db-1
 Environment=MF_OBS_DB_NAME=minefleet
+Environment=MF_OBS_DB_HOST=minefleet-db
+LoadCredential=mf_monitor:/etc/minefleet/observability-db.secret
 Environment=MF_OBS_SNAPSHOT_GROUP=minefleet-monitor
-ExecStart=/usr/bin/python3 /opt/minefleet/infra/deploy/collect-observability.py --out /var/lib/minefleet-observability/snapshot.json
+ExecStart=/usr/bin/python3 /opt/minefleet/infra/deploy/collect-observability.py --out /var/lib/minefleet-observability/snapshot.json --password-file %d/mf_monitor
 StateDirectory=minefleet-observability
 StateDirectoryMode=0750
 UMask=0027
