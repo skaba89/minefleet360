@@ -1,8 +1,15 @@
 """Client de la passerelle DSIG AI Gateway (P06-D), désactivé par défaut (docs/AI_GATEWAY.md).
 
-Contrat `POST /v1/chat` de la passerelle, relu sur `dsig-ai-gateway@1f6b630` (identique à `fe1ecf6` pour cette
-route). L'appel est facultatif par construction : toute panne lève `GatewayUnavailable` et l'appelant rend son
-résultat calculé sans modèle. Ni la demande, ni la réponse, ni la clé ne sont journalisées.
+Contrat `POST /v1/chat` de la passerelle, relu sur `dsig-ai-gateway@1f6b630` (identique à `fe1ecf6`
+pour cette route ; inchangé jusqu'à `79c05ff` du 18-12, audit P11-04). L'appel est facultatif par
+construction : toute panne lève `GatewayUnavailable` et l'appelant rend son résultat calculé sans modèle.
+Ni la demande, ni la réponse, ni la clé ne sont journalisées.
+
+Exploitation (P11-04) : chaque tentative, même coupée court par le coupe-circuit ou une pause, écrit une
+ligne `app.ai_gateway` structurée (`ai_outcome`, `ai_status`, `ai_code`, `ai_duration_ms`,
+`ai_short_circuit`, `gateway_request_id`) ; le formateur JSON y ajoute l'identifiant de la requête
+MineFleet (`request_id`). Ces lignes sont la source des mesures ; l'ouverture et la fermeture du
+coupe-circuit et les pauses `Retry-After` sont des événements distincts.
 """
 
 import http.client
@@ -47,6 +54,8 @@ class GatewayUnavailable(Exception):
 class Completion:
     text: str
     model: str
+    # Identifiant envoyé dans `X-Request-ID` : relie le journal MineFleet au journal d'audit de la passerelle.
+    request_id: str = ""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -80,11 +89,20 @@ class Breaker:
         return self._held_reason if time.monotonic() < self._held_until else None
 
     def hold(self, seconds: int, reason: Reason) -> None:
-        until = time.monotonic() + min(max(seconds, 1), MAX_RETRY_AFTER_S)
+        pause = min(max(seconds, 1), MAX_RETRY_AFTER_S)
+        until = time.monotonic() + pause
         if until > self._held_until:
             self._held_until, self._held_reason = until, reason
+            log.warning(
+                "ai_gateway pause reason=%s seconds=%d",
+                reason,
+                pause,
+                extra={"ai_event": "pause", "ai_outcome": reason, "ai_pause_s": pause},
+            )
 
     def success(self) -> None:
+        if self._failures >= FAILURE_THRESHOLD:
+            log.info("ai_gateway breaker_closed", extra={"ai_event": "breaker_closed"})
         self._failures = 0
 
     def failure(self) -> None:
@@ -92,11 +110,60 @@ class Breaker:
         if self._failures >= FAILURE_THRESHOLD:
             # Le compteur est conservé : après la pause, un seul nouvel échec suffit à rouvrir.
             self._open_until = time.monotonic() + COOLDOWN_S
+            log.warning(
+                "ai_gateway breaker_open failures=%d cooldown_s=%d",
+                self._failures,
+                COOLDOWN_S,
+                extra={
+                    "ai_event": "breaker_open",
+                    "ai_failures": self._failures,
+                    "ai_cooldown_s": COOLDOWN_S,
+                },
+            )
 
 
 breaker = Breaker()
 # Un appel à la fois par processus : une passerelle lente n'occupe jamais plus d'un fil de l'API.
 _slot = threading.Lock()
+
+
+def _log_attempt(
+    outcome: str,
+    *,
+    status: int | None,
+    code: str | None,
+    request_id: str | None,
+    started: float,
+    short_circuit: bool = False,
+) -> None:
+    """Une ligne par tentative, OK en INFO, le reste en WARNING ; jamais la demande, la réponse ni la clé."""
+    duration_ms = int((time.monotonic() - started) * 1000)
+    log.log(
+        logging.INFO if outcome == "OK" else logging.WARNING,
+        "ai_gateway outcome=%s status=%s code=%s gateway_request_id=%s duration_ms=%d short_circuit=%s",
+        outcome,
+        status,
+        code,
+        request_id,
+        duration_ms,
+        short_circuit,
+        extra={
+            "ai_event": "attempt",
+            "ai_outcome": outcome,
+            "ai_status": status,
+            "ai_code": code,
+            "gateway_request_id": request_id,
+            "ai_duration_ms": duration_ms,
+            "ai_short_circuit": short_circuit,
+        },
+    )
+
+
+def _short_circuit(reason: Reason) -> GatewayUnavailable:
+    """Appel non parti (coupe-circuit, pause demandée, appel déjà en cours) : tracé, puis texte calculé."""
+    now = time.monotonic()
+    _log_attempt(reason, status=None, code=None, request_id=None, started=now, short_circuit=True)
+    return GatewayUnavailable(reason)
 
 
 def _retry_after(value: str | None) -> int | None:
@@ -191,12 +258,12 @@ def complete(settings: Settings, prompt: str, *, max_tokens: int = MAX_TOKENS) -
         # La passerelle répondrait 422 ou 413 : inutile d'appeler, et ce n'est pas une panne de sa part.
         raise GatewayUnavailable("REFUSED")
     if breaker.is_open():
-        raise GatewayUnavailable("UNAVAILABLE")
+        raise _short_circuit("UNAVAILABLE")
     held = breaker.held()
     if held is not None:
-        raise GatewayUnavailable(held)
+        raise _short_circuit(held)
     if not _slot.acquire(blocking=False):
-        raise GatewayUnavailable("BUSY")
+        raise _short_circuit("BUSY")
     request_id = uuid.uuid4().hex
     started = time.monotonic()
     outcome: str = "OK"
@@ -208,7 +275,7 @@ def complete(settings: Settings, prompt: str, *, max_tokens: int = MAX_TOKENS) -
         if not isinstance(text, str) or not text.strip() or not isinstance(model, str):
             raise GatewayUnavailable("INVALID_RESPONSE", status=200)
         breaker.success()
-        return Completion(text=text.strip(), model=model[:64])
+        return Completion(text=text.strip(), model=model[:64], request_id=request_id)
     except GatewayUnavailable as exc:
         outcome, status, code = exc.reason, exc.status, exc.code
         if exc.reason != "BUSY":  # saturation ou quota : la passerelle répond, elle n'est pas en panne
@@ -216,11 +283,4 @@ def complete(settings: Settings, prompt: str, *, max_tokens: int = MAX_TOKENS) -
         raise
     finally:
         _slot.release()
-        log.info(
-            "ai_gateway outcome=%s status=%s code=%s request_id=%s duration_ms=%d",
-            outcome,
-            status,
-            code,
-            request_id,
-            (time.monotonic() - started) * 1000,
-        )
+        _log_attempt(outcome, status=status, code=code, request_id=request_id, started=started)

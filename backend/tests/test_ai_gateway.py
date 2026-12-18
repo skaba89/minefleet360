@@ -4,10 +4,13 @@ Un serveur HTTP local tient le rôle de la passerelle : ces essais ne prouvent a
 """
 
 import json
+import logging
 import re
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -16,9 +19,13 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core import ai_gateway
-from app.core.ai_gateway import Breaker, GatewayUnavailable, complete
+from app.core.ai_gateway import Breaker, Completion, GatewayUnavailable, complete
 from app.core.config import Settings, get_settings
 from app.core.db import get_engine
+from app.core.logging import JsonFormatter
+from app.core.request_context import RequestMeta, set_request_meta
+from app.data_quality import summary as summary_module
+from app.data_quality.schemas import QualityCheck, QualityReport
 from app.data_quality.summary import is_faithful
 from tests.conftest import API, Api
 from tests.test_data_quality import _vehicle
@@ -368,3 +375,129 @@ def test_summary_sends_totals_only_and_releases_the_database(
     assert "engins sans charge utile renseignée : 1 à revoir sur 1" in prompt
     for private in (fleet_number, vehicle, str(t.sites["S1"]), str(t.tenant_id)):
         assert private not in prompt
+
+
+# --- Exploitation (P11-04) : une ligne structurée par tentative, corrélée, sans contenu ni clé ---
+
+
+def _attempts(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in _events(caplog, "attempt") if r.name == "app.ai_gateway"]
+
+
+def _events(caplog: pytest.LogCaptureFixture, event: str) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if getattr(r, "ai_event", None) == event]
+
+
+def test_each_attempt_is_one_correlated_line_without_content(
+    stub: Stub, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="app.ai_gateway")
+    answer = complete(_settings(stub.url), "constats secrets")
+    stub.status, stub.body = 503, envelope("model_unavailable")
+    assert _reason(_settings(stub.url)) == "UNAVAILABLE"
+    ok, failed = _attempts(caplog)
+    # Même identifiant que l'en-tête X-Request-ID reçu par la passerelle : corrélation avec son audit.
+    assert ok.gateway_request_id == stub.request_ids[0] == answer.request_id  # type: ignore[attr-defined]
+    assert failed.gateway_request_id == stub.request_ids[1]  # type: ignore[attr-defined]
+    assert (ok.levelname, ok.ai_outcome, ok.ai_status, ok.ai_short_circuit) == (  # type: ignore[attr-defined]
+        "INFO",
+        "OK",
+        200,
+        False,
+    )
+    assert (failed.levelname, failed.ai_outcome, failed.ai_status, failed.ai_code) == (  # type: ignore[attr-defined]
+        "WARNING",
+        "UNAVAILABLE",
+        503,
+        "model_unavailable",
+    )
+    assert isinstance(ok.ai_duration_ms, int) and ok.ai_duration_ms >= 0  # type: ignore[attr-defined]
+    for forbidden in (KEY, "constats secrets", str(GOOD["text"])):
+        assert forbidden not in caplog.text
+
+
+def test_disabled_gateway_writes_no_attempt(stub: Stub, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger="app.ai_gateway")
+    assert _reason(_settings(stub.url, ai_gateway_enabled=False)) == "DISABLED"
+    assert _attempts(caplog) == []
+
+
+def test_breaker_transitions_and_short_circuits_are_traced(
+    stub: Stub, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="app.ai_gateway")
+    settings = _settings(stub.url)
+    stub.status = 503
+    for _ in range(ai_gateway.FAILURE_THRESHOLD + 2):
+        assert _reason(settings) == "UNAVAILABLE"
+    assert len(stub.calls) == ai_gateway.FAILURE_THRESHOLD
+    [opened] = _events(caplog, "breaker_open")
+    assert (opened.levelname, opened.ai_failures) == ("WARNING", ai_gateway.FAILURE_THRESHOLD)  # type: ignore[attr-defined]
+    attempts = _attempts(caplog)
+    # Les deux appels retenus par le coupe-circuit sont comptés, sans identifiant puisqu'aucun n'est parti.
+    assert [a.ai_short_circuit for a in attempts] == [False, False, False, True, True]  # type: ignore[attr-defined]
+    assert {a.gateway_request_id for a in attempts[3:]} == {None}  # type: ignore[attr-defined]
+    later = time.monotonic() + ai_gateway.COOLDOWN_S + 1
+    monkeypatch.setattr(ai_gateway.time, "monotonic", lambda: later)
+    stub.status = 200
+    complete(settings, "constats")
+    assert len(_events(caplog, "breaker_closed")) == 1
+
+
+def test_retry_after_pause_is_traced_once(stub: Stub, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger="app.ai_gateway")
+    settings = _settings(stub.url)
+    stub.status, stub.body, stub.headers = 429, envelope("busy"), {"Retry-After": "30"}
+    assert _reason(settings) == "BUSY"
+    assert _reason(settings) == "BUSY"
+    [pause] = _events(caplog, "pause")
+    assert (pause.ai_outcome, pause.ai_pause_s) == ("BUSY", 30)  # type: ignore[attr-defined]
+    assert [a.ai_short_circuit for a in _attempts(caplog)] == [False, True]  # type: ignore[attr-defined]
+
+
+def _report() -> QualityReport:
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    check = QualityCheck(
+        code="VEHICLE_WITHOUT_RATED_PAYLOAD",
+        domain="FLEET",
+        period_bound=False,
+        examined=4,
+        status="TO_REVIEW",
+        to_review=3,
+        examples=[],
+        parameters=[],
+    )
+    return QualityReport(generated_at=now, period_start=now, period_days=7, checks=[check], not_authorized=[])
+
+
+def test_rejected_text_falls_back_to_rules_and_is_traced(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="app.ai_gateway")
+    invented = Completion(text="Il y a 99 engins à revoir.", model="m", request_id="a" * 32)
+    monkeypatch.setattr(summary_module, "complete", lambda *_a, **_k: invented)
+    result = summary_module.summarize(_report(), _settings("http://passerelle:8000"))
+    # Repli déterministe : le texte calculé, identique d'un appel à l'autre, et la raison explicite.
+    assert (result.source, result.fallback, result.model) == ("RULES", "UNFAITHFUL", None)
+    assert result.text == "Engins sans charge utile renseignée : 3 à revoir sur 4."
+    [rejected] = _events(caplog, "rejected")
+    assert (rejected.ai_outcome, rejected.gateway_request_id) == ("UNFAITHFUL", "a" * 32)  # type: ignore[attr-defined]
+    assert "99 engins" not in caplog.text
+
+
+def test_json_line_carries_both_minefleet_and_gateway_ids(
+    stub: Stub, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="app.ai_gateway")
+    meta = RequestMeta(request_id=uuid.uuid4(), ip_address=None, user_agent=None)
+    set_request_meta(meta)
+    try:
+        complete(_settings(stub.url), "constats")
+        [record] = _attempts(caplog)
+        line = json.loads(JsonFormatter().format(record))
+    finally:
+        set_request_meta(None)
+    # Une seule ligne relie la requête de l'utilisateur (MineFleet) à la demande reçue par la passerelle.
+    assert line["request_id"] == str(meta.request_id)
+    assert line["gateway_request_id"] == stub.request_ids[0]
+    assert (line["ai_outcome"], line["ai_status"], line["logger"]) == ("OK", 200, "app.ai_gateway")

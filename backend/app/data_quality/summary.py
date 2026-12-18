@@ -3,6 +3,7 @@
 Seuls des libellés fixes et des totaux partent vers la passerelle : ni société, ni site, ni engin.
 """
 
+import logging
 import re
 
 from app.core.ai_gateway import GatewayUnavailable, complete
@@ -22,6 +23,9 @@ LABELS: dict[CheckCode, str] = {
     "GPS_WITHOUT_ASSIGNMENT": "engins avec des positions GPS hors affectation",
     "GPS_TRACKER_REJECTIONS": "traceurs GPS aux refus répétés",
 }
+
+# Même flux que le connecteur : l'écart d'un texte se compte avec les autres issues (P11-04).
+log = logging.getLogger("app.ai_gateway")
 
 
 def facts(report: QualityReport) -> list[str]:
@@ -74,6 +78,17 @@ def summarize(report: QualityReport, settings: Settings) -> QualitySummary:
             generated_at=report.generated_at, source="RULES", text=computed, fallback=exc.reason
         )
     if not is_faithful(answer.text, f"{report.period_days} " + "\n".join(lines)):
+        # Le texte écarté n'est pas journalisé (la passerelle ne le garde pas non plus) : l'identifiant relie
+        # l'écart à sa ligne d'audit côté passerelle (statut, durée).
+        log.warning(
+            "ai_gateway outcome=UNFAITHFUL gateway_request_id=%s",
+            answer.request_id,
+            extra={
+                "ai_event": "rejected",
+                "ai_outcome": "UNFAITHFUL",
+                "gateway_request_id": answer.request_id,
+            },
+        )
         return QualitySummary(
             generated_at=report.generated_at, source="RULES", text=computed, fallback="UNFAITHFUL"
         )
