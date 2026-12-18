@@ -206,38 +206,43 @@ AI-xx qu'elle reprend, pour qu'aucun programme ne vive en double.
 `minefleet-20261218T064619Z.dump.gpg`, retour arrière préparé vers `0c144291`, 11 contrôles métier avant et après).
 Candidat de la présentation du 22 : **inchangé, `0c144291`** ; instance de présentation non touchée.
 
+**Point du 18 décembre, fin de journée** : `main` = `cf17e433` (#1065) ; tête Alembic **0116** (P9-07). Migrations
+attribuées pendant la vague : 0114 (P9-08), 0115 (P9-06), 0116 (P9-07), chacune une seule fois. Fusions de la vague :
+#1050 à #1065 (#1051 et #1053 fusionnées par le compte propriétaire). Recette toujours sur `3965c691` (0113) : les lots
+suivants ne sont **pas** installés sur un environnement actif.
+
 Score officiel inchangé : **86/100**. Ce registre n'ajoute aucun point (P9-30 recalculera sur preuves).
 
 | Chantier | Reprend | Statut (18-12) | Branche / PR | Preuve / reste |
 |---|---|---|---|---|
 | P9-01 Thème sombre complet | P8-18 | FUSIONNÉ | #1044 | jetons sombres sur toute l'application, persistance, 25 paires texte ≥ 4,5:1, galerie sombre 15 écrans × 5 largeurs, 0 écart axe ; défaut clair 901–1180 px corrigé. Reste : fond de carte sombre, écran de chargement |
-| P9-02 Hors ligne iPhone | P8-09, P8-10 | EN TEST (physique) | #1043, #1046 | correctif (réponse du serveur = réseau prouvé, relance au premier plan) et diagnostic sans contenu ; parcours émulé Chromium/Android/WebKit vert. **Non résolu sur l'appareil** : l'essai du 18-12 n'a produit aucune saisie côté serveur ni côté appareil, cause à établir avec captures du propriétaire |
+| P9-02 Hors ligne iPhone | P8-09, P8-10 | EN TEST (physique) | #1043, #1046, #1065 | correctif (réponse du serveur = réseau prouvé, relance au premier plan) et diagnostic sans contenu ; parcours émulé Chromium/Android/WebKit vert. **Non résolu sur l'appareil** : l'essai du 18-12 n'a produit aucune saisie côté serveur ni côté appareil, cause à établir avec captures du propriétaire. Piste ouverte le 18-12 : parcours Android `hse-offline:161` intermittent en CI, session refusée (401) à la réouverture en ligne ; diagnostic ajouté (#1065) |
 | P9-03 Qualification Android et iOS | P8-10 | EN TEST | journal hors dépôt | iPhone (iOS 27.0.1) étapes 1 à 4 conformes le 17-12 ; Android reporté (pas d'appareil) |
-| P9-04 Présentation du 22 | P8-01 | EN TEST | — | gel le 19, répétitions 20–21, instance mise à jour le 21 (accord). Reste : scénario de repli sans IA ni GPS physique |
+| P9-04 Présentation du 22 | P8-01 | EN TEST | #1059 | gel le 19, répétitions 20–21, instance mise à jour le 21 (accord) ; parcours sans GPS physique documenté. Le candidat `0c144291` ne contient pas les lots P9 |
 | P9-05 Journal d'ingestion | P8-04 | FUSIONNÉ (lot partiel) | #1048 | migration 0113, journal en ajout seul (RLS forcée), réconciliation journalière, trigger d'ajout seul TPMS. Reste : GPS téléphone, saisies terrain, conservation |
-| P9-06 Normalisation | P8-04 | NON COMMENCÉ | — | après P9-08 |
-| P9-07 Data marts | P8-04 | NON COMMENCÉ | — | dépend de données qualifiées |
-| P9-08 Qualité industrielle | P8-05 | EN COURS | `feature/final99-p9-08-qualite-industrielle` | migration 0114 ; contrôles croisés, seuils par société, cycle de résolution |
+| P9-06 Normalisation | P8-04 | FUSIONNÉ (lot partiel) | #1056 | migration 0115 : positions GPS et pesées normalisées depuis le journal, idempotence, purge en cascade déclarée dans `retention.py`. Reste : planification (décision), premier lecteur normalisé, fenêtre d'index `ix_fgp_received` |
+| P9-07 Data marts | P8-04 | FUSIONNÉ (lot partiel) | #1063 | migration 0116 : 3 dimensions et 3 faits en vues `security_invoker` + fonction de disponibilité ; réconciliés avec les écrans sources (8 tests), aucune vue matérialisée ; lecture par CLI seule. Reste : route `/marts` (décision), méthode de coûts par contrat, seuil de matérialisation sur volumes réels |
+| P9-08 Qualité industrielle | P8-05 | FUSIONNÉ | #1053 | migration 0114 : contrôles croisés, seuils par société (valeurs de travail), cycle de résolution |
 | P9-09 Gouvernance et purge | P8-04, P8-22 | BLOQUÉ (décision) | #1040 | minuterie des partitions livrée, activation et durées de conservation : décision |
 | P9-10 Passerelle IA | P8-06, AI-01 | FUSIONNÉ (contrat), BLOQUÉ (activation) | #1045 | connecteur aligné sur `/v1/chat` réel (0.5.0-dev) : Retry-After, bornes, X-Request-ID. Activation : instance, clé dédiée, réseau, délai (décision) |
 | P9-11 Copilote IA | AI-02 | BLOQUÉ | — | dépend de P9-10 activé |
 | P9-12 Finance | P8-11, P8-12 | BLOQUÉ (décision) | — | méthode de répartition à approuver |
-| P9-13 Carburant | P8-16 | EN COURS | `feature/final99-p9-13-carburant` | écarts statistiques et prévisions déterministes, sans IA |
+| P9-13 Carburant | P8-16 | FUSIONNÉ | #1052 | écarts statistiques et prévision déterministe avec évaluation et fourchette, sans IA ; valeurs de travail à valider |
 | P9-14 Dispatching | P8-13 | FUSIONNÉ (lot partiel) | #1047 | classement explicable (capacité, distance GPS fraîche, charge 12 h), stratégie de référence, aucune affectation automatique. Reste : itinéraire, ETA, coût |
-| P9-15 GPS intelligence | P8-07 | EN COURS | `feature/final99-p9-15-gps-intelligence` | arrêts atypiques, attentes, fraîcheur, TrackReplay |
+| P9-15 GPS intelligence | P8-07 | FUSIONNÉ | #1050 | arrêts atypiques, attentes, fraîcheur, TrackReplay ; aucune position inventée. Seuils (60 min, zones) : décision. Aucun traceur physique |
 | P9-16 Traceurs physiques | P8-08 | BLOQUÉ | — | aucun matériel |
 | P9-17 Maintenance prédictive | P8-14 | BLOQUÉ | — | NON QUALIFIÉ, labels absents |
 | P9-18 Smart Wheel | P8-15 | BLOQUÉ (seuils) | — | seuils approuvés absents |
 | P9-19 RAG | AI-xx | BLOQUÉ | — | dépend de P9-10 |
 | P9-20 OCR | AI-xx | BLOQUÉ | — | dépend de P9-10 |
-| P9-21 Rapports et prévisions | — | NON COMMENCÉ | — | — |
+| P9-21 Rapports et prévisions | — | FUSIONNÉ (partie déterministe) | #1061, #1064 | 8 rapports, chiffres égaux aux cockpits et sources (22 tests), CSV sans personne et journalisé, impression navigateur, menu. Seule prévision : carburant. Reste : publics (décision), XLSX/PDF serveur (décision) |
 | P9-22 Centre de commande IA | AI-xx | BLOQUÉ | — | n'afficher actif que ce qui l'est : dépend de P9-10 |
-| P9-23 Cockpits | P8-17 | NON COMMENCÉ | — | prochaine vague |
-| P9-24 Design résiduel | P8-18 | EN COURS | `feature/final99-p9-24-design-residuel` | propriétaire de `styles.css`, `Layout`, navigation pour cette vague |
-| P9-25 Sécurité et gouvernance IA | P8-19 | NON COMMENCÉ | — | — |
+| P9-23 Cockpits | P8-17 | FUSIONNÉ | #1055, #1058 | `GET /cockpits`, permission `supervision.cockpit.read`, menu. Publics et marge partielle : décision |
+| P9-24 Design résiduel | P8-18 | FUSIONNÉ | #1051 | fusionnée par le compte propriétaire |
+| P9-25 Sécurité et gouvernance IA | P8-19 | FUSIONNÉ | #1054, #1057 | contrôles de sécurité, effacement du diagnostic hors ligne à la déconnexion ; secret JWT de CI tiré au hasard |
 | P9-26 Charge OVH | P8-21 | BLOQUÉ (décision) | #1012 | accès MFA du compte de charge |
 | P9-27 Reprise après sinistre | P8-22 | FUSIONNÉ (lot partiel) | #1030, #1042 | volumes anonymes contrôlés en CI. Reste : E5, second hôte |
-| P9-28 VPS et observabilité | P8-03, P8-23 | EN COURS | — | disque 76 % le 18-12 (objectif < 75 %) |
+| P9-28 VPS et observabilité | P8-03, P8-23 | FUSIONNÉ (coupé par défaut) | #1062, #1065 | sondes disque, IA, base, GPS, ingestion, partitions, toutes inactives ; inventaire disque : **79 %** le 18-12 11:31 (objectif < 75 % non atteint, 10 candidats, rien supprimé) ; correction : `minefleet-reset-20261125t093602z_db-data` est la base de la recette en service. Diagnostic CI des refus de session. Reste : activation, rôle de lecture, nettoyage (décisions) |
 | P9-29 Commercial | P8-24 | BLOQUÉ | — | tarifs, SLA, juridique |
 | P9-30 Qualification | P8-25 | NON COMMENCÉ | — | en fin de campagne |
 
