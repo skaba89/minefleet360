@@ -102,6 +102,23 @@ class ScheduledJobsProbeTests(unittest.TestCase):
             self.run_probe(marker_hours_ago=0.1, **self.ok(FAKE_MINEFLEET_JOB_FAILED="yes")).returncode, 2
         )
 
+    def test_optional_unit_not_installed_is_not_scheduled_without_alert(self):
+        # P9-28 : tâche dont la planification n'est pas décidée (ex. partitions d'audit).
+        absent = self.ok(FAKE_MINEFLEET_JOB_LOADSTATE="not-found")
+        run = self.run_probe(**absent, MF_SCHEDULED_OPTIONAL_UNITS="minefleet-job")
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("NOT_SCHEDULED: minefleet-job", run.stderr)
+        # Le nom doit correspondre exactement : un préfixe ne rend pas une autre unité facultative.
+        self.assertEqual(self.run_probe(**absent, MF_SCHEDULED_OPTIONAL_UNITS="minefleet-jo").returncode, 3)
+
+    def test_optional_unit_once_installed_is_checked_like_the_others(self):
+        optional = {"MF_SCHEDULED_OPTIONAL_UNITS": "minefleet-job"}
+        self.assertEqual(self.run_probe(**self.ok(FAKE_MINEFLEET_JOB_FAILED="yes"), **optional).returncode, 2)
+        stale = self.ok(FAKE_MINEFLEET_JOB_EXECMAINEXITTIMESTAMP=stamp(30))
+        self.assertEqual(self.run_probe(**stale, **optional).returncode, 2)
+        never = self.ok(FAKE_MINEFLEET_JOB_EXECMAINEXITTIMESTAMP="")
+        self.assertEqual(self.run_probe(**never, **optional).returncode, 3)
+
     def test_invalid_configuration_is_unknown(self):
         self.assertEqual(self.run_probe(**self.ok(MF_SCHEDULED_MAX_AGE_HOURS="0")).returncode, 3)
         self.assertEqual(self.run_probe(**self.ok(MF_SCHEDULED_UNITS="bad;unit")).returncode, 3)

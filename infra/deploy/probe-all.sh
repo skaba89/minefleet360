@@ -7,8 +7,9 @@ failed=0
 unknown=0
 
 run_check() {
-  local label="$1" script="$2" output code
-  output="$(bash "$script" 2>&1)"
+  local label="$1" output code
+  shift
+  output="$("$@" 2>&1)"
   code=$?
   case "$code" in
     0) echo "OK: $label" ;;
@@ -18,11 +19,15 @@ run_check() {
   # Never echo output: configuration, URLs and diagnostic details may be sensitive.
 }
 
-run_check "PostgreSQL" "./probe-database.sh"
-run_check "Local backup freshness" "./probe-backup-freshness.sh"
-run_check "Scheduled jobs (HSE digest, preventive dues)" "./probe-scheduled-jobs.sh"
+run_check "PostgreSQL" bash "./probe-database.sh"
+run_check "Local backup freshness" bash "./probe-backup-freshness.sh"
+run_check "Scheduled jobs (HSE digest, preventive dues)" bash "./probe-scheduled-jobs.sh"
+# P9-28 : sondes d'observabilité, coupées tant que MF_OBS_CHECKS est vide (aucune ligne, aucun effet).
+if [[ -n "${MF_OBS_CHECKS:-}" ]]; then
+  run_check "Observability (${MF_OBS_CHECKS})" python3 ./probe-observability.py
+fi
 if [[ -n "${MINEFLEET_BASE_URL:-}" ]]; then
-  run_check "External HTTPS API" "./probe-health.sh"
+  run_check "External HTTPS API" bash "./probe-health.sh"
 else
   echo "UNKNOWN: External HTTPS API not configured (MINEFLEET_BASE_URL)"
   unknown=1
