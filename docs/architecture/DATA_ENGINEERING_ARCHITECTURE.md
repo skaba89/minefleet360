@@ -19,6 +19,10 @@
 > `minefleet mart-read`, réconciliation testée avec chaque module source (§10). Les tests `tests/test_data_marts.py`
 > ont été exécutés localement.
 >
+> **Mise à jour P11-11 (API analytique)** : routes `GET /api/v1/analytics/{production|fuel|maintenance|availability}`
+> et leurs exports CSV, en lecture seule sur les faits de `0116`, sans migration (§10.8). Les tests
+> `tests/test_analytics_api.py` ont été exécutés localement.
+>
 > Il reprend le lot P05-A « Architecture des données », jamais commencé, et prépare le lot P7-07. Il complète, sans les
 > répéter, [`DATA_CATALOG.md`](../DATA_CATALOG.md) (tables, classement, données personnelles),
 > [`DATA_QUALITY.md`](../DATA_QUALITY.md) (contrôles et historique), [`INDICATORS.md`](../INDICATORS.md) (définitions),
@@ -286,6 +290,7 @@ flowchart LR
 | Historique du site d'un engin | ABSENT | Aucune table trouvée. Conséquence documentée : coût et fiabilité suivent le **site actuel** de l'engin (`INDICATORS.md`, « Différences voulues »). Chemin de changement de site d'un engin : NON VÉRIFIÉ. |
 | Versionnement des référentiels (type SCD2) | ABSENT | `row_version` sert la concurrence optimiste, pas l'historique. Exceptions : révisions du réseau minier (`mining_route_revision`), tarifs et budgets en ajout seul. |
 | Purge GPS | PARTIEL | `minefleet purge-gps [--days N] [--apply]` (`app/cli.py::purge_gps`) appelle `app.purge_gps_positions` (0056). **Aucun timer** ne la lance (`infra/deploy/systemd/` : 5 timers, aucun pour la purge). La fonction supprime tous les tenants en une seule transaction, après `ALTER TABLE … NO FORCE ROW LEVEL SECURITY` (verrou exclusif sur la table pendant la purge) ; aucune écriture dans `audit_event` trouvée. Durée de 180 jours non approuvée. |
+| Purge GPS et quarantaine (P11-12) | PARTIEL | Migration `0117` : purge réelle seulement avec `--days` et `--approval` (référence vérifiée aussi en base, `MF003`), société par société, exceptions alerte GPS / incident HSE ouverts appliquées, trace `audit_event` par société et plateforme ; quarantaine purgeable (`DISCARDED` seulement, `--target quarantine`). Toujours **aucun timer** et **aucune durée approuvée**. Détail : `DATA_QUALITY.md`, « Conservation et purges ». |
 | Purge quarantaine, alertes, mesures TPMS, clés de rejeu | ABSENT | Voir `DATA_CATALOG.md`. Simulation en lecture seule disponible : `minefleet retention-simulate` (`app/governance/retention.py`, `tests/test_retention_simulation.py`). |
 | Partitions d'audit | PARTIEL | `minefleet audit ensure-partitions` (rôle propriétaire, réutilise `app.ensure_audit_partitions` de 0004) et `minefleet audit check-partitions` (lecture seule : partition par défaut vide, couverture ≥ M mois) ; unités `minefleet-audit-partitions.{service,timer}` mensuelles fournies **non activées** (`docs/ops/RUNBOOK_RESILIENCE.md` §8). Reste : activation sur serveur, procédure de redistribution de la partition par défaut (DB-03). |
 
@@ -565,7 +570,8 @@ l'émetteur. Procédure :
 
 ### 8.2 Les deux `xfail` de `tests/test_retention_simulation.py`
 
-Analyse seule : ils sont **gardés tels quels** (stricts), ce lot ne les retire pas.
+**Mise à jour P11-12** : les deux défauts sont corrigés par la migration `0117` et les deux `xfail` sont retirés
+(les tests passent) ; voir `DATA_QUALITY.md`, section « Conservation et purges ». Analyse d'origine (P9-08) :
 
 | Test | Cause | Recommandation |
 |---|---|---|
@@ -819,8 +825,8 @@ rafraîchie par commande, test d'égalité avec ces vues) reste la voie prévue.
   requise).
 - Une migration future qui change le type ou supprime une colonne lue par une vue devra supprimer puis recréer la
   vue (PostgreSQL le refuse sinon).
-- Aucun lecteur applicatif : ni route, ni écran (fichiers réservés). Lecture par `minefleet mart-read` (opérateur,
-  toute la société) et par les tests.
+- Lecture par `minefleet mart-read` (opérateur, toute la société), par l'API analytique (§10.8, P11-11) et par
+  les tests ; aucun écran.
 - Aucune donnée personnelle : identifiants d'engins, de sites et de matières seulement ; ni conducteur, ni
   mécanicien, ni position.
 
@@ -828,7 +834,7 @@ rafraîchie par commande, test d'égalité avec ces vues) reste la voie prévue.
 
 1. **Rentabilité par contrat** : approuver une méthode de répartition des coûts (tonnes, heures, rotations ou
    imputation directe) avant tout fait ; ensuite seulement, dimension contrat et fait contrat-jour.
-2. **Route de lecture proposée** (non créée) : `GET /api/v1/marts/{fait}?from=&to=&site_id=` ; permission par
+2. **Route de lecture** (créée par P11-11, §10.8 ; une route par fait) — proposition d'origine : `GET /api/v1/marts/{fait}?from=&to=&site_id=` ; permission par
    fait reprise des écrans sources (`dispatch.indicators.read` pour la production, `fuel.stock.read`
    (tableau de bord carburant), `maintenance.reliability.read` pour maintenance et disponibilité), filtre `site_id` par
    `auth.scope`, 366 jours au plus, export CSV ; tests IDOR et inter-sociétés comme ceux-ci. Demande les fichiers
@@ -836,3 +842,80 @@ rafraîchie par commande, test d'égalité avec ces vues) reste la voie prévue.
 3. Seuil de temps de réponse au-delà duquel matérialiser (tranche 5), à mesurer sur une copie de volumes réels.
 4. Faits suivants possibles : heures moteur et utilisation (règle d'attribution d'un segment d'horamètre à cheval
    sur deux jours), kilométrage depuis `gps_position_normalized` (§9.7, point 4), HSE si un taux validé est défini.
+
+### 10.8 API analytique en lecture seule (P11-11)
+
+Lecture contrôlée des quatre faits de `0116`, **sans migration ni recalcul** : `app/marts/read.py::read_mart_page`
+lit la vue (ou la fonction) telle quelle, ajoute les seuls libellés des dimensions (`mart_dim_site.code`,
+`mart_dim_vehicle.fleet_number`, `mart_dim_material.code`) et filtre dans la requête (sites, engin ou matière,
+`LIMIT/OFFSET`). Code : `app/marts/router.py`, `service.py`, `schemas.py`. Aucun écran dans ce lot.
+
+| Route (`/api/v1`) | Permission | Filtres | Réconciliée avec |
+|---|---|---|---|
+| `GET /analytics/production` | `dispatch.indicators.read` (écran source) | `from`, `to`, `site_id`, `material_id`, `page`, `page_size` | `GET /dispatch-indicators` |
+| `GET /analytics/fuel` | `fuel.stock.read` (écran source) | `from`, `to`, `site_id`, `vehicle_id`, pagination | `GET /fuel/dashboard` |
+| `GET /analytics/maintenance` | `maintenance.reliability.read` (écran source) | idem | `GET /maintenance/reliability` |
+| `GET /analytics/availability` | `maintenance.reliability.read` (écran source) | idem | `GET /maintenance/reliability` |
+| `GET /analytics/{fait}/export` | `analytics.production.export`, `analytics.fuel.export`, `analytics.maintenance.export` (maintenance et disponibilité) | mêmes filtres, sans pagination | — |
+
+- **Permissions** : la lecture reprend la permission de l'écran source (mêmes données agrégées, donc aucun rôle
+  nouveau). L'export, action distincte et journalisée, a une permission par domaine dont les rôles et portées sont
+  **identiques** à ceux de l'écran source (ancres YAML de `authz_matrix.yaml` ; égalité vérifiée par
+  `test_permissions_are_those_of_the_source_screens`). Une route par fait, parce qu'une route porte une seule
+  permission (`SecuredRoute`) : la forme `/marts/{fait}` proposée en §10.7 ne le permettait pas.
+- **Société** : RLS de l'appelant (vues `security_invoker`). **Sites** (non portés par la base) : appliqués par
+  l'application. `site_id` hors périmètre, d'une autre société ou inexistant → 404 identique ; `vehicle_id` d'un
+  engin dont le site actuel n'est pas couvert, ou d'une autre société → 404 ; `material_id` d'une autre société
+  → 404 ; sans filtre, seules les lignes des sites couverts par la permission sont lues.
+- **Bornes** : `from` et `to` obligatoires (jours locaux, bornes incluses), `to < from` ou plus de 366 jours → 422
+  `VALIDATION_ERROR` ; paramètre inconnu (dont `tenant_id`) → 422 ; `page_size` ≤ 200 (réglage commun). La
+  production admet 366 jours alors que l'écran dispatch est limité à 92 jours (`indicators_max_period`) : même
+  borne que la commande `mart-read` et la fonction de disponibilité.
+- **Réponse** : `items` (lignes de la vue, champ pour champ, sans `tenant_id`, avec `rule_version`), `page`,
+  `page_size`, `total` ; `freshness` = `computed_at` (instant du calcul : vues recalculées à chaque lecture),
+  `last_source_at` (dernier enregistrement source du fait sur le périmètre de sites lu, toutes dates : rotation
+  déchargée, pesée ou décision ; sortie ou décision carburant ; clôture d'OT, main-d'œuvre ou sortie de pièces ;
+  signalement, début ou clôture d'OT pour la disponibilité), `materialized: false` ; `provenance` = vue ou
+  fonction, migration `0116`, `rule_version`, tables sources, écran de réconciliation, grain, règle du jour ;
+  `limits` (différences connues de §10.3).
+- **Export CSV** : séparateur « ; », BOM UTF-8, formules neutralisées (`data_quality.export.to_csv`) ; colonnes
+  `day`, `site_code`, `fleet_number` ou `material_code`, mesures, `rule_version` : **aucun identifiant technique,
+  aucune personne** (ni nom, ni e-mail, ni UUID de compte). Borné à 50 000 lignes (`X-Export-Truncated`), en-têtes
+  `X-Computed-At`, `X-Last-Source-At`, `X-Rule-Version`, `X-Source`, `X-Export-Rows`. Journal d'audit
+  `analytics.mart.export` (fait, période, filtres, lignes, total, troncature).
+
+**Faits non ajoutés** (règle : un fait seulement s'il existe une source de référence pour le réconcilier) :
+
+- Rotations et performance opérationnelle : déjà couvertes par `mart_site_production_day` (`rotations_completed`,
+  `cycle_seconds_total` → temps de cycle moyen, réconcilié avec `/dispatch-indicators`). Ce que l'écran calcule en
+  plus — missions terminées (date d'événement `COMPLETED`), cycles trop courts (`rotation_min_cycle`, réglage
+  applicatif), rotations par engin — exigerait une **nouvelle vue, donc une migration** : non faite dans ce lot
+  (numéro à attribuer par le coordinateur). Les statistiques de `/dispatch-indicators/cycles` (dispersion,
+  rotations inhabituelles) ne sont pas additives par jour.
+- Coûts, contrats, rentabilité : **aucun fait** tant que la méthode de répartition n'est pas approuvée (§10.1,
+  §10.7 point 1).
+- HSE et qualité : aucun indicateur validé à réconcilier (pas de taux de fréquence sans heures travaillées
+  validées) ; rien d'ajouté.
+
+**Mesure** (jeu de test local, base jetable sur le VPS de développement partagé, client de test en processus,
+5 lectures par cas ; NON VÉRIFIÉ sur volumes réels) : 11 engins, 5 OT clôturés, 3 rotations. Production, carburant,
+maintenance sur 31 ou 366 jours : 24 à 48 ms (une première lecture à froid à 489 ms) ; disponibilité 31 jours
+(341 lignes) : 36 à 61 ms ; 366 jours (4 026 lignes, page de 200) : 99 à 131 ms ; export disponibilité 366 jours
+(4 026 lignes) : 199 ms. Les mesures de §10.5 (50 engins, 365 jours : production 365 jours 667 à 738 ms)
+restent la référence de volume.
+
+**Pas de matérialisation.** Seuil proposé qui la justifierait (à valider par le produit, valeur de travail) :
+p95 d'une lecture de l'API au-delà de **2 s** sur une copie de volumes réels pour une période de 366 jours, ou
+production 30 jours au-delà de **1 s** (la vue lit toutes les rotations terminées de la société). La voie reste
+celle de §10.2 : table d'agrégat rafraîchie par commande, avec test d'égalité avec les vues, jamais une vue
+matérialisée (pas de RLS).
+
+**Tests** (`backend/tests/test_analytics_api.py`, exécutés localement : 5 réussis) : permissions (lecture =
+écran source, export = mêmes rôles) ; réconciliation API = vue = écran pour la production, le carburant, la
+maintenance et la disponibilité ; IDOR (site, engin, matière hors périmètre ou d'une autre société → 404 ;
+rôle limité à un site : aucune ligne d'un autre site) ; autre société : aucune ligne ; rôle sans permission →
+403 ; bornes (dates inversées, 367 jours, paramètre inconnu, `page_size` 201 → 422 ; 366 jours admis) ;
+pagination (pages successives = lecture complète, page au-delà : vide et total exact) ; CSV (en-tête, codes, aucun
+UUID, somme des litres, journal d'audit) ; troncature de l'export. Les tests générés de `tests/test_authz_matrix.py`
+couvrent aussi les huit routes (refus par rôle, lecture autorisée par rôle et portée, absence de fuite entre
+sociétés et entre sites).

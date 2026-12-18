@@ -12,12 +12,15 @@ let grants: { role_code: string; scope_type: string; site_id: string | null }[] 
 vi.mock("../auth/AuthContext", () => ({
   useMe: () => ({ user_account_id: "moi", timezone: "Africa/Conakry", grants }),
 }));
+const loadedSites = {
+  siteId: "site-1" as string | null,
+  sites: [{ site_id: "site-1", code: "MINE", name: "Mine fictive", timezone: "Africa/Conakry" }],
+  sitesLoaded: true,
+  timezoneOf: () => "Africa/Conakry",
+};
+let siteState = loadedSites;
 vi.mock("../site/SiteContext", () => ({
-  useSites: () => ({
-    siteId: "site-1",
-    sites: [{ site_id: "site-1", code: "MINE", name: "Mine fictive", timezone: "Africa/Conakry" }],
-    timezoneOf: () => "Africa/Conakry",
-  }),
+  useSites: () => siteState,
 }));
 vi.mock("../api/client", async (original) => ({
   ...(await original<typeof import("../api/client")>()),
@@ -84,6 +87,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  siteState = loadedSites;
   vi.clearAllMocks();
   grants = [{ role_code: "HSE", scope_type: "TENANT", site_id: null }];
 });
@@ -97,6 +101,25 @@ it("affiche le registre, les indicateurs et mes actions en retard", async () => 
   expect(screen.getByText("En retard")).toBeTruthy();
   expect(read).toHaveBeenCalledWith("/hse/incidents", expect.objectContaining({ query: expect.objectContaining({ site_id: "site-1", open_only: true }) }));
   client.clear();
+});
+
+it("la déclaration attend la liste des sites au lieu d'un envoi bloqué sans message", async () => {
+  // Réseau lent (parcours S9) : sans site, le champ obligatoire est vide et le navigateur refusait l'envoi en silence.
+  grants = [{ role_code: "MECHANIC", scope_type: "SITE", site_id: "site-1" }];
+  siteState = { ...loadedSites, siteId: null, sites: [], sitesLoaded: false };
+  const client = show();
+  fireEvent.click(screen.getByRole("button", { name: "Déclarer un incident" }));
+  const submit = screen.getByRole("button", { name: "Enregistrer la déclaration" }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  expect(screen.getByText("Chargement des sites…")).toBeTruthy();
+  client.clear();
+  cleanup();
+  siteState = { ...loadedSites, siteId: null, sites: [], sitesLoaded: true };
+  const empty = show();
+  fireEvent.click(screen.getByRole("button", { name: "Déclarer un incident" }));
+  expect(await screen.findByText("Aucun site où vous pouvez déclarer un incident.")).toBeTruthy();
+  expect(call).not.toHaveBeenCalled();
+  empty.clear();
 });
 
 it("un mécanicien peut déclarer mais ne charge pas le registre", async () => {

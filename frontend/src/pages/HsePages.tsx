@@ -262,7 +262,7 @@ function ReportIncidentForm({
   const me = useMe();
   const queryClient = useQueryClient();
   const online = useConnectivity();
-  const { siteId, sites, timezoneOf } = useSites();
+  const { siteId, sites, sitesLoaded, timezoneOf } = useSites();
   const declarable = sites.filter((s) => can(me.grants, "hse.incident.report", s.site_id));
   const [draft, setForm] = useState(() => emptyIncidentForm("", timezoneOf(siteId)));
   // Site calculé à chaque affichage : la liste des sites peut arriver après l'ouverture du formulaire.
@@ -277,6 +277,8 @@ function ReportIncidentForm({
     <ActionForm
       title="Déclarer un incident"
       submitLabel={online ? "Enregistrer la déclaration" : "Enregistrer sur l'appareil"}
+      // Sans site, le champ obligatoire est vide et le navigateur bloquerait l'envoi sans message (réseau lent).
+      blockedReason={form.site_id ? null : sitesLoaded ? "Aucun site où vous pouvez déclarer un incident." : "Chargement des sites…"}
       onCancel={onClose}
       onSubmit={async () => {
         const body = incidentBody(form, timezoneOf(form.site_id));

@@ -278,6 +278,11 @@ def test_retention_purge_is_owner_only(client: TestClient, w: World) -> None:
                 conn.execute(text("SELECT app.purge_gps_positions(:c, true)"), {"c": cutoff}).scalar_one()
                 >= 3
             )
+            # P11-12 (0117) : une purge réelle exige la référence de la décision qui approuve la durée.
+            with pytest.raises(DBAPIError):
+                with conn.begin_nested():
+                    conn.execute(text("SELECT app.purge_gps_positions(:c, false)"), {"c": cutoff})
+            conn.execute(text("SELECT set_config('app.retention_approval_ref', 'TEST-APPROBATION-1', true)"))
             assert (
                 conn.execute(text("SELECT app.purge_gps_positions(:c, false)"), {"c": cutoff}).scalar_one()
                 >= 3

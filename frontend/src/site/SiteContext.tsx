@@ -10,6 +10,8 @@ type Site = Schemas["SiteOut"];
 
 interface SiteState {
   sites: Site[];
+  /** Liste des sites reçue (ou non lisible par ce compte) : une liste vide signifie alors « aucun site ». */
+  sitesLoaded: boolean;
   /** Site sélectionné ; null = tous les sites de ma portée. */
   siteId: string | null;
   setSiteId: (id: string | null) => void;
@@ -22,9 +24,10 @@ const SiteContext = createContext<SiteState | null>(null);
 export function SiteProvider({ children }: { children: ReactNode }) {
   const me = useMe();
   const [siteId, setSiteId] = useState<string | null>(null);
+  const canReadSites = can(me.grants, "organization.site.read");
   const { data } = useQuery({
     queryKey: ["sites"],
-    enabled: can(me.grants, "organization.site.read"),
+    enabled: canReadSites,
     queryFn: () => read("/sites", { query: { page_size: 200 } }),
   });
   // Profil terrain pour une ouverture sans réseau : seulement les sites où le compte peut déclarer.
@@ -45,11 +48,12 @@ export function SiteProvider({ children }: { children: ReactNode }) {
     const byId = new Map(sites.map((s) => [s.site_id, s]));
     return {
       sites,
+      sitesLoaded: !canReadSites || data !== undefined,
       siteId,
       setSiteId,
       timezoneOf: (id) => (id && byId.get(id)?.timezone) || me.timezone,
     };
-  }, [data, siteId, me.timezone]);
+  }, [data, canReadSites, siteId, me.timezone]);
   return <SiteContext.Provider value={value}>{children}</SiteContext.Provider>;
 }
 

@@ -140,6 +140,28 @@ def test_ensure_recreates_a_missing_month_inside_the_horizon(owner_engine: Engin
         conn.rollback()
 
 
+def test_check_flags_a_month_with_unexpected_bounds_that_ensure_cannot_repair(owner_engine: Engine) -> None:
+    """P11-12 : une partition au bon nom mais aux bornes fausses laisse un trou que `ensure` ne comble pas
+    (elle ne touche jamais une partition existante) ; seul le contrôle le signale."""
+    name = month_name(6)
+    first = date.fromisoformat(f"{name[13:17]}-{name[18:20]}-01")
+    with owner_engine.connect() as conn, conn.begin():
+        conn.execute(text(f"DROP TABLE public.{name}"))  # transaction annulée ci-dessous
+        conn.execute(
+            text(
+                f"CREATE TABLE public.{name} PARTITION OF public.audit_event"
+                f" FOR VALUES FROM ('{first} 00:00:00+00') TO ('{first.replace(day=15)} 00:00:00+00')"
+            )
+        )
+        report = check_partitions(conn, 12)
+        assert not report.ok
+        assert report.missing == (name,)
+        assert report.covered_months == 5
+        assert ensure_partitions(conn, 12) == ()
+        assert check_partitions(conn, 12).missing == (name,)
+        conn.rollback()
+
+
 def test_ensure_is_idempotent_and_never_touches_existing_partitions(owner_engine: Engine) -> None:
     with owner_engine.connect() as conn, conn.begin():
         before = snapshot(conn)

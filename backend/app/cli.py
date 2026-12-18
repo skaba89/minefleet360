@@ -9,10 +9,15 @@ minefleet seed-fictif-galerie
     fictive, pour la galerie et les tests. Refusé hors MF_ENV=local|test|ci.
     Active puis retire l'activation commerciale IoT par la commande auditée
     iot-entitlement (MF_OWNER_PASSWORD).
-minefleet purge-gps [--days N] [--apply]
-    Rétention GPS : compte (par défaut) ou supprime (--apply) les positions plus anciennes que N jours
-    (MF_GPS_RETENTION_DAYS, 180 par défaut, 7 minimum). Seule commande exécutée avec le propriétaire du schéma
-    (MF_OWNER_PASSWORD), comme les migrations : la fonction de purge n'est pas accessible au rôle applicatif.
+minefleet purge-gps [--target positions|quarantine] [--days N] [--apply --days N --approval <référence>]
+    Rétention GPS : SIMULATION par défaut (compte seulement) des positions plus anciennes que N jours
+    (MF_GPS_RETENTION_DAYS, 180 par défaut = valeur de travail NON APPROUVÉE, 7 minimum).
+    --target quarantine : positions en quarantaine rejetées motivées (DISCARDED) seulement.
+    Purge réelle (--apply) refusée sans durée explicite (--days) ni référence de la décision qui
+    l'approuve (--approval, vérifiée aussi en base, 0117) ; chaque purge réelle est tracée dans audit_event
+    (par société et récapitulatif plateforme) ; les positions d'un engin sous alerte GPS ou incident HSE
+    ouvert sont préservées. Propriétaire du schéma
+    (MF_OWNER_PASSWORD), comme les migrations : fonctions de purge inaccessibles au rôle applicatif.
 minefleet retention-simulate --tenant-id <uuid> --policy <fichier.json|-> [--as-of <ISO avec fuseau>]
                              [--format summary|json] [--json-out <nouveau fichier>]
     FINAL99 P7-10 : SIMULATION de conservation, LECTURE SEULE (transaction READ ONLY annulée, rôle mf_app,
@@ -49,6 +54,7 @@ minefleet audit check-partitions [--min-months 3]
 import argparse
 import getpass
 import os
+import re
 import sys
 import uuid
 from collections.abc import Callable
@@ -170,11 +176,41 @@ def reset_platform_mfa(email: str) -> int:
         db.close()
 
 
-def purge_gps(days: int | None, apply: bool) -> int:
+# Instructions constantes (aucune interpolation) : fonctions propriétaires des migrations 0056 et 0117.
+PURGE_FUNCTIONS = {
+    "positions": "SELECT app.purge_gps_positions(:cutoff, :dry)",
+    "quarantine": "SELECT app.purge_gps_quarantined_positions(:cutoff, :dry)",
+}
+_APPROVAL_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{2,79}$")
+
+
+def purge_gps(days: int | None, apply: bool, approval: str | None = None, target: str = "positions") -> int:
+    """Purge de conservation GPS : simulation par défaut ; réelle avec durée ET approbation explicites.
+
+    Aucune durée n'est approuvée à ce jour (docs/DATA_QUALITY.md, P11-12) : le réglage MF_GPS_RETENTION_DAYS
+    n'est qu'une valeur de travail pour la simulation, jamais une autorisation de supprimer.
+    """
     from datetime import timedelta
 
     from sqlalchemy import create_engine, text
 
+    if target not in PURGE_FUNCTIONS:
+        print(f"Refusé : cible inconnue {target!r}.", file=sys.stderr)
+        return 2
+    if apply and days is None:
+        print(
+            "Refusé : purge réelle sans durée approuvée explicite (--days N) ; aucune durée de conservation "
+            "n'est approuvée par défaut.",
+            file=sys.stderr,
+        )
+        return 2
+    if apply and (approval is None or not _APPROVAL_REF.fullmatch(approval)):
+        print(
+            "Refusé : purge réelle sans référence de la décision qui approuve la durée"
+            " (--approval <référence>, 3 à 80 caractères A-Z a-z 0-9 . _ : / # -).",
+            file=sys.stderr,
+        )
+        return 2
     settings = get_settings()
     retention = days if days is not None else settings.gps_retention_days
     if retention < 7:
@@ -184,13 +220,20 @@ def purge_gps(days: int | None, apply: bool) -> int:
     engine = create_engine(settings.database_url(owner=True), pool_size=1, max_overflow=0)
     try:
         with engine.begin() as conn:
+            if apply:
+                conn.execute(
+                    text("SELECT set_config('app.retention_approval_ref', :ref, true)"), {"ref": approval}
+                )
             count = conn.execute(
-                text("SELECT app.purge_gps_positions(:cutoff, :dry)"), {"cutoff": cutoff, "dry": not apply}
+                text(PURGE_FUNCTIONS[target]), {"cutoff": cutoff, "dry": not apply}
             ).scalar_one()
     finally:
         engine.dispose()
-    verb = "supprimées" if apply else "à supprimer (simulation, ajouter --apply)"
-    print(f"Positions GPS antérieures au {cutoff:%Y-%m-%d %H:%M} UTC {verb} : {count}")
+    what = "Positions GPS" if target == "positions" else "Positions GPS en quarantaine rejetées (DISCARDED)"
+    verb = (
+        "supprimées (tracé dans le journal d'audit)" if apply else "à supprimer (SIMULATION, rien supprimé)"
+    )
+    print(f"{what} antérieures au {cutoff:%Y-%m-%d %H:%M} UTC {verb} : {count}")
     return 0
 
 
@@ -533,6 +576,8 @@ def main(argv: list[str] | None = None) -> int:
     purge = sub.add_parser("purge-gps")
     purge.add_argument("--days", type=int, default=None)
     purge.add_argument("--apply", action="store_true")
+    purge.add_argument("--approval", default=None)
+    purge.add_argument("--target", choices=tuple(PURGE_FUNCTIONS), default="positions")
     retention = sub.add_parser("retention-simulate")
     retention.add_argument("--tenant-id", type=uuid.UUID, required=True)
     retention.add_argument("--policy", required=True)
@@ -590,7 +635,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "seed-fictif-galerie":
         return seed_fictitious_gallery()
     if args.command == "purge-gps":
-        return purge_gps(args.days, args.apply)
+        return purge_gps(args.days, args.apply, args.approval, args.target)
     if args.command == "retention-simulate":
         return retention_simulate(args.tenant_id, args.policy, args.as_of, args.format, args.json_out)
     if args.command == "send-hse-digest":

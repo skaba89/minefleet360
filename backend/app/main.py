@@ -61,6 +61,7 @@ from app.maintenance.reliability import router as reliability_router
 from app.maintenance.replenishment_router import router as replenishment_router
 from app.maintenance.router import router as maintenance_router
 from app.maintenance.tyre_router import router as tyre_router
+from app.marts.router import router as marts_router
 from app.organization.router import platform_router, site_router, tenant_router
 from app.partners.router import router as partners_router
 from app.reports.router import router as reports_router
@@ -221,6 +222,7 @@ def create_app(clock: Clock | None = None, email_sender: EmailSender | None = No
         site_objectives_router,
         cockpits_router,
         reports_router,
+        marts_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
     return app

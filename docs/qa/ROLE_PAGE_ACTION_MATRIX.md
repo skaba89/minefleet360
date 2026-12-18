@@ -207,7 +207,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `maintenance.work_order.request` | 1c | `POST /work-orders` | `DISPATCHER`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `maintenance.work_order.manage` | 1c | `POST /work-orders/{work_order_id}/decision`<br>`GET /maintenance-mechanics` | `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `maintenance.work_order.execute` | 1c | `POST /work-orders/{work_order_id}/progress`<br>`POST /work-orders/{work_order_id}/labour` | `MECHANIC`, `WORKSHOP_CHIEF` |
-| `maintenance.reliability.read` | 1c | `GET /maintenance/reliability` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `maintenance.reliability.read` | 1c | `GET /maintenance/reliability`<br>`GET /analytics/maintenance`<br>`GET /analytics/availability` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `maintenance.tyre.read` | 1c | `GET /tyres`<br>`GET /tyres/stock`<br>`GET /tyres/{tyre_id}` | `AUDITOR`, `DIRECTION`, `FINANCE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `WORKSHOP_CHIEF` |
 | `maintenance.tyre.manage` | 1c | `POST /tyres`<br>`POST /tyres/{tyre_id}/repair`<br>`POST /tyres/{tyre_id}/scrap` | `STOREKEEPER`, `WORKSHOP_CHIEF` |
 | `maintenance.tyre.fit` | 1c | `POST /tyres/{tyre_id}/mount`<br>`POST /tyres/{tyre_id}/dismount`<br>`POST /tyres/{tyre_id}/inspections` | `MECHANIC`, `WORKSHOP_CHIEF` |
@@ -225,7 +225,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `dispatch.weighing.record` | 1c | `POST /weighing-tickets` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.weighing.approve` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/approve` | `OPS_MANAGER` |
 | `dispatch.weighing.correct` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/void`<br>`POST /weighing-tickets/{weighing_ticket_id}/correct` | `OPS_MANAGER` |
-| `dispatch.indicators.read` | 1c | `GET /dispatch-indicators`<br>`GET /dispatch-indicators/cycles` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
+| `dispatch.indicators.read` | 1c | `GET /dispatch-indicators`<br>`GET /dispatch-indicators/cycles`<br>`GET /analytics/production` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
 | `dispatch.readiness.read` | 2a | `GET /sites/{site_id}/mining/revisions`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/route-preview`<br>`GET /sites/{site_id}/mining/tolerance-qualifications`<br>`GET /sites/{site_id}/mining/surveyors` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `dispatch.readiness.record` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`POST /sites/{site_id}/mining/tolerance-qualifications`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.readiness.reject` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject` | `HSE`, `OPS_MANAGER` |
@@ -234,7 +234,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `fleet.gps.share` | 1c | `GET /me/gps/vehicles`<br>`POST /me/gps/shares`<br>`POST /me/gps/shares/{share_id}/positions`<br>`POST /me/gps/shares/{share_id}/deferred-positions`<br>`POST /me/gps/shares/{share_id}/stop` | `DISPATCHER`, `DRIVER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fleet.gps.manage` | 1c | `GET /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker`<br>`POST /vehicles/{vehicle_id}/gps/tracker/revoke`<br>`GET /vehicles/{vehicle_id}/gps/quarantine`<br>`POST /vehicles/{vehicle_id}/gps/quarantine/{quarantine_id}/discard` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `workforce.driver.link_account` | 1c | `GET /drivers/{driver_id}/gps-account`<br>`POST /drivers/{driver_id}/gps-account` | `TENANT_ADMIN` |
-| `fuel.stock.read` | 1c | `GET /fuel/dashboard`<br>`GET /fuel/tanks`<br>`GET /fuel/pumps`<br>`GET /fuel/pumps/{fuel_pump_id}/meter-readings`<br>`GET /fuel/pumps/{fuel_pump_id}/reconciliations`<br>`GET /fuel/issues`<br>`GET /fuel/stocktakes`<br>`GET /fuel/alerts`<br>`GET /fuel/vehicles/{vehicle_id}/consumption`<br>`GET /fuel/consumption-review` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `fuel.stock.read` | 1c | `GET /fuel/dashboard`<br>`GET /fuel/tanks`<br>`GET /fuel/pumps`<br>`GET /fuel/pumps/{fuel_pump_id}/meter-readings`<br>`GET /fuel/pumps/{fuel_pump_id}/reconciliations`<br>`GET /fuel/issues`<br>`GET /fuel/stocktakes`<br>`GET /fuel/alerts`<br>`GET /fuel/vehicles/{vehicle_id}/consumption`<br>`GET /fuel/consumption-review`<br>`GET /analytics/fuel` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.stock.manage` | 1c | `POST /fuel/tanks` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.pump.manage` | 1c | `POST /fuel/pumps`<br>`PUT /fuel/pumps/{fuel_pump_id}/anomaly-tolerance` | `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `fuel.anomaly.read` | 1c | `GET /fuel/anomaly-cases`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/events`<br>`GET /fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments`<br>`GET /fuel/issues/{fuel_issue_id}/consumption-reviews` | `AUDITOR`, `DIRECTION`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
@@ -301,25 +301,28 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `supervision.cockpit.read` | 2a | `GET /cockpits` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `supervision.report.read` | 2a | `GET /reports` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `supervision.report.export` | 2a | `GET /reports/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `analytics.production.export` | 2a | `GET /analytics/production/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
+| `analytics.fuel.export` | 2a | `GET /analytics/fuel/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `analytics.maintenance.export` | 2a | `GET /analytics/maintenance/export`<br>`GET /analytics/availability/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 
 ## 5. Couverture par rôle
 
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 85 | 187 |
-| `DIRECTION` | 53 | 141 |
-| `OPS_MANAGER` | 109 | 253 |
-| `DISPATCHER` | 44 | 103 |
+| `TENANT_ADMIN` | 86 | 189 |
+| `DIRECTION` | 56 | 149 |
+| `OPS_MANAGER` | 112 | 261 |
+| `DISPATCHER` | 45 | 105 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 50 | 132 |
+| `WORKSHOP_CHIEF` | 51 | 136 |
 | `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
-| `FUEL_MANAGER` | 33 | 76 |
-| `HSE` | 44 | 109 |
-| `FINANCE` | 37 | 81 |
-| `AUDITOR` | 53 | 143 |
+| `FUEL_MANAGER` | 34 | 78 |
+| `HSE` | 45 | 111 |
+| `FINANCE` | 40 | 89 |
+| `AUDITOR` | 56 | 151 |
 
 ## 6. Anomalies détectées mécaniquement
 
