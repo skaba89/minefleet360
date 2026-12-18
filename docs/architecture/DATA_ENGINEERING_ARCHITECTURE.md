@@ -9,6 +9,11 @@
 > mises à jour ; le détail, les limites et la procédure de rejeu contrôlé sont au §7. Les tests cités pour P9-05
 > (`tests/test_ingestion_journal.py`) ont été exécutés localement ; les autres restent des preuves écrites.
 >
+> **Mise à jour P9-06 (normalisation incrémentale)** : migration `0115`, curseurs par société et par flux, tables
+> normalisées GPS et pesées, réconciliation source ↔ normalisé et commandes `minefleet ingestion-normalize` /
+> `ingestion-normalize-reconcile`, rien de planifié (§9). Les tests `tests/test_ingestion_normalization.py` ont été
+> exécutés localement.
+>
 > Il reprend le lot P05-A « Architecture des données », jamais commencé, et prépare le lot P7-07. Il complète, sans les
 > répéter, [`DATA_CATALOG.md`](../DATA_CATALOG.md) (tables, classement, données personnelles),
 > [`DATA_QUALITY.md`](../DATA_QUALITY.md) (contrôles et historique), [`INDICATORS.md`](../INDICATORS.md) (définitions),
@@ -41,8 +46,9 @@ Chemins relatifs à `backend/` sauf mention contraire.
   Depuis P9-05, chaque message **authentifié** d'un traceur GPS ou d'une passerelle TPMS laisse une ligne dans
   `ingestion_journal` (issue, motif normalisé, contrat, empreinte, lien vers la ligne produite). Les saisies
   utilisateur et le GPS téléphone restent sans trace serveur des refus.
-- Les indicateurs sont **recalculés à chaque lecture** depuis les tables métier. Pas de data mart, pas de watermark de
-  traitement, pas de recalcul planifié.
+- Les indicateurs sont **recalculés à chaque lecture** depuis les tables métier. Pas de data mart, pas de recalcul
+  planifié. Depuis P9-06, une normalisation incrémentale **à la demande** (curseur par société et par flux) existe
+  pour les positions GPS et les pesées ; aucun écran ni indicateur ne la lit encore (§9).
 - Le contrôle de qualité existe (6 contrôles, historique figé, export). La réconciliation journal / table cible des
   deux flux machine existe en lecture seule (`app.ingestion_reconciliation`, `minefleet ingestion-reconcile`, §7).
 - Recommandation outillage (§5) : **pas de dbt** ; tables de synthèse ordinaires sous RLS forcée, alimentées par
@@ -66,7 +72,7 @@ compteurs, missions, atelier, HSE). Le détail et les preuves sont au §1.
 | Journalisation des refus | PRÉSENT (après authentification, §7) | ABSENT | PARTIEL (statut par point) | PRÉSENT (après authentification, §7) | PARTIEL (audit des refus d'autorisation seulement, NON VÉRIFIÉ en détail) |
 | Réconciliation journal / cible | PRÉSENT (§7) | ABSENT | ABSENT | PRÉSENT (§7) | ABSENT |
 | Rejeu par l'émetteur | PRÉSENT | ABSENT | PRÉSENT | PRÉSENT | PRÉSENT pour 8 saisies |
-| Retraitement côté serveur (backfill) | ABSENT | ABSENT | ABSENT | ABSENT | ABSENT |
+| Retraitement côté serveur (backfill) | PARTIEL (normalisation dérivée rejouable, §9 ; pas de message brut) | PARTIEL (idem, §9) | PARTIEL (idem, §9) | ABSENT | PARTIEL (pesées seulement, §9) |
 | Conservation du message brut | ABSENT | ABSENT | ABSENT | ABSENT | sans objet |
 | Isolation société (RLS) | PRÉSENT | PRÉSENT | PRÉSENT | PRÉSENT | PRÉSENT |
 
@@ -574,3 +580,112 @@ Ces deux `xfail` documentent des défauts réels et connus ; les supprimer masqu
 4. Notification des anomalies : nécessite un canal de notification non lié aux alertes GPS.
 5. Décisions du propriétaire : dépendance XLSX ; validation ou réglage des quatre valeurs de travail ; durée de
    conservation des anomalies et réglages.
+
+## 9. Normalisation incrémentale, première tranche (P9-06)
+
+### 9.1 Choix des domaines
+
+| Domaine | Retenu | Raison |
+|---|---|---|
+| GPS (positions, toutes sources d'un engin) | **oui, table** | Flux le plus volumineux et seul à recevoir des points **tardifs** (24 h traceur, 12 h téléphone différé) et **hors ordre** (§1.2). La qualité d'un point (`gps_history.py::classify`) dépend du **dernier point retenu** : calcul en chaîne, non exprimable simplement par une vue, aujourd'hui refait à chaque lecture sur 24 h au plus. La table rend la qualité, le segment et le trou de signal disponibles sur toute la période, sans recopier de coordonnées. |
+| Pesées | **oui, table** | Seule source de **tonnage mesuré** (CLAUDE.md : le GPS ne prouve pas la charge). Une correction (jusqu'à 92 jours) ou une décision tardive change le statut d'un ticket ancien : cas typique de retraitement. La chaîne de corrections (ticket d'origine, rang) exige une requête récursive, absente aujourd'hui. |
+| TPMS | non | Coupé par défaut, aucune passerelle réelle raccordée (§1.5) : rien à normaliser de réel. |
+| Missions et rotations | non | Lignes **modifiées en place** (statut, horaires) sans instant de modification fiable : un curseur demanderait un `updated_at` ou un trigger, hors de cette tranche. |
+| Carburant | non (tranche suivante) | Même modèle que les pesées (sortie + décisions en ajout seul) ; à faire après validation de cette tranche. |
+
+### 9.2 Ce qui est fait
+
+| Élément | Détail |
+|---|---|
+| Migration `0115` | `normalization_watermark` (clé société + flux), `gps_position_normalized`, `weighing_ticket_normalized` : RLS forcée (`app.apply_tenant_rls`), `mf_app` en `SELECT, INSERT, UPDATE`, **aucune suppression** applicative. Index de curseur `ix_fgp_received` sur `fleet_gps_position`, `ix_wt_recorded`, `ix_wtd_decided`. Fonction `app.normalization_reconciliation(from, to)`. Aller-retour testé ; retour arrière refusé hors local/test/CI (`guard_destructive`). |
+| Provenance | Clé primaire = clé de la ligne source (`gps_position_id`, `weighing_ticket_id`), **clé étrangère `ON DELETE CASCADE`** : une purge de rétention emporte la ligne dérivée (testé). Chaque ligne porte `rule_version` (`gps-norm-1`, `weighing-norm-1`) et `normalized_at`. |
+| GPS normalisé | `quality` (`OK`, `IMPRECISE`, `DUPLICATE_TIME`, `IMPLAUSIBLE_JUMP` ; `OUT_OF_ORDER` réservé, jamais produit en ordre d'enregistrement), `prev_retained_position_id`, `segment_s`, `segment_m` (seulement entre deux points retenus à 10 min au plus, règle `GAP` de `distance_km`), `gap_before`, `arrived_out_of_order` (un point enregistré plus tard a été reçu plus tôt), `delay_s` (réception − enregistrement). Règles **importées** de `app/fleet/gps_history.py` (précision ≤ 100 m, saut ≤ 150 km/h, trou > 10 min) : pas de seconde définition. |
+| Pesée normalisée | `status` (`VALID`, `PENDING_APPROVAL`, `VOIDED`, même règle que `dispatch/weighing.py::_status`), `counts_as_measured`, `root_ticket_id`, `correction_rank`, `replaced_by_ticket_id`, `last_change_at`, copie des clés (site, mission, rotation, engin), `weighed_at`, `net_kg`. |
+| Traitement | `app/ingestion/normalization.py::normalize`, par société et par flux : verrou consultatif de session (`pg_try_advisory_lock`, connexion dédiée), lots transactionnels (lignes + curseur dans la même transaction), écriture `ON CONFLICT … DO UPDATE … WHERE … IS DISTINCT FROM`. |
+| Curseur GPS | `(received_at, gps_position_id)` de `fleet_gps_position`. Pour chaque engin touché par un lot : recherche de l'**ancre** (dernier point normalisé retenu enregistré avant le plus ancien point du lot), recalcul de la chaîne depuis l'ancre, réécriture des points déjà normalisés qui suivent s'ils changent. Sans ancre : contexte de 24 h avant le point le plus ancien, seuls les points du lot et suivants sont écrits. |
+| Curseur pesées | `(instant serveur, ticket)` sur l'union : enregistrement d'un ticket, décision (`decided_at`), enregistrement d'un ticket correctif (qui change le ticket remplacé). Chaque ticket touché est recalculé en entier. |
+| Réconciliation | `app.normalization_reconciliation` (SECURITY INVOKER, aucune ligne sans contexte société, 31 jours au plus), par **jour UTC de l'instant métier** (enregistrement GPS, pesée), flux et site : `source_rows`, `normalized_rows`, `pending_rows` (source sans ligne normalisée, après le curseur : pas encore due), `missing_rows` (avant le curseur : **écart à examiner**), `stale_rows` (autre version de règle, ou statut de pesée changé depuis le dernier passage), `kept_rows` (points retenus, pesées mesurées). |
+| Commandes | `minefleet ingestion-normalize --tenant-id … [--flow gps\|weighing\|all] [--dry-run] [--batch-size N] [--max-rows N]` (JSON par flux ; codes 0 à jour, 1 travail restant, 2 refus, 3 échec, 4 déjà en cours) et `minefleet ingestion-normalize-reconcile --tenant-id … --from … --to …` (lecture seule, transaction annulée). Rôle applicatif, RLS de la société. |
+| Simulation de conservation | `app/governance/retention.py` : une clé étrangère `ON DELETE CASCADE` entrante n'est plus comptée comme blocage de purge (`referenced_by`) mais listée dans `deleted_in_cascade` ; pour `fleet_gps_position` : `gps_position_normalized`. Aucune purge activée, aucune règle de conservation propre aux tables dérivées (elles suivent leur source). |
+| Contexte société | `normalize` reçoit la fonction qui pose le contexte RLS ; seule `app/ingestion/cli.py::normalize_tenant` (module autorisé par `tests/test_architecture.py`) la fournit. |
+| Tests | `backend/tests/test_ingestion_normalization.py` (10 tests, exécutés localement, voir §9.5). |
+
+### 9.3 Valeurs de travail (non qualifiées)
+
+| Paramètre | Valeur | Rôle |
+|---|---|---|
+| `COMMIT_LAG` | 2 min | Horizon = maintenant − 2 min : une ligne horodatée par une transaction encore ouverte a le temps d'être validée. |
+| `REPROCESS_WINDOW` | 15 min | Chaque passage relit 15 min avant le curseur (lignes validées en retard au-delà de l'horizon). Une ligne validée plus de 15 min + 2 min après son horodatage serveur est **manquée** et apparaît en `missing_rows`. |
+| `GPS_LATE_WINDOW` | 24 h | Contexte recherché quand aucun point retenu antérieur n'est normalisé ; égal à la tolérance d'acceptation du traceur. |
+| Lot, plafond | 2 000 lignes (≤ 10 000), 50 000 par passage (≤ 500 000) | Borne le travail et la durée de chaque transaction (délai d'instruction de 30 s du moteur). |
+
+Le retard **métier** (point enregistré il y a 20 h, pesée corrigée 30 jours plus tard) n'a pas de borne dans ce
+traitement : le curseur porte sur l'instant **serveur**, donc tout événement tardif est vu au passage suivant ; seule
+la fenêtre de contexte GPS (24 h) borne la recherche d'ancre.
+
+### 9.4 Reprise, à blanc, ce qui n'est pas fait
+
+- **Reprise** : un échec (base ou autre) annule le lot en cours ; le curseur reste celui du dernier lot validé ;
+  `last_run_status = FAILED` et `last_error_code` (SQLSTATE ou nom de classe, jamais un message) sont écrits à part.
+  Relancer la même commande suffit. Pas de compteur cumulé : rien ne peut être compté deux fois.
+- **À blanc** (`--dry-run`) : tous les lots dans une transaction annulée ; le résultat donne lignes lues et lignes qui
+  seraient écrites ; curseur et tables inchangés.
+- **Changement de règle** : changer `RULE_VERSIONS` fait repartir le flux du début au passage suivant (lignes
+  réécrites avec la nouvelle version, `stale_rows` signale les anciennes entre-temps).
+- **Rien n'est planifié** : pas de timer systemd, pas de boucle sur toutes les sociétés (`--tenant-id` obligatoire).
+  L'activation, sa fréquence et l'ajout d'une boucle `_for_each_tenant` sont des décisions du propriétaire.
+- **Aucun lecteur** : aucun écran, indicateur ni route ne lit encore les tables normalisées ; aucune route n'a été
+  ajoutée (fichiers réservés : routeur principal, matrice d'autorisation, contrat OpenAPI). Une route de lecture
+  exigerait une permission de supervision et les droits par site.
+
+### 9.5 Mesures et tests exécutés
+
+Mesure locale, **jeu fictif** sur le VPS de développement partagé (6 cœurs, mémoire libre ≈ 0,5 à 0,8 Go au moment
+de la mesure, base PostgreSQL de test dans un conteneur, autres charges présentes) : une seule exécution par cas, sans
+répétition ni intervalle de confiance. Ces chiffres **ne valent pas performance de production** (NON VÉRIFIÉ sur
+volumes réels).
+
+| Cas | Lignes lues | Lignes écrites | Durée |
+|---|---|---|---|
+| Premier passage, 20 engins × 1 000 points (20 000 positions), lots de 2 000 | 20 000 | 20 000 | 6,4 s |
+| Second passage immédiat (fenêtre de 15 min relue) | 620 | 0 | 0,16 s |
+| 200 points tardifs hors ordre (10 par engin), recalcul des chaînes | 820 | 200 | 2,3 s |
+
+Tests `tests/test_ingestion_normalization.py` (exécutés localement, 10 réussis) : deux exécutions = mêmes lignes
+(horodatages compris) ; point hors ordre et point tardif de 20 h, avec égalité au calcul complet de la chaîne ;
+reprise après panne au milieu (lot 2 sur 3) sans doublon et égale au calcul complet ; verrou tenu ailleurs et deux
+exécutions réellement simultanées (fil parallèle) ; à blanc, plafond et horizon ; pesées corrigées puis annulées plus
+tard (écart `stale_rows` puis résorbé) ; isolation entre sociétés (lecture, écriture, mise à jour, sans contexte),
+absence de DELETE pour `mf_app` ; réconciliation et ligne « manquante » ; commandes CLI et codes de retour ; purge en
+cascade ; aller-retour de migration.
+
+### 9.6 Limites
+
+- **Construction des index** `ix_fgp_received` (et des deux index des pesées) sans `CONCURRENTLY` (transaction
+  Alembic) : bloque les insertions GPS pendant la construction. Durée NON MESURÉE sur des volumes réels ; sur une base
+  volumineuse, prévoir une fenêtre ou créer l'index à part avant la migration (décision du propriétaire).
+- **Volume** : une ligne normalisée par position (taille de `fleet_gps_position` à peu près doublée en lignes, sans
+  coordonnées). Conservation alignée sur la source par la cascade.
+- **Chaîne sans ancre** : pour le premier point d'un engin ou après une longue absence de points retenus, la chaîne
+  commence au contexte de 24 h ; elle peut différer, au premier point, du tracé de l'écran qui commence à sa propre
+  fenêtre (même règle, autre point de départ).
+- **Instants serveur** : le curseur suppose que `received_at` (GPS) et `recorded_at`/`decided_at` (pesées) sont posés
+  à l'écriture et validés dans les 17 min ; au-delà, la ligne est signalée en `missing_rows` et un passage avec un
+  curseur remis à zéro (curseur effacé par le propriétaire de la base) la rattrape. Aucune commande ne remet le
+  curseur à zéro aujourd'hui.
+- **Verrou** : clé `hashtextextended` de (société, flux) ; une collision de hachage ne ferait que signaler `LOCKED` à
+  tort.
+- **Fuseau** : jours de réconciliation en UTC, pas dans le fuseau du site (comme §7).
+- `segment_m` est une distance dérivée des positions : classée « localisation » dans le catalogue par prudence.
+
+### 9.7 Décisions du propriétaire et suite proposée
+
+1. Activer ou non un passage planifié (timer, fréquence, boucle sur les sociétés actives) ; sonde de fraîcheur
+   (`last_run_finished_at`, `last_run_status`) dans `probe-scheduled-jobs.sh`.
+2. Fenêtre de construction de `ix_fgp_received` sur la production (ou index créé à part).
+3. Valider ou ajuster les valeurs de travail du §9.3.
+4. Premier lecteur : kilométrage par engin et par jour depuis `gps_position_normalized` (somme de `segment_m` des
+   points retenus), avec test d'égalité au calcul à la lecture (tranche 5) ; route de lecture avec permission et
+   droits par site.
+5. Domaine suivant : carburant (sorties et décisions), sur le même modèle que les pesées ; puis missions et rotations
+   après ajout d'un instant de modification fiable.

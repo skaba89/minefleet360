@@ -43,3 +43,34 @@ def reconcile(db: Session, *, start: date, end: date) -> list[ReconciliationRow]
         text("SELECT * FROM app.ingestion_reconciliation(:start, :end)"), {"start": start, "end": end}
     ).all()
     return [ReconciliationRow(**row._asdict()) for row in rows]
+
+
+@dataclass(frozen=True)
+class NormalizationRow:
+    """Comptes source ↔ normalisé (migration 0115) par jour UTC de l'instant métier, flux et site."""
+
+    day: date
+    flow: str
+    site_id: uuid.UUID | None
+    source_rows: int
+    normalized_rows: int
+    pending_rows: int
+    missing_rows: int
+    stale_rows: int
+    kept_rows: int
+
+    def as_json(self) -> dict[str, object]:
+        data = asdict(self)
+        data["day"] = self.day.isoformat()
+        data["site_id"] = str(self.site_id) if self.site_id else None
+        return data
+
+
+def reconcile_normalization(db: Session, *, start: date, end: date) -> list[NormalizationRow]:
+    """`app.normalization_reconciliation`, sous le contexte société déjà posé sur `db` ; lecture seule."""
+    if end < start or (end - start).days >= MAX_DAYS:
+        raise ValueError(f"période invalide ({MAX_DAYS} jours au plus)")
+    rows = db.execute(
+        text("SELECT * FROM app.normalization_reconciliation(:start, :end)"), {"start": start, "end": end}
+    ).all()
+    return [NormalizationRow(**row._asdict()) for row in rows]

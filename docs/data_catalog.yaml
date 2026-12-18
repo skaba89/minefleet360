@@ -25,6 +25,7 @@ retention:
   - 'Comptes et conducteurs : une colonne `anonymized_at` existe, mais **aucune fonction ne l''alimente** : rien n''est anonymisé aujourd''hui.'
   - 'Journal d''ingestion machine (`ingestion_journal`) : **aucune purge**, ajout seul (trigger) ; ni coordonnées ni corps de message, seulement identifiants, horodatages, issue, motif et empreinte. Il survit à la purge des positions.'
   - 'Anomalies de qualité suivies (`data_quality_anomaly`, `data_quality_anomaly_event`) et réglages des seuils (`data_quality_threshold`) : **aucune purge**, ajout seul (trigger). Motifs et commentaires en texte libre.'
+  - 'Lignes normalisées (`gps_position_normalized`, `weighing_ticket_normalized`) : données dérivées, recalculables, sans coordonnées ; supprimées en cascade avec leur ligne source (purge GPS comprise). Curseurs (`normalization_watermark`) : une ligne par société et par flux, mise à jour en place.'
   - 'Journal d''audit, adresses IP comprises : aucune purge ; la modification est bloquée par conception.'
   - 'Autres tables : aucune purge automatique. Les durées restent à fixer avec un juriste.'
 tables:
@@ -163,6 +164,12 @@ tables:
     free_text: [acknowledgement_note]
     location: [latitude, longitude]
     business: [kind]
+  gps_position_normalized:
+    domain: gps
+    # Dérivé de fleet_gps_position (P9-06) : aucune coordonnée, mais longueur de segment calculée depuis les
+    # positions, classée comme localisation par prudence ; supprimée avec la position (clé étrangère en cascade).
+    location: [segment_m]
+    business: [source, quality, rule_version]
   hse_checklist_template:
     domain: hse
     business: [code, name, items]
@@ -302,6 +309,11 @@ tables:
     domain: dispatch
     free_text: [reason]
     business: [source]
+  normalization_watermark:
+    domain: qualite
+    # Curseur de la normalisation incrémentale (P9-06) : instants, identifiant de ligne source, bilan ;
+    # last_error_code ne contient qu'un SQLSTATE ou un nom de classe (contrainte en base).
+    business: [flow, rule_version, last_run_status, last_error_code]
   notification_outbox:
     domain: plateforme
     business: [channel]
@@ -426,6 +438,10 @@ tables:
     domain: dispatch
     free_text: [reason]
     business: [decision]
+  weighing_ticket_normalized:
+    domain: dispatch
+    # Dérivé de weighing_ticket et de ses décisions (P9-06) : statut et chaîne de corrections résolus.
+    business: [source, status, rule_version]
   work_order:
     domain: atelier
     free_text: [description, status_reason, diagnosis, work_done, parts_note]
