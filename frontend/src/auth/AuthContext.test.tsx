@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 vi.mock("../api/client", () => ({
   ApiError: class ApiError extends Error {},
   call: vi.fn(),
+  onRefreshOutcome: vi.fn(),
   onSessionExpired: vi.fn(),
   read: vi.fn(),
   refreshSession: vi.fn(),

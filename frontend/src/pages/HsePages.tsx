@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { ApiError, call, read, type Schemas } from "../api/client";
+import { call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { Badge, DataState, ErrorMessage, Pager } from "../components/common";
 import { EvidenceImage, EvidenceUploader } from "../components/Evidence";
@@ -10,7 +10,7 @@ import { ExportButton } from "../components/ExportButton";
 import { downloadCsv, fetchAllPages, stamp, toCsv } from "../lib/csv";
 import { ActionForm, Fact, Options, orNull } from "../components/forms";
 import { useConnectivity } from "../lib/connectivity";
-import { accountOf, queueIncident } from "../lib/hseOfflineSync";
+import { accountOf, queueIncident, submitThroughOutbox } from "../lib/hseOfflineSync";
 import {
   HSE_ACTION_REASONS,
   HSE_ACTION_STATUS,
@@ -288,20 +288,19 @@ function ReportIncidentForm({
           onQueued();
           return;
         }
-        // Clé d'idempotence dès l'envoi direct : si la réponse se perd, la même opération part dans la file
-        // et son rejeu renverra l'incident déjà créé au lieu d'en créer un second.
-        const operationId = crypto.randomUUID();
-        let created: Schemas["IncidentOut"];
-        try {
-          ({ data: created } = await call("post", "/hse/incidents", { body, idempotencyKey: operationId }));
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 0) {
-            await queueIncident(account, body, new Date().toISOString(), operationId);
-            onQueued();
-            return;
-          }
-          throw error;
+        // P11-02 : la déclaration est enregistrée sur l'appareil AVANT l'envoi (même clé d'idempotence). Une réponse
+        // perdue, une application suspendue en plein envoi ou une session à renouveler la laissent en attente : elle
+        // repart seule, sans doublon, au lieu de disparaître avec le formulaire.
+        const result = await submitThroughOutbox(
+          (operationId) => queueIncident(account, body, new Date().toISOString(), operationId),
+          async (idempotencyKey) => (await call("post", "/hse/incidents", { body, idempotencyKey })).data,
+          (incident) => ({ id: incident.hse_incident_id, reference: incident.reference }),
+        );
+        if (result.kind === "queued") {
+          onQueued();
+          return;
         }
+        const created = result.data;
         void queryClient.invalidateQueries({ queryKey: ["hse-incidents"] });
         void queryClient.invalidateQueries({ queryKey: ["hse-summary"] });
         if (can(me.grants, "hse.incident.read", created.site_id)) navigate(`/hse/${created.hse_incident_id}`);

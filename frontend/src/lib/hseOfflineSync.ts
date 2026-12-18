@@ -20,6 +20,7 @@ import {
   isSyncableEndpoint,
   listForAccount,
   METER_READING_ENDPOINT,
+  removeEntry,
   MISSION_EVENT_ENDPOINT,
   WEIGHING_TICKET_ENDPOINT,
   WORK_ORDER_ENDPOINT,
@@ -29,6 +30,7 @@ import {
 import { label, MISSION_STATUS } from "./labels";
 import { withExclusiveOfflineSync, type LockManagerLike } from "./offline-sync-lock";
 import { transitionAfterResponse } from "./offline-sync-state";
+import { appendJournal } from "./offlineSyncDiagnostics";
 
 export type IncidentDraft = Schemas["IncidentCreate"];
 export type InspectionDraft = Schemas["InspectionCreate"];
@@ -357,6 +359,123 @@ function statusOf(error: unknown): number | null {
 }
 
 /**
+ * Même clé encore en cours de traitement côté serveur (réponse perdue puis rejeu immédiat) : rien n'a été jugé, la
+ * saisie est rejouée plus tard au lieu d'être marquée refusée (409 générique).
+ */
+function stillInProgress(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "IDEMPOTENCY_IN_PROGRESS";
+}
+
+export type DirectSubmitResult<T> = { kind: "sent"; data: T } | { kind: "queued"; reason: "network" | "session" | "busy" };
+
+export interface DirectSubmitDeps {
+  update: (entry: OutboxEntry) => Promise<void>;
+  remove: (account: Account, operationId: string) => Promise<void>;
+  locks: LockManagerLike | null;
+  now: () => number;
+}
+
+const defaultDirectDeps: DirectSubmitDeps = {
+  update: updateEntry,
+  remove: removeEntry,
+  locks: browserLocks(),
+  now: () => Date.now(),
+};
+
+/** Refus définitif du serveur (la saisie elle-même est en cause) ; tout le reste est rejouable avec la même clé. */
+function definitiveRefusal(error: unknown): error is ApiError {
+  if (!(error instanceof ApiError) || stillInProgress(error)) return false;
+  const status = error.status;
+  return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+}
+
+/**
+ * Envoi direct d'une saisie terrain AVEC journal préalable (P11-02). Avant, la saisie faite « en ligne » n'existait
+ * qu'en mémoire jusqu'à la réponse du serveur, et n'entrait dans la file qu'après une coupure constatée. Si la
+ * requête restait pendante (réseau faible) puis que l'application était suspendue ou fermée, ou si la session était
+ * déclarée perdue pendant l'envoi (retour à l'écran de connexion), la saisie disparaissait sans trace : ni sur le
+ * serveur, ni « en attente » sur l'appareil.
+ *
+ * Désormais : 1) la saisie est d'abord enregistrée dans la file IndexedDB (même clé d'idempotence que l'envoi) ;
+ * 2) elle est envoyée sous le verrou d'envoi du compte ; 3) l'accusé du serveur la retire de la file. Une coupure,
+ * une erreur serveur ou une session à renouveler la laissent « en attente » : elle repart seule, sans doublon (même
+ * clé). Un refus définitif (validation, droit) la retire et remonte l'erreur au formulaire, encore ouvert.
+ * Si le stockage local est indisponible, l'envoi direct seul est conservé (comportement antérieur).
+ */
+export async function submitThroughOutbox<T>(
+  persist: (operationId: string) => Promise<OutboxEntry>,
+  send: (idempotencyKey: string) => Promise<T>,
+  ack: (data: T) => { id: string; reference: string },
+  deps: DirectSubmitDeps = defaultDirectDeps,
+): Promise<DirectSubmitResult<T>> {
+  const operationId = crypto.randomUUID();
+  let entry: OutboxEntry;
+  try {
+    entry = await persist(operationId);
+  } catch {
+    return { kind: "sent", data: await send(operationId) };
+  }
+  const account = { tenantId: entry.tenantId, userId: entry.userId };
+  appendJournal(account.userId, "saisie-enregistree", entry.endpoint.replace(/[{}]/g, "").split("/").filter(Boolean).join("."));
+  const run = async (): Promise<DirectSubmitResult<T>> => {
+    await deps.update({ ...entry, status: "syncing" });
+    let data: T;
+    let receipt: { id: string; reference: string };
+    try {
+      data = await send(operationId);
+      receipt = ack(data);
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : "NETWORK_ERROR";
+      if (definitiveRefusal(error)) {
+        await deps.update({ ...entry, status: "rejected", attempts: 1, errorCode: code, errorMessage: error.message });
+        try {
+          await deps.remove(account, operationId);
+        } catch {
+          // Trace « refusée » laissée sur l'appareil : son auteur peut la relire et la retirer lui-même.
+        }
+        appendJournal(account.userId, "envoi-direct-refuse", code);
+        throw error;
+      }
+      const session = error instanceof ApiError && error.status === 401;
+      await deps.update({
+        ...entry,
+        status: "pending",
+        attempts: 1,
+        retryAt: null,
+        retryDelayMs: null,
+        errorCode: session ? "SESSION_EXPIRED" : code,
+      });
+      appendJournal(account.userId, "envoi-direct-en-attente", session ? "SESSION_EXPIRED" : code);
+      return { kind: "queued", reason: session ? "session" : "network" };
+    }
+    try {
+      await deps.update({
+        ...entry,
+        status: "synchronized",
+        attempts: 1,
+        retryAt: null,
+        retryDelayMs: null,
+        serverId: receipt.id,
+        serverReference: receipt.reference,
+        syncedAt: new Date(deps.now()).toISOString(),
+      });
+      // Accusé reçu : la trace locale n'apporte rien (l'écran ouvre directement la saisie enregistrée).
+      await deps.remove(account, operationId);
+    } catch {
+      // Stockage local indisponible après l'accusé : l'opération reste « syncing » et son rejeu (même clé) renverra la
+      // saisie déjà enregistrée, sans doublon. Le formulaire ne doit pas inviter à la refaire.
+    }
+    appendJournal(account.userId, "envoi-direct");
+    return { kind: "sent", data };
+  };
+  if (!deps.locks) return run();
+  const lockScope = { tenantId: account.tenantId, userId: account.userId, siteId: "*" };
+  const locked = await withExclusiveOfflineSync(lockScope, deps.locks, run);
+  // Un autre onglet envoie déjà la file de ce compte : la saisie y est, elle partira avec elle (jamais en double).
+  return locked.acquired ? locked.result : { kind: "queued", reason: "busy" };
+}
+
+/**
  * Synchronise la file du compte, dans l'ordre de saisie. Une erreur transitoire arrête la passe (l'ordre
  * est préservé) ; un rejet définitif est marqué et la passe continue ; un 401 interrompt tout.
  */
@@ -399,7 +518,7 @@ export async function syncAccount(account: Account, deps: SyncDeps = defaultSync
         const now = deps.now();
         const outcome = transitionAfterResponse(
           entry.attempts,
-          lostVersionRace(entry, error) ? null : statusOf(error),
+          lostVersionRace(entry, error) || stillInProgress(error) ? null : statusOf(error),
           now,
           error instanceof ApiError ? error.retryAfterSeconds ?? undefined : undefined,
         );

@@ -75,23 +75,40 @@ function accountMismatch(): ApiError {
   });
 }
 
+/** Issue d'un renouvellement après un 401 : rejouer, session terminée, ou serveur injoignable (rien de conclu). */
+type Renewal = "renewed" | "lost" | "offline";
+
 /**
  * Après un 401 : renouvelle la session, mais seulement pour le même compte. Si le cookie de rafraîchissement
  * appartient désormais à un autre compte (connexion dans un autre onglet), la session de cet onglet est terminée :
  * rien n'est rejoué sous l'autre compte.
+ *
+ * P11-02 : un renouvellement qui échoue FAUTE DE RÉSEAU ne prouve pas que la session est perdue. Il ne déclenche donc
+ * ni la sortie vers l'écran de connexion ni la purge locale d'expiration : l'appelant reçoit une erreur réseau
+ * (statut 0) et traite la saisie comme hors ligne (file locale), au lieu de la perdre.
  */
-async function renewSameAccount(sentWith: string | null): Promise<boolean> {
+async function renewSameAccount(sentWith: string | null): Promise<Renewal> {
   if (!(await refreshSession())) {
+    if (lastRefreshNetworkFailure) return "offline";
     onSessionLost();
-    return false;
+    return "lost";
   }
   const before = subjectOf(sentWith);
   if (before !== null && subjectOf(accessToken) !== before) {
     accessToken = null;
     onSessionLost();
-    return false;
+    return "lost";
   }
-  return true;
+  return "renewed";
+}
+
+function networkError(): ApiError {
+  return new ApiError(0, {
+    code: "NETWORK_ERROR",
+    message_fr: "Connexion au serveur impossible. Vérifiez le réseau puis réessayez.",
+    details: null,
+    request_id: null,
+  });
 }
 
 export function onSessionExpired(handler: () => void): void {
@@ -133,27 +150,77 @@ export function lastRefreshFailedOffline(): boolean {
   return lastRefreshNetworkFailure;
 }
 
+/** Issue du dernier rafraîchissement, pour le diagnostic sans contenu (aucun jeton ni cookie). */
+export type RefreshOutcome = "renouvelee" | "refusee" | "reseau";
+let refreshListener: (outcome: RefreshOutcome) => void = () => undefined;
+export function onRefreshOutcome(listener: (outcome: RefreshOutcome) => void): void {
+  refreshListener = listener;
+}
+
+/** Nom du verrou Web Locks partagé par tous les onglets de l'origine. */
+export const REFRESH_LOCK_NAME = "minefleet-auth-refresh";
+/** Attente maximale du verrou : au-delà, l'échec est traité comme une coupure (rien n'est purgé). */
+export const REFRESH_LOCK_WAIT_MS = 30_000;
+
+interface RefreshLockManager {
+  request<T>(name: string, options: { mode: "exclusive"; signal?: AbortSignal }, callback: () => Promise<T>): Promise<T>;
+}
+
+function refreshLocks(): RefreshLockManager | null {
+  const locks = typeof navigator !== "undefined" ? (navigator as { locks?: unknown }).locks : undefined;
+  return locks && typeof (locks as RefreshLockManager).request === "function" ? (locks as RefreshLockManager) : null;
+}
+
+async function exchangeRefreshCookie(): Promise<boolean> {
+  const startedAt = Date.now();
+  try {
+    const response = await fetch(`${API_PREFIX}/auth/refresh`, {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    markServerResponse(startedAt);
+    lastRefreshNetworkFailure = false;
+    if (!response.ok) {
+      accessToken = null;
+      refreshListener("refusee");
+      return false;
+    }
+    const body = (await response.json()) as Schemas["TokenResponse"];
+    accessToken = body.access_token;
+    refreshListener("renouvelee");
+    return true;
+  } catch {
+    markNetworkFailure();
+    lastRefreshNetworkFailure = true;
+    refreshListener("reseau");
+    return false;
+  }
+}
+
+/**
+ * Le serveur fait tourner le cookie à chaque rafraîchissement et refuse l'ancien (ADR-003 : refusé sans révocation
+ * pendant la courte période de grâce, révocation de toute la session au-delà). Deux onglets, ou une page rouverte
+ * pendant qu'une autre rafraîchit, présentaient le même cookie : le second recevait 401 et la personne retombait sur
+ * l'écran de connexion (P11-02). Le rafraîchissement est donc sérialisé entre onglets par un verrou Web Locks : le
+ * suivant attend la fin du premier et présente le cookie déjà renouvelé par le navigateur.
+ */
 export function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
-    const startedAt = Date.now();
     try {
-      const response = await fetch(`${API_PREFIX}/auth/refresh`, {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      markServerResponse(startedAt);
-      lastRefreshNetworkFailure = false;
-      if (!response.ok) {
-        accessToken = null;
+      const locks = refreshLocks();
+      if (!locks) return await exchangeRefreshCookie();
+      const signal =
+        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(REFRESH_LOCK_WAIT_MS)
+          : undefined;
+      try {
+        return await locks.request(REFRESH_LOCK_NAME, { mode: "exclusive", signal }, exchangeRefreshCookie);
+      } catch {
+        // Verrou jamais obtenu (autre onglet bloqué) : rien n'a été envoyé, la session n'est pas jugée perdue.
+        lastRefreshNetworkFailure = true;
+        refreshListener("reseau");
         return false;
       }
-      const body = (await response.json()) as Schemas["TokenResponse"];
-      accessToken = body.access_token;
-      return true;
-    } catch {
-      markNetworkFailure();
-      lastRefreshNetworkFailure = true;
-      return false;
     } finally {
       refreshing = null;
     }
@@ -207,17 +274,14 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
     });
   } catch {
     markNetworkFailure();
-    throw new ApiError(0, {
-      code: "NETWORK_ERROR",
-      message_fr: "Connexion au serveur impossible. Vérifiez le réseau puis réessayez.",
-      details: null,
-      request_id: null,
-    });
+    throw networkError();
   }
   markServerResponse(startedAt);
   if (response.status === 401 && !retried && !path.startsWith("/auth/")) {
     // Le rejeu revérifie `asUser` : une saisie ne repart jamais sous un autre compte.
-    if (await renewSameAccount(sentWith)) return request<T>(path, options, true);
+    const renewal = await renewSameAccount(sentWith);
+    if (renewal === "renewed") return request<T>(path, options, true);
+    if (renewal === "offline") throw networkError();
   }
   if (!response.ok) throw await parseError(response);
   const data = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
@@ -249,16 +313,13 @@ export async function binaryRequest(
     });
   } catch {
     markNetworkFailure();
-    throw new ApiError(0, {
-      code: "NETWORK_ERROR",
-      message_fr: "Connexion au serveur impossible. Vérifiez le réseau puis réessayez.",
-      details: null,
-      request_id: null,
-    });
+    throw networkError();
   }
   markServerResponse(startedAt);
   if (response.status === 401 && !retried) {
-    if (await renewSameAccount(sentWith)) return binaryRequest(path, options, true);
+    const renewal = await renewSameAccount(sentWith);
+    if (renewal === "renewed") return binaryRequest(path, options, true);
+    if (renewal === "offline") throw networkError();
   }
   if (!response.ok) throw await parseError(response);
   return response;
@@ -356,7 +417,9 @@ export async function streamGpsSnapshots<T>(
     signal,
   });
   if (response.status === 401 && !retried) {
-    if (await renewSameAccount(sentWith)) return streamGpsSnapshots(siteId, onSnapshot, signal, true);
+    const renewal = await renewSameAccount(sentWith);
+    if (renewal === "renewed") return streamGpsSnapshots(siteId, onSnapshot, signal, true);
+    if (renewal === "offline") throw new Error("Flux GPS temporairement indisponible");
   }
   if (response.status === 401 || response.status === 403 || response.status === 404) {
     throw new GpsStreamAccessDenied();

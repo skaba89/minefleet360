@@ -2,7 +2,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { ApiError, call, read, type Schemas } from "../api/client";
+import { call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { Badge, DataState, ErrorMessage, Pager } from "../components/common";
 import { EvidenceImage, EvidenceUploader } from "../components/Evidence";
@@ -11,7 +11,7 @@ import { downloadCsv, fetchAllPages, stamp, toCsv } from "../lib/csv";
 import { ActionForm, Fact, Options, orNull } from "../components/forms";
 import { HSE_ANSWER, HSE_RESULT, HSE_TARGET, label } from "../lib/labels";
 import { useConnectivity } from "../lib/connectivity";
-import { accountOf, queueInspection } from "../lib/hseOfflineSync";
+import { accountOf, queueInspection, submitThroughOutbox } from "../lib/hseOfflineSync";
 import { saveInspectionKit, type KitTargetType } from "../lib/offlineInspectionKit";
 import { can } from "../lib/permissions";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
@@ -291,20 +291,18 @@ function InspectionForm({ onClose, onQueued }: { onClose: () => void; onQueued: 
           onQueued();
           return;
         }
-        // Clé d'idempotence dès l'envoi direct (même contrat que les incidents) : si la réponse se perd,
-        // l'inspection part dans la file avec la même clé et son rejeu renvoie celle déjà créée.
-        const operationId = crypto.randomUUID();
-        let data: Inspection;
-        try {
-          ({ data } = await call("post", "/hse/inspections", { body, idempotencyKey: operationId }));
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 0) {
-            await queueInspection(account, body, summary, new Date().toISOString(), operationId);
-            onQueued();
-            return;
-          }
-          throw error;
+        // P11-02 : inspection enregistrée sur l'appareil AVANT l'envoi (même contrat que les incidents) : elle ne
+        // disparaît plus si la réponse se perd, si l'application est suspendue ou si la session doit être renouvelée.
+        const result = await submitThroughOutbox(
+          (operationId) => queueInspection(account, body, summary, new Date().toISOString(), operationId),
+          async (idempotencyKey) => (await call("post", "/hse/inspections", { body, idempotencyKey })).data,
+          (inspection) => ({ id: inspection.hse_inspection_id, reference: inspection.reference }),
+        );
+        if (result.kind === "queued") {
+          onQueued();
+          return;
         }
+        const data: Inspection = result.data;
         void queryClient.invalidateQueries({ queryKey: ["hse-inspections"] });
         void queryClient.invalidateQueries({ queryKey: ["hse-summary"] });
         setCreated(data);
