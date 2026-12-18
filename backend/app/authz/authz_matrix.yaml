@@ -1851,6 +1851,25 @@ permissions:
       FINANCE: [TENANT, SITE]
       AUDITOR: [TENANT]
 
+  # Cockpits de direction par rôle (FINAL99 P9-23, docs/COCKPITS.md), lecture seule. Cette permission n'ouvre
+  # AUCUNE donnée : chaque carte exige la permission de lecture de sa source sur le site choisi, chaque cockpit
+  # l'un des rôles de son public. Grants = union exacte des publics (vérifié par tests/test_cockpits.py).
+  supervision.cockpit.read:
+    tranche: 2a
+    kind: read
+    site_bound: true
+    routes:
+      - { method: GET, path: /cockpits, shape: collection, success: 200 }
+    grants:
+      DIRECTION: [TENANT]
+      OPS_MANAGER: [TENANT, SITE]
+      DISPATCHER: [SITE]
+      WORKSHOP_CHIEF: [TENANT, SITE]
+      FUEL_MANAGER: [SITE]
+      HSE: [TENANT, SITE]
+      FINANCE: [TENANT, SITE]
+      AUDITOR: [TENANT]
+
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.
   - { method: POST, path: /gps/telemetry }
