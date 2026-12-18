@@ -15,7 +15,7 @@ Coordinateur unique de ce document : l'agent principal de la session en cours (C
 | Backend local | 7 321 tests sur `main` + 2 de P01-A = **7 323 passed, 69 subtests**, couverture 93,52 % | PostgreSQL 16.16 + PostGIS 3.4, Python 3.12, exécution série identique à la CI |
 | Frontend local | `tsc --noEmit` OK, **Vitest 464/464** | sur `main` |
 | E2E | non rejoué localement (118 annoncés, CI verte) | — |
-| Score officiel | **86/100**, NO-GO commercial / GO conditionnel pilote fermé | `docs/qa/GO_NO_GO.md` |
+| Score officiel | **89/100** (18-12, P9-30), NO-GO commercial / GO conditionnel pilote fermé | `docs/qa/GO_NO_GO.md` |
 
 Aucun point n'est ajouté au score par ce registre.
 
@@ -211,7 +211,7 @@ attribuées pendant la vague : 0114 (P9-08), 0115 (P9-06), 0116 (P9-07), chacune
 #1050 à #1065 (#1051 et #1053 fusionnées par le compte propriétaire). Recette toujours sur `3965c691` (0113) : les lots
 suivants ne sont **pas** installés sur un environnement actif.
 
-Score officiel inchangé : **86/100**. Ce registre n'ajoute aucun point (P9-30 recalculera sur preuves).
+Score officiel : **89/100** depuis le 18-12 (recalcul P9-30 validé par le propriétaire ; 86 auparavant). Verdict inchangé.
 
 | Chantier | Reprend | Statut (18-12) | Branche / PR | Preuve / reste |
 |---|---|---|---|---|
@@ -241,10 +241,10 @@ Score officiel inchangé : **86/100**. Ce registre n'ajoute aucun point (P9-30 r
 | P9-24 Design résiduel | P8-18 | FUSIONNÉ | #1051 | fusionnée par le compte propriétaire |
 | P9-25 Sécurité et gouvernance IA | P8-19 | FUSIONNÉ | #1054, #1057 | contrôles de sécurité, effacement du diagnostic hors ligne à la déconnexion ; secret JWT de CI tiré au hasard |
 | P9-26 Charge OVH | P8-21 | BLOQUÉ (décision) | #1012 | accès MFA du compte de charge |
-| P9-27 Reprise après sinistre | P8-22 | FUSIONNÉ (lot partiel) | #1030, #1042 | volumes anonymes contrôlés en CI. Reste : E5, second hôte |
+| P9-27 Reprise après sinistre | P8-22 | FUSIONNÉ (lot partiel) | #1030, #1042, #1067 | remise en service sur hôte neuf (`dr-rebuild-host.sh`) exercée en CI à chaque PR, 15,6 s, 4 refus prouvés ; suppression limitée aux projets `mfdr-`. Reste : second hôte réel, B2 réel, DNS/TLS, E5, clé MFA d'origine hors VPS |
 | P9-28 VPS et observabilité | P8-03, P8-23 | FUSIONNÉ (coupé par défaut) | #1062, #1065 | sondes disque, IA, base, GPS, ingestion, partitions, toutes inactives ; inventaire disque : **79 %** le 18-12 11:31 (objectif < 75 % non atteint, 10 candidats, rien supprimé) ; correction : `minefleet-reset-20261125t093602z_db-data` est la base de la recette en service. Diagnostic CI des refus de session. Reste : activation, rôle de lecture, nettoyage (décisions) |
 | P9-29 Commercial | P8-24 | BLOQUÉ | — | tarifs, SLA, juridique |
-| P9-30 Qualification | P8-25 | NON COMMENCÉ | — | en fin de campagne |
+| P9-30 Qualification | P8-25 | FAIT (proposition) | `docs/audit/QUALIFICATION_FINAL99_P9-30_2026-12-18.md` | réconciliation des 30 chantiers ; recalcul **89/100**, rendu officiel par le propriétaire le 18-12 ; 90/95/99 non atteints, 8 conditions de qualification industrielle |
 
 **Données de recette ajoutées le 18-12 (accord du propriétaire)** : une checklist fictive « Contrôle avant départ
 (essai fictif) », code `ESSAI-AVANT-DEPART`, 5 points, société `fictif-minier`, créée par l'API avec le compte fictif HSE
