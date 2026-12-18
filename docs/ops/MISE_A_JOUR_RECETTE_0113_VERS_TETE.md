@@ -11,9 +11,8 @@ une mesure du jour.
 
 ## 1. Migrations à appliquer
 
-Tête au moment de la rédaction : **0118** sur cette branche ; **0117** est attribuée à un autre lot (pas
-encore sur `main`). 0118 est écrite provisoirement avec `down_revision = "0116"` ; le coordinateur la
-rattachera à 0117 à l'intégration. La ligne 0117 ci-dessous est à compléter par le lot qui la livre.
+Tête au moment de la rédaction : **0118** (P11-23), rattachée à **0117** (P11-12, #1070, sur `main` depuis
+`fe27b11a`). Une seule tête Alembic.
 
 Toutes les migrations s'exécutent par le conteneur `migrate` sous `mf_owner`, **une transaction par
 migration**, `lock_timeout = 10s` (`backend/alembic/env.py`) : une migration qui n'obtient pas un verrou en
@@ -25,13 +24,14 @@ appliquées.
 | 0114 | P9-08 qualité | `data_quality_result` : contrainte de domaine élargie (`FUEL`), colonne `parameters jsonb` nullable + contrainte ; 3 tables nouvelles (seuils, anomalies, événements) sous RLS forcée, ajout seul | `ACCESS EXCLUSIVE` sur `data_quality_result` (ajout de contraintes CHECK : parcours de la table pour validation ; colonne sans défaut : catalogue seul) | voir §2 | **destructif** (`guard_destructive`) : supprime seuils, anomalies, historique et les résultats des contrôles ajoutés ; **refusé en recette** (`MF_ENV=staging`) | faible : table de résultats petite ; blocage des écritures de contrôles qualité pendant la migration |
 | 0115 | P9-06 normalisation | 3 tables nouvelles (`normalization_watermark`, `gps_position_normalized`, `weighing_ticket_normalized`), fonction `app.normalization_reconciliation` ; **index** `ix_fgp_received` sur `fleet_gps_position`, `ix_wt_recorded` sur `weighing_ticket`, `ix_wtd_decided` sur `weighing_ticket_decision` (sans `CONCURRENTLY`) | `SHARE` sur `fleet_gps_position`, `weighing_ticket`, `weighing_ticket_decision` pendant la construction des index (lectures permises, **insertions GPS et pesées bloquées**) ; `SHARE ROW EXCLUSIVE` sur `fleet_gps_position` pour la clé étrangère de la table normalisée (vide) | voir §2 | **destructif** (données dérivées, recalculables) : **refusé en recette** | **le plus élevé** : la durée de blocage des insertions GPS croît avec le volume de positions ; un traceur qui envoie pendant la construction reçoit une erreur ou attend (`lock_timeout` côté API) et doit renvoyer |
 | 0116 | P9-07 data marts | 6 vues `security_invoker` et une fonction `SECURITY INVOKER` ; aucune table, aucune donnée copiée | `ACCESS SHARE` seulement (dépendances des vues) | voir §2 | **non destructif**, permis en recette (aucune donnée) | très faible |
-| 0117 | (autre lot) | à compléter par le lot attributaire | — | — | — | — |
+| 0117 | P11-12 conservation | purges de conservation GPS tracées et approuvées : `app.purge_gps_positions` remplacée (audit `gps.retention.purge`, référence d'approbation exigée pour une exécution réelle, exceptions alertes et incidents ouverts), nouvelle `app.purge_gps_quarantined_positions`, `app.retention_approval_ref()` ; 3 politiques `TO mf_owner` (`gps_alert`, `hse_incident` en lecture, `audit_event` en insertion bornée). Aucune donnée modifiée par la migration | `ACCESS EXCLUSIVE` bref (création de politique, catalogue seul) sur `gps_alert`, `hse_incident`, `audit_event` (table partitionnée) | voir §2 | `guard_destructive` : **refusé en recette** (bien qu'aucune donnée ne soit supprimée, il rétablit l'ancienne purge sans trace) | faible pour la migration. **Compatibilité** : l'image de retour `3965c691` appelle la même signature `app.purge_gps_positions(timestamptz, boolean)` ; après 0117, une purge **réelle** lancée par l'ancienne commande `minefleet purge-gps` est refusée (MF003, référence d'approbation absente). Aucune purge n'est planifiée par le dépôt ; une simulation (`p_dry_run`) reste permise |
 | 0118 | P11-23 supervision | schéma `monitor`, fonction `monitor.snapshot()` (`SECURITY DEFINER`, lecture seule), 4 politiques `SELECT` réservées à `mf_owner` ; `EXECUTE` accordé à `mf_monitor` **seulement si le rôle existe** (il n'existe pas sur la recette : rien n'est accordé, la migration n'échoue pas) | `ACCESS EXCLUSIVE` bref (création de politique, catalogue seul) sur `tenant`, `fleet_gps_position`, `ingestion_journal`, `normalization_watermark` | voir §2 | **non destructif**, permis en recette | faible : verrous de catalogue ; une longue requête en cours sur ces tables fait attendre la migration (au plus 10 s, puis échec propre) |
 
 **Compatibilité avec l'image de retour arrière** (`3965c691`, tête 0113) : toutes ces migrations sont
 **additives** pour l'application 0113 : tables, index, vues, fonctions et politiques nouveaux ; la seule
 modification d'une table existante (0114) élargit une contrainte et ajoute une colonne nullable que
-l'application 0113 n'écrit pas. Une API `3965c691` sur un schéma 0118 fonctionne donc comme avant (revue de
+l'application 0113 n'écrit pas. Seule réserve : 0117 durcit `app.purge_gps_positions` (purge réelle refusée
+sans référence d'approbation), ce qui touche la commande `purge-gps` de l'image de retour, non planifiée. Une API `3965c691` sur un schéma 0118 fonctionne donc comme avant (revue de
 code ; **non exercé** : à prouver par le retour arrière de la phase D si le propriétaire le demande). C'est la
 stratégie `application-only-forward-schema` de `staging-release.sh` : le schéma n'est jamais rétrogradé par
 le script.
@@ -56,9 +56,9 @@ incompressible) :
 | upgrade 0113 → 0114 | 1,16 s | 1,17 s |
 | upgrade 0114 → 0115 (index GPS) | 1,20 s | 1,61 s |
 | upgrade 0115 → 0116 | 1,11 s | 1,15 s |
-| upgrade 0116 → 0118 | 1,15 s | 1,23 s |
+| upgrade 0116 → 0118 (avant l'arrivée de 0117 ; 0117 mesurée à part, ci-dessous) | 1,15 s | 1,23 s |
 | **upgrade 0113 → tête en une passe** | **1,41 s** | **1,79 s** |
-| downgrade 0118 → 0116 | 1,22 s | 1,22 s |
+| downgrade 0118 → 0116 (même remarque) | 1,22 s | 1,22 s |
 | downgrade 0116 → 0115 / 0115 → 0114 / 0114 → 0113 | 1,28 / 1,22 / 1,30 s | 1,30 / 1,35 / 1,21 s |
 
 Lecture : le seul coût qui croît avec le volume est la construction de `ix_fgp_received` (0115), environ
@@ -66,6 +66,10 @@ Lecture : le seul coût qui croît avec le volume est la construction de `ix_fgp
 insertions GPS est de l'ordre d'une fraction de seconde ; la durée totale de la migration est dominée par le
 démarrage du conteneur `migrate`. Les downgrades ont été exercés **en base de test** seulement (en recette,
 0114 et 0115 sont refusés, §3).
+
+0117 (arrivée sur `main` après ces mesures), mesurée sur la base de test du lot (sans le volume GPS, sans
+effet ici : la migration ne crée que des politiques et des fonctions) : upgrade 0116 → 0117 **1,11 s**, puis
+0117 → 0118 **1,07 s** ; downgrade 0118 → 0117 1,31 s, 0117 → 0116 1,08 s (base de test seulement).
 
 Relevé de supervision (`monitor.snapshot()`, 0118) sur le volume ×11 : 3,5 ms (24 ms au premier appel).
 
@@ -114,7 +118,8 @@ Prérequis : accord écrit du propriétaire (qui, quand, périmètre) ; images s
 | Contrôles après application en échec | automatique dans `apply` : images `3965c691`, schéma à la tête (compatible, §1) |
 | Problème constaté plus tard | `MF_STAGING_CHANGE_APPROVAL=rollback:<sha de la tête> bash staging-release.sh rollback /abs/release.json` : nouvelle sauvegarde, puis images `3965c691` ; schéma **non** rétrogradé |
 | Une migration échoue en cours d'`apply` | la migration fautive est annulée (transaction) ; les précédentes restent ; les images ne sont pas remplacées ; l'API 0113 continue sur un schéma partiellement avancé (additif, compatible) ; corriger puis relancer |
-| Le schéma doit revenir à 0113 | **pas de downgrade en recette** : 0114 et 0115 sont destructives et refusées hors local/test/ci. Seule voie : **restauration** de la sauvegarde prise par `apply` (ou de l'objet B2 vérifié à l'étape 3) par la procédure de restauration existante (`docs/ops/RUNBOOK_RESILIENCE.md`, `DR_NOUVEL_HOTE.md`), avec accord ; perte des écritures postérieures à la sauvegarde |
+| Le schéma doit revenir à 0113 | **pas de downgrade en recette** : 0114, 0115 et 0117 sont gardées (`guard_destructive`) et refusées hors
+local/test/ci. Seule voie : **restauration** de la sauvegarde prise par `apply` (ou de l'objet B2 vérifié à l'étape 3) par la procédure de restauration existante (`docs/ops/RUNBOOK_RESILIENCE.md`, `DR_NOUVEL_HOTE.md`), avec accord ; perte des écritures postérieures à la sauvegarde |
 
 ## 4. Après la mise à jour (hors de cette procédure)
 

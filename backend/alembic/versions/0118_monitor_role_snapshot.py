@@ -30,13 +30,13 @@ de ces tables (il peut déjà en lever la RLS), ces politiques ne lui donnent au
 n'en reçoit aucune.
 
 Revision ID: 0118
-Revises: 0116 (provisoire : 0117 attribuée à un autre lot, réajustée à l'intégration)
+Revises: 0117
 """
 
 from app.core.migration_tools import run_sql
 
 revision = "0118"
-down_revision = "0116"
+down_revision = "0117"
 branch_labels = None
 depends_on = None
 

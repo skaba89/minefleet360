@@ -7,7 +7,7 @@ membre SET sans héritage en dev/CI seulement, 00_bootstrap.sh) :
 - elle ne renvoie que des agrégats (aucune coordonnée, aucun engin, aucun identifiant de ligne) ;
 - mf_monitor ne lit aucune ligne d'une table métier et n'écrit rien ;
 - mf_app ne peut pas exécuter la fonction ; le contexte société de l'appelant est rétabli ;
-- migration aller-retour 0118 ↔ précédente.
+- migration aller-retour 0118 ↔ 0117.
 """
 
 import importlib.util
@@ -39,7 +39,7 @@ _spec.loader.exec_module(obs)
 
 ALL = dict.fromkeys(obs.FEATURE_KEYS, True)
 TENANT_KEYS = {"code", "demo", "status", "gps_last_received_at", "journal_last_received_at", "normalization"}
-PREVIOUS = "0116"  # révision précédant 0118 (provisoire, voir la migration)
+PREVIOUS = "0117"  # révision précédant 0118
 POSTGIS_PUBLIC = {"public.spatial_ref_sys", "public.geography_columns", "public.geometry_columns"}
 BUSINESS_READS = {
     table: f"SELECT count(*) FROM public.{table}"  # noqa: S608 - noms fixes ci-dessous
