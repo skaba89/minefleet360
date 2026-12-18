@@ -316,6 +316,12 @@ SAMPLE_QUERIES: dict[tuple[str, str], dict[str, str]] = {
         "to": "2026-12-02T00:00:00Z",
     },
     ("GET", "/gps/geofence-events"): {"purpose": "SECURITY", "site_id": "{site_id}"},
+    # API analytique (P11-11) : période en jours locaux, obligatoire.
+    **{
+        ("GET", f"/analytics/{fact}{suffix}"): {"from": "2026-12-01", "to": "2026-12-07"}
+        for fact in ("production", "fuel", "maintenance", "availability")
+        for suffix in ("", "/export")
+    },
     # Nœuds inconnus → aperçu explicite « indisponible » (200 found=false) ; fenêtre littérale valide.
     ("GET", "/sites/{site_id}/mining/revisions/{revision_id}/route-preview"): {
         "origin_id": "{origin}",

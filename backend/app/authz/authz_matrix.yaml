@@ -742,8 +742,12 @@ permissions:
     kind: read
     site_bound: true
     # Indicateurs agrégés par engin (MTBF, MTTR, disponibilité, main-d'œuvre, coût pièces) : pas de nom.
-    routes: [{ method: GET, path: /maintenance/reliability, shape: collection, success: 200 }]
-    grants:
+    # P11-11 : faits maintenance et disponibilité de l'API analytique (mêmes données agrégées par engin-jour).
+    routes:
+      - { method: GET, path: /maintenance/reliability, shape: collection, success: 200 }
+      - { method: GET, path: /analytics/maintenance, shape: collection, success: 200 }
+      - { method: GET, path: /analytics/availability, shape: collection, success: 200 }
+    grants: &reliability_readers
       DIRECTION: [TENANT]
       OPS_MANAGER: [TENANT, SITE]
       WORKSHOP_CHIEF: [TENANT, SITE]
@@ -949,6 +953,8 @@ permissions:
     routes:
       - { method: GET, path: /dispatch-indicators, shape: collection, success: 200 }
       - { method: GET, path: /dispatch-indicators/cycles, shape: collection, success: 200 }
+      # P11-11 : fait production de l'API analytique (tonnage pesé seulement, comme l'écran).
+      - { method: GET, path: /analytics/production, shape: collection, success: 200 }
     grants: *weighing_readers
 
 
@@ -1073,7 +1079,9 @@ permissions:
       - { method: GET, path: /fuel/alerts, shape: collection, success: 200 }
       - { method: GET, path: "/fuel/vehicles/{vehicle_id}/consumption", shape: collection, success: 200 }
       - { method: GET, path: /fuel/consumption-review, shape: collection, success: 200 }
-    grants:
+      # P11-11 : fait carburant de l'API analytique (volumes des sorties, comme le tableau de bord).
+      - { method: GET, path: /analytics/fuel, shape: collection, success: 200 }
+    grants: &fuel_stock_readers
       TENANT_ADMIN: [TENANT]
       DIRECTION: [TENANT]
       OPS_MANAGER: [TENANT, SITE]
@@ -1906,6 +1914,35 @@ permissions:
       HSE: [TENANT, SITE]
       FINANCE: [TENANT, SITE]
       AUDITOR: [TENANT]
+  # --- API analytique des data marts (FINAL99 P11-11, DATA_ENGINEERING_ARCHITECTURE.md §10.8) -------------
+  # Lecture : routes ajoutées aux permissions des écrans sources (dispatch.indicators.read, fuel.stock.read,
+  # maintenance.reliability.read). Export CSV : une permission par domaine, rôles IDENTIQUES à ceux de l'écran
+  # source (ancres YAML ; tests/test_analytics_api.py le vérifie). Droits par site appliqués par l'application.
+  analytics.production.export:
+    tranche: 2a
+    kind: export
+    site_bound: true
+    routes:
+      - { method: GET, path: /analytics/production/export, shape: collection, success: 200 }
+    audit: { action: analytics.mart.export }
+    grants: *weighing_readers
+  analytics.fuel.export:
+    tranche: 2a
+    kind: export
+    site_bound: true
+    routes:
+      - { method: GET, path: /analytics/fuel/export, shape: collection, success: 200 }
+    audit: { action: analytics.mart.export }
+    grants: *fuel_stock_readers
+  analytics.maintenance.export:
+    tranche: 2a
+    kind: export
+    site_bound: true
+    routes:
+      - { method: GET, path: /analytics/maintenance/export, shape: collection, success: 200 }
+      - { method: GET, path: /analytics/availability/export, shape: collection, success: 200 }
+    audit: { action: analytics.mart.export }
+    grants: *reliability_readers
 
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.
