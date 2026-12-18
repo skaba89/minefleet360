@@ -120,6 +120,9 @@ docker exec -u postgres "$name" psql -v ON_ERROR_STOP=1 -U postgres -d postgres 
   -c "CREATE ROLE mf_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
 docker exec -u postgres "$name" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
   -c "CREATE ROLE mf_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT"
+# Supervision (P11-23, migration 0118) : droits EXECUTE présents dans l'archive dès que le rôle existait.
+docker exec -u postgres "$name" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
+  -c "CREATE ROLE mf_monitor NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT"
 if [[ -n "$api_image" ]]; then
   docker exec -i -u postgres "$name" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
     -v app_pw="$runtime_db_credential" >/dev/null <<'SQL'

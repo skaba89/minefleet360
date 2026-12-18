@@ -285,6 +285,10 @@ POLICY_EXCEPTIONS: dict[tuple[str, str], str] = {
     ("tenant", "tenant_select"): "connexion : lecture du tenant par son code exact, ou contexte plateforme",
     ("tenant", "tenant_insert"): "création d'un tenant client par le seul contexte plateforme (D-07)",
     ("tenant", "tenant_update"): "suspension/réactivation par le contexte plateforme (D-07)",
+    ("tenant", "monitor_owner_tenant_list"): (
+        "P11-23 : liste des sociétés pour mf_owner seul (propriétaire de la table), sous le marqueur"
+        " app.monitor_snapshot posé et retiré par monitor.snapshot() ; jamais attribuée à mf_app ni à PUBLIC"
+    ),
 }
 
 # Vues lisibles par mf_app : seulement les catalogues PostGIS, sans donnée tenant.
@@ -304,6 +308,13 @@ INVOKER_VIEWS = {
 # Fonctions SECURITY DEFINER exécutables par mf_app (contournent la RLS) : limiteur d'authentification
 # seulement, qui n'écrit que dans app.auth_failure_bucket (aucun tenant_id, aucune donnée métier).
 SECURITY_DEFINER_ALLOWLIST = {"app.auth_limit", "app.auth_limit_reset"}
+
+# Rôle de supervision (P11-23, migration 0118) : n'exécute que le relevé agrégé, ne lit ni n'écrit aucune
+# table ou vue applicative, ni super-utilisateur ni BYPASSRLS.
+MONITOR_ROLE = "mf_monitor"
+MONITOR_SECURITY_DEFINER_ALLOWLIST = {"monitor.snapshot"}
+# Relations lisibles par PUBLIC fournies par PostGIS (aucune donnée société).
+POSTGIS_PUBLIC_RELATIONS = {"public.spatial_ref_sys", "public.geography_columns", "public.geometry_columns"}
 
 TENANT_PREDICATE = "(tenant_id = app.current_tenant_id())"
 
@@ -445,6 +456,52 @@ def test_rls_catalog_no_view_or_security_definer_bypass_for_app_role(owner_engin
     assert INVOKER_VIEWS <= invoker
     assert definers == SECURITY_DEFINER_ALLOWLIST
     assert (roles.rolsuper, roles.rolbypassrls) == (False, False)
+
+
+def test_rls_catalog_monitor_role_executes_only_the_aggregate_snapshot(owner_engine: Engine) -> None:
+    """Assertion symétrique pour mf_monitor : seule fonction SECURITY DEFINER = le relevé, aucune relation."""
+    with owner_engine.connect() as conn:
+        definers = {
+            f"{r[0]}.{r[1]}"
+            for r in conn.execute(
+                text(
+                    "SELECT n.nspname, p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
+                    " WHERE p.prosecdef AND has_function_privilege(:r, p.oid, 'EXECUTE')"
+                    " AND n.nspname NOT IN ('pg_catalog', 'information_schema')"
+                ),
+                {"r": MONITOR_ROLE},
+            )
+        }
+        relations = conn.execute(
+            text(
+                "SELECT n.nspname || '.' || c.relname,"
+                " has_table_privilege(:r, c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')"
+                " OR has_any_column_privilege(:r, c.oid, 'INSERT,UPDATE,REFERENCES') AS writable"
+                " FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+                " WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')"
+                " AND n.nspname NOT IN ('pg_catalog', 'information_schema')"
+                " AND n.nspname NOT LIKE 'pg_toast%'"
+                " AND (has_table_privilege(:r, c.oid,"
+                "                          'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')"
+                "      OR has_any_column_privilege(:r, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'))"
+            ),
+            {"r": MONITOR_ROLE},
+        ).all()
+        role = conn.execute(
+            text(
+                "SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication"
+                " FROM pg_roles WHERE rolname = :r"
+            ),
+            {"r": MONITOR_ROLE},
+        ).one()
+        policies = conn.execute(
+            text("SELECT count(*) FROM pg_policies WHERE :r = ANY(roles)"), {"r": MONITOR_ROLE}
+        ).scalar_one()
+    assert definers == MONITOR_SECURITY_DEFINER_ALLOWLIST
+    assert {name for name, _ in relations} <= POSTGIS_PUBLIC_RELATIONS
+    assert [name for name, writable in relations if writable] == []
+    assert tuple(role) == (False, False, False, False, False)
+    assert policies == 0
 
 
 def _populate(client: TestClient, api: Api) -> TenantFixture:
