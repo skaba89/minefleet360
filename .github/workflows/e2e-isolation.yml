@@ -273,6 +273,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Session refusée à la réouverture (Android, hse-offline:161, intermittent) : motifs côté serveur, agrégats
+      # seulement (aucun jeton, cookie, e-mail ni identifiant).
+      - name: Diagnostic des sessions en cas d'échec (sans secret)
+        if: failure()
+        env:
+          PGPASSWORD: ci-postgres-only
+        run: |
+          psql -h localhost -U postgres -d "$MF_DB_NAME" -c "SELECT coalesce(revoked_reason, 'ACTIVE') AS etat, (expires_at <= now()) AS expiree, count(*) FROM auth_session GROUP BY 1, 2 ORDER BY 1, 2" || true
+          psql -h localhost -U postgres -d "$MF_DB_NAME" -c "SELECT action, outcome, count(*) FROM audit_event WHERE action LIKE 'auth.%' GROUP BY 1, 2 ORDER BY 1, 2" || true
+          grep -cE 'POST /api/v1/auth/refresh HTTP/1.1" 401' "${{ runner.temp }}/minefleet-api.log" || true
+          grep -E 'refresh_token_reuse|REFRESH_' "${{ runner.temp }}/minefleet-api.log" | sed -E 's/[0-9a-f-]{36}/<id>/g' | tail -20 || true
+
       - name: Remove ephemeral credentials and traces
         if: always()
         run: |
