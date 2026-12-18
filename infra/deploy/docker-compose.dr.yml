@@ -1,0 +1,23 @@
+# Remise en service sur un hôte neuf (dr-rebuild-host.sh, docs/ops/DR_NOUVEL_HOTE.md).
+# Surcouche de docker-compose.prod.yml, toujours lancée sous un nom de projet dédié « mfdr-… » :
+#   - API et interface publiées sur 127.0.0.1 uniquement (contrôles locaux ; aucun port public) ;
+#   - chaque conteneur porte l'étiquette com.minefleet.dr-rebuild=<projet> : la destruction (--destroy)
+#     refuse tout projet dont un conteneur ne la porte pas.
+# Le proxy HTTPS, le DNS et le certificat restent hors de ce fichier (étape manuelle documentée).
+services:
+  db:
+    labels:
+      com.minefleet.dr-rebuild: ${MF_DR_PROJECT:?MF_DR_PROJECT manquant}
+  api:
+    labels:
+      com.minefleet.dr-rebuild: ${MF_DR_PROJECT:?MF_DR_PROJECT manquant}
+    ports:
+      - "127.0.0.1:${MF_DR_API_PORT:?MF_DR_API_PORT manquant}:8000"
+  web:
+    labels:
+      com.minefleet.dr-rebuild: ${MF_DR_PROJECT:?MF_DR_PROJECT manquant}
+    ports:
+      - "127.0.0.1:${MF_DR_WEB_PORT:?MF_DR_WEB_PORT manquant}:8080"
+  migrate:
+    labels:
+      com.minefleet.dr-rebuild: ${MF_DR_PROJECT:?MF_DR_PROJECT manquant}
