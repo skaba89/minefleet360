@@ -51,6 +51,21 @@ def test_omissions_are_reported(schema: dict[str, Any]) -> None:
     ]
 
 
+def test_view_omissions_are_reported(schema: dict[str, Any]) -> None:
+    """Data marts (P9-07) : vue non classée, ou exécutée sous l'identité de son propriétaire : signalée."""
+    changed = copy.deepcopy(schema)
+    changed["mart_dim_site"]["isolated"] = False
+    changed["mart_nouvelle_vue"] = {"isolated": True, "append_only": False, "view": True, "columns": {}}
+    changed["mart_dim_vehicle"]["columns"]["commentaire"] = "text"
+    del changed["mart_dim_material"]
+    assert catalog_script.problems(changed, catalog_script.load_catalog()) == [
+        "vue non classée : mart_nouvelle_vue",
+        "vue inconnue de la base : mart_dim_material",
+        "vue sans security_invoker (RLS de l'appelant) : mart_dim_site",
+        "colonne non classée : mart_dim_vehicle.commentaire",
+    ]
+
+
 def test_secret_columns_are_never_named_in_the_api_contract(client: TestClient) -> None:
     secrets = {c for e in catalog_script.load_catalog()["tables"].values() for c in e.get("secret", [])}
     # `app.main` n'est pas importé ici : il figerait les réglages que d'autres tests posent à la collecte.

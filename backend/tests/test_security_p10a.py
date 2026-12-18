@@ -290,6 +290,17 @@ POLICY_EXCEPTIONS: dict[tuple[str, str], str] = {
 # Vues lisibles par mf_app : seulement les catalogues PostGIS, sans donnée tenant.
 VIEW_ALLOWLIST = {"public.geography_columns", "public.geometry_columns"}
 
+# Data marts (P9-07, 0116) : vues ordinaires `security_invoker` (la RLS forcée des tables lues s'applique au
+# rôle appelant), lecture seule ; vérifié ci-dessous et dans tests/test_data_marts.py.
+INVOKER_VIEWS = {
+    "public.mart_dim_site",
+    "public.mart_dim_vehicle",
+    "public.mart_dim_material",
+    "public.mart_site_production_day",
+    "public.mart_vehicle_fuel_day",
+    "public.mart_vehicle_maintenance_day",
+}
+
 # Fonctions SECURITY DEFINER exécutables par mf_app (contournent la RLS) : limiteur d'authentification
 # seulement, qui n'écrit que dans app.auth_failure_bucket (aucun tenant_id, aucune donnée métier).
 SECURITY_DEFINER_ALLOWLIST = {"app.auth_limit", "app.auth_limit_reset"}
@@ -405,17 +416,17 @@ def test_rls_catalog_every_tenant_table_has_forced_rls_and_tenant_bound_policies
 def test_rls_catalog_no_view_or_security_definer_bypass_for_app_role(owner_engine: Engine) -> None:
     """Une vue du propriétaire ou une fonction SECURITY DEFINER exécuterait sans la RLS du rôle appelant."""
     with owner_engine.connect() as conn:
-        views = {
-            f"{r[0]}.{r[1]}"
-            for r in conn.execute(
-                text(
-                    "SELECT n.nspname, c.relname FROM pg_class c"
-                    " JOIN pg_namespace n ON n.oid = c.relnamespace"
-                    " WHERE c.relkind IN ('v', 'm') AND n.nspname NOT IN ('pg_catalog', 'information_schema')"
-                    " AND has_table_privilege('mf_app', c.oid, 'SELECT')"
-                )
+        listed = conn.execute(
+            text(
+                "SELECT n.nspname, c.relname, c.relkind = 'v' AND 'security_invoker=true' = ANY("
+                "COALESCE(c.reloptions, '{}')) AS invoker FROM pg_class c"
+                " JOIN pg_namespace n ON n.oid = c.relnamespace"
+                " WHERE c.relkind IN ('v', 'm') AND n.nspname NOT IN ('pg_catalog', 'information_schema')"
+                " AND has_table_privilege('mf_app', c.oid, 'SELECT')"
             )
-        }
+        ).all()
+        views = {f"{r[0]}.{r[1]}" for r in listed if f"{r[0]}.{r[1]}" not in INVOKER_VIEWS}
+        invoker = {f"{r[0]}.{r[1]}" for r in listed if r[2]}
         definers = {
             f"{r[0]}.{r[1]}"
             for r in conn.execute(
@@ -430,6 +441,8 @@ def test_rls_catalog_no_view_or_security_definer_bypass_for_app_role(owner_engin
             text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'mf_app'")
         ).one()
     assert views <= VIEW_ALLOWLIST
+    # Une vue de data mart doit exister et s'exécuter sous l'identité de l'appelant (jamais matérialisée).
+    assert INVOKER_VIEWS <= invoker
     assert definers == SECURITY_DEFINER_ALLOWLIST
     assert (roles.rolsuper, roles.rolbypassrls) == (False, False)
 
