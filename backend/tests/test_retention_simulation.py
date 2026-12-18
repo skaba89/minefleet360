@@ -475,24 +475,17 @@ def _owner_scalar(sql: str) -> Any:
         engine.dispose()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Défaut constaté sur cedd11c (P7-10) : app.purge_gps_positions supprime sans trace d'audit, "
-    "toutes sociétés confondues. Correctif = migration (fichier tenu par le flux Data Quality ce cycle).",
-)
 def test_defect_gps_purge_function_writes_an_audit_trace() -> None:
+    """Défaut P7-10 corrigé par 0117 (P11-12) : la purge réelle écrit une trace par société (comportement
+    prouvé dans tests/test_retention_purge.py)."""
     definition = _owner_scalar(
         "SELECT pg_get_functiondef('app.purge_gps_positions(timestamptz, boolean)'::regprocedure)"
     )
     assert "audit_event" in definition
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Défaut constaté sur cedd11c (P7-10) : aucune purge possible de fleet_gps_quarantined_position "
-    "(ni fonction propriétaire, ni DELETE applicatif). Correctif = migration après décision juridique.",
-)
 def test_defect_gps_quarantine_has_a_purge_path() -> None:
+    """Défaut P7-10 corrigé par 0117 (P11-12) : purge propriétaire des positions DISCARDED seulement."""
     functions = _owner_scalar(
         "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
         "WHERE n.nspname = 'app' AND p.prosrc ILIKE '%DELETE FROM%fleet_gps_quarantined_position%'"

@@ -105,8 +105,8 @@ le catalogue PostgreSQL (`technical_blockers` du rapport) : ils ne sont pas reco
 
 | Catégorie | Table | Donnée personnelle ou de géolocalisation | Mécanisme actuel | Blocage technique | Obligation à préserver |
 |---|---|---|---|---|---|
-| GPS brut | `fleet_gps_position` | latitude, longitude, vitesse, cap ; `device_id` ; rattachable au conducteur par les affectations | `minefleet purge-gps` → `app.purge_gps_positions` (propriétaire), 180 j par défaut (`MF_GPS_RETENTION_DAYS`) | déclencheur `tg_fleet_gps_position_append_only` (levé uniquement par la fonction de purge) ; pas de `DELETE` applicatif | preuve d'intégrité (horodatages jamais corrigés), reconstitution d'incident |
-| GPS en quarantaine | `fleet_gps_quarantined_position` | latitude, longitude, vitesse ; `discard_reason` (texte libre) | **aucune purge** ; survit à `purge-gps` | pas de `DELETE` applicatif, aucune fonction de purge | trace du refus contractuel (0094) ; revue humaine des lignes `PENDING` |
+| GPS brut | `fleet_gps_position` | latitude, longitude, vitesse, cap ; `device_id` ; rattachable au conducteur par les affectations | `minefleet purge-gps` → `app.purge_gps_positions` (propriétaire) ; simulation par défaut ; purge réelle seulement avec `--days` et `--approval`, exceptions appliquées, auditée (P11-12, 0117) ; 180 j = valeur de travail de simulation | déclencheur `tg_fleet_gps_position_append_only` (levé uniquement par la fonction de purge) ; pas de `DELETE` applicatif | preuve d'intégrité (horodatages jamais corrigés), reconstitution d'incident |
+| GPS en quarantaine | `fleet_gps_quarantined_position` | latitude, longitude, vitesse ; `discard_reason` (texte libre) | `purge-gps --target quarantine` → `app.purge_gps_quarantined_positions` (P11-12, 0117), `DISCARDED` seulement, mêmes garde-fous | pas de `DELETE` applicatif | trace du refus contractuel (0094) ; revue humaine des lignes `PENDING` |
 | Positions liées aux alertes | `gps_alert` | latitude, longitude au déclenchement ; `acknowledgement_note` | **aucune purge** ; la position survit à la purge des positions brutes | `latitude`/`longitude` **NOT NULL** (pas d'effacement par `NULL`) ; référencée par `notification_outbox` (`ON DELETE RESTRICT`) | historique de sécurité (excès de vitesse, zone interdite, perte de signal) |
 | Mesures IoT | `iot_wheel_measurement` | aucune donnée nominative ; rattachable à un engin donc à un conducteur | **aucune purge** | pas de `DELETE` applicatif ; référencée par `iot_wheel_review_event` (ajout seul) | preuve des décisions de revue IoT |
 | Audit | `audit_event` (partitionnée par mois) | `ip_address`, `user_agent`, acteur ; `before_data`/`after_data` | **aucune purge** | ajout seul (déclencheurs ligne **et** instruction) ; chaîne `prev_hash`/`row_hash` | traçabilité des accès et décisions ; intégrité de la chaîne |
@@ -222,10 +222,12 @@ Principes :
 
 1. **`purge-gps` purge toutes les sociétés à la fois, sans exception métier ni trace d'audit** :
    `app.purge_gps_positions` lève la RLS forcée et supprime globalement ; aucune alerte ouverte ni
-   incident n'est préservé ; aucun `audit_event` n'est écrit. Test `xfail(strict=True)`
-   `test_defect_gps_purge_function_writes_an_audit_trace`.
-2. **Positions en quarantaine jamais purgeables** : ni fonction propriétaire, ni droit `DELETE`. Test
-   `xfail(strict=True)` `test_defect_gps_quarantine_has_a_purge_path`.
+   incident n'est préservé ; aucun `audit_event` n'est écrit. **Corrigé par P11-12 (0117)** : trace par
+   société et plateforme, exceptions alerte/incident ouverts appliquées, approbation exigée ;
+   `xfail` de `test_defect_gps_purge_function_writes_an_audit_trace` retiré (le test passe).
+2. **Positions en quarantaine jamais purgeables** : ni fonction propriétaire, ni droit `DELETE`.
+   **Corrigé par P11-12 (0117)** (`DISCARDED` seulement) ; `xfail` de
+   `test_defect_gps_quarantine_has_a_purge_path` retiré (le test passe).
 3. **Positions des alertes** : copiées dans `gps_alert` (NOT NULL), elles survivent à la purge des
    positions brutes ; aucune politique.
 4. **Anonymisation des comptes et conducteurs** : `anonymized_at` existe sur `user_account` et `driver`
