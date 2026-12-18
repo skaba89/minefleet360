@@ -7,6 +7,8 @@
   --link:#0865ce; --accent-hover:#0457bd; --on-danger:#fff; --hover-bg:#f3f8fe; --hover-border:#98b6dc; --marker-stopped:#e5a126;
   --field-bg-soft:#f9fbfe; --table-head-bg:#f5f8fc; --table-head-text:#28415e; --row-hover:#f8fbff; --badge-neutral:#425e7f;
   --chart-axis:#607796; --chart-grid:#e4ebf3; --chart-track:#edf3fa; --skeleton:#dce6f0; --bg-glow:#f8fbff;
+  /* P11-20 : fond « nuit minière » des pages publiques (mêmes valeurs dans les deux thèmes, comme la connexion). */
+  --night-base:#071a33; --night-veil:#071a33b8; --night-veil-deep:#040f21e6; --night-shadow:#0008148c;
   color:var(--text); background:var(--bg); font-family:Inter,system-ui,"Segoe UI",Roboto,sans-serif; line-height:1.5; font-size:14px;
 }
 * { box-sizing:border-box; }
@@ -334,7 +336,10 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 /* P8-18 — Thème sombre complet. Activé par `data-enterprise-theme=dark` sur le cadre (.shell) et sur <html>
    (Layout.tsx) : fond de page, contrôles natifs (color-scheme), fenêtres modales et tout le contenu suivent.
    Le thème clair n'est pas modifié : les jetons ci-dessous ne s'appliquent que sous cet attribut.
-   Contrastes mesurés (texte ≥ 4,5:1, contours ≥ 3:1) : styles.test.ts et docs/qa/PREMIUM_UI_AUDIT.md. */
+   Contrastes mesurés (texte ≥ 4,5:1, contours ≥ 3:1) : styles.test.ts et docs/qa/PREMIUM_UI_AUDIT.md.
+   P11-20 : les pages publiques hors connexion (.login : mot de passe oublié, activation, réinitialisation) prennent
+   toujours ces jetons, comme l'écran de connexion (maquette « nuit minière », toujours sombre). */
+.login,
 [data-enterprise-theme=dark] {
   color-scheme:dark;
   --bg:#0d1828; --surface:#16263a; --text:#eef4fa; --muted:#b8c9dd; --border:#40556d; --accent:#8bc4ff; --accent-text:#0d1828; --focus:#e8c17a;
@@ -344,6 +349,7 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
   --link:#8bc4ff; --accent-hover:#b5daff; --on-danger:#0d1828; --hover-bg:#1f344d; --hover-border:#6f8db0;
   --field-bg-soft:#112033; --table-head-bg:#1c2f46; --table-head-text:#d3e0ee; --row-hover:#1a2c42; --badge-neutral:#c9d6e5;
   --chart-axis:#a9bbd0; --chart-grid:#2a3f58; --chart-track:#24384f; --skeleton:#2a3f58; --bg-glow:#16304d;
+  --night-base:#071a33; --night-veil:#071a33b8; --night-veil-deep:#040f21e6; --night-shadow:#0008148c;
 }
 /* La couleur héritée est calculée sur <html> : le cadre la redéclare pour être sombre dès le premier rendu. */
 .shell[data-enterprise-theme=dark] { color:var(--text); background:var(--bg); }
@@ -387,8 +393,10 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
     background-repeat:no-repeat; background-size:40px 100%,40px 100%,14px 100%,14px 100%; background-attachment:local,local,scroll,scroll; background-color:var(--surface);
   }
 }
-/* Cartes MapLibre : le fond de carte auto-hébergé reste clair (aucun style de tuiles sombre validé). Marqueurs,
-   contours d'état, focus et fenêtres de la carte gardent donc la palette claire, mesurée sur ce fond. */
+/* Cartes MapLibre. P11-20 : en sombre, le fond (tuiles locales ou fond neutre) passe à la variante « dark » livrée
+   avec @protomaps/basemaps (lib/basemap.ts) et les tracés à MAP_OVERLAY_COLORS.dark. Les marqueurs restent des
+   pastilles claires (fond blanc) : marqueurs, contours d'état, focus et fenêtres gardent la palette claire, mesurée
+   sur ces pastilles (et ≥ 3:1 sur le fond sombre, basemap.test.ts). */
 [data-enterprise-theme=dark] .maplibregl-map {
   color-scheme:light;
   --text:#132338; --surface:#fff; --muted:#566c87; --border:#dfe8f2; --accent:#0667df; --accent-text:#fff; --link:#0865ce; --focus:#0877ee;
@@ -435,4 +443,33 @@ dialog label > input[type=checkbox] { flex-shrink:0; width:22px; height:22px; mi
 }
 @media (pointer:coarse) and (min-width:701px) {
   button,select,textarea,input:not([type=checkbox]):not([type=radio]) { min-height:44px; }
+}
+
+/* P11-20 — Finalisation du design premium (docs/qa/PREMIUM_UI_AUDIT.md). Présentation seule, jetons uniquement
+   (aucune couleur écrite en dur, vérifié par styles.test.ts). */
+/* Pages publiques hors connexion : même ambiance que l'écran de connexion (photo « nuit minière » voilée), carte
+   aux jetons sombres (bloc P8-18), quel que soit le thème choisi. */
+.login { color:var(--text); background:linear-gradient(180deg,var(--night-veil),var(--night-veil-deep)),var(--night-base) url('/assets/login-mine.webp') center / cover no-repeat; }
+.login > form.card { border-color:var(--hover-border); box-shadow:0 20px 60px var(--night-shadow); }
+.login > form.card h1 { color:var(--text); }
+/* Écran de chargement (restauration de la session) : centré, aux couleurs du thème mémorisé (posé sur <html> au
+   démarrage, main.tsx), indicateur de progression immobile si l'utilisateur limite les animations. */
+#root > p.center[role=status] { min-height:100vh; margin:0; display:grid; place-content:center; justify-items:center; gap:1rem; color:var(--muted); }
+#root > p.center[role=status]::before { content:""; width:2.25rem; height:2.25rem; border-radius:50%; border:3px solid var(--skeleton); border-top-color:var(--accent); }
+@media (prefers-reduced-motion:no-preference) {
+  #root > p.center[role=status]::before { animation:mf-loading-spin .9s linear infinite; }
+  @keyframes mf-loading-spin { to { transform:rotate(360deg); } }
+}
+/* Rapports : la colonne « Définition » passe à la ligne au lieu d'étirer le tableau sur plusieurs écrans. */
+section[data-section] > .table-scroll td:last-child { white-space:normal; min-width:16rem; max-width:32rem; }
+/* Cockpits : résumé « Définition et source » et lien « Écran détaillé » d'une ligne de haut, collés l'un à l'autre
+   (axe target-size, WCAG 2.5.8, révélé par la galerie à 1024 px et au-delà) : 32 px sur tout écran. */
+.metric-card details > summary { min-height:32px; padding:.35rem 0; cursor:pointer; }
+.metric-card div > a { display:inline-flex; align-items:center; min-height:32px; }
+/* Cockpits et qualité des données : cibles tactiles de 44 px (définition dépliable, lien vers l'écran détaillé,
+   liens vers les engins à revoir). */
+@media (pointer:coarse) {
+  .metric-card details > summary { min-height:44px; padding:.7rem 0; }
+  .metric-card a { display:inline-flex; align-items:center; min-height:44px; }
+  .quality-check a { min-height:44px; }
 }

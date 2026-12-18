@@ -1,6 +1,7 @@
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  applyStoredThemeToDocument,
   ENTERPRISE_THEME_STORAGE_KEY,
   isEnterpriseTheme,
   loadEnterpriseTheme,
@@ -54,4 +55,24 @@ it("stockage refusé ou absent : thème clair, aucune exception", () => {
   expect(saveEnterpriseTheme("dark", refusing)).toBe(false);
   expect(loadEnterpriseTheme(null)).toBe("light");
   expect(saveEnterpriseTheme("dark", null)).toBe(false);
+});
+
+// P11-20 : thème posé sur <html> avant le premier rendu (écran de chargement), clair = aucun attribut.
+describe("applyStoredThemeToDocument", () => {
+  const memory = (value: string | null) => ({ getItem: () => value, setItem: () => undefined, removeItem: () => undefined });
+  it("pose le thème sombre mémorisé, ou « Système » sur un système sombre", () => {
+    const root = document.createElement("html");
+    expect(applyStoredThemeToDocument(root, memory("dark"), false)).toBe("dark");
+    expect(root.dataset.enterpriseTheme).toBe("dark");
+    const system = document.createElement("html");
+    expect(applyStoredThemeToDocument(system, memory("system"), true)).toBe("dark");
+    expect(system.dataset.enterpriseTheme).toBe("dark");
+  });
+  it("thème clair, absent, invalide ou stockage refusé : aucun attribut", () => {
+    for (const storage of [memory("light"), memory(null), memory("violet"), null]) {
+      const root = document.createElement("html");
+      expect(applyStoredThemeToDocument(root, storage, false)).toBe("light");
+      expect(root.dataset.enterpriseTheme).toBeUndefined();
+    }
+  });
 });
