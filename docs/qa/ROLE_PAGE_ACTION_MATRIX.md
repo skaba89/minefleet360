@@ -301,6 +301,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `supervision.cockpit.read` | 2a | `GET /cockpits` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `supervision.report.read` | 2a | `GET /reports` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `supervision.report.export` | 2a | `GET /reports/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `supervision.copilot.ask` | 2a | `GET /copilot/questions`<br>`GET /copilot/ask` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `analytics.production.export` | 2a | `GET /analytics/production/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
 | `analytics.fuel.export` | 2a | `GET /analytics/fuel/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `analytics.maintenance.export` | 2a | `GET /analytics/maintenance/export`<br>`GET /analytics/availability/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
@@ -311,18 +312,18 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
 | `TENANT_ADMIN` | 86 | 189 |
-| `DIRECTION` | 56 | 149 |
-| `OPS_MANAGER` | 112 | 261 |
-| `DISPATCHER` | 45 | 105 |
+| `DIRECTION` | 57 | 151 |
+| `OPS_MANAGER` | 113 | 263 |
+| `DISPATCHER` | 46 | 107 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 51 | 136 |
+| `WORKSHOP_CHIEF` | 52 | 138 |
 | `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
-| `FUEL_MANAGER` | 34 | 78 |
-| `HSE` | 45 | 111 |
-| `FINANCE` | 40 | 89 |
-| `AUDITOR` | 56 | 151 |
+| `FUEL_MANAGER` | 35 | 80 |
+| `HSE` | 46 | 113 |
+| `FINANCE` | 41 | 91 |
+| `AUDITOR` | 57 | 153 |
 
 ## 6. Anomalies détectées mécaniquement
 

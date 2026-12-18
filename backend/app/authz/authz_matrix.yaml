@@ -1914,6 +1914,25 @@ permissions:
       HSE: [TENANT, SITE]
       FINANCE: [TENANT, SITE]
       AUDITOR: [TENANT]
+  # Copilote MineFleet (FINAL99 P11-05, docs/AI_COPILOT.md), lecture seule : questions d'un registre fermé.
+  # Cette permission n'ouvre AUCUNE donnée : chaque section de réponse exige la permission de lecture de son
+  # écran d'origine sur le site choisi. Grants = union exacte des publics des cockpits (tests/test_copilot.py).
+  supervision.copilot.ask:
+    tranche: 2a
+    kind: read
+    site_bound: true
+    routes:
+      - { method: GET, path: /copilot/questions, shape: collection, success: 200 }
+      - { method: GET, path: /copilot/ask, shape: collection, success: 200 }
+    grants:
+      DIRECTION: [TENANT]
+      OPS_MANAGER: [TENANT, SITE]
+      DISPATCHER: [SITE]
+      WORKSHOP_CHIEF: [TENANT, SITE]
+      FUEL_MANAGER: [SITE]
+      HSE: [TENANT, SITE]
+      FINANCE: [TENANT, SITE]
+      AUDITOR: [TENANT]
   # --- API analytique des data marts (FINAL99 P11-11, DATA_ENGINEERING_ARCHITECTURE.md §10.8) -------------
   # Lecture : routes ajoutées aux permissions des écrans sources (dispatch.indicators.read, fuel.stock.read,
   # maintenance.reliability.read). Export CSV : une permission par domaine, rôles IDENTIQUES à ceux de l'écran

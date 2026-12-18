@@ -434,6 +434,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/copilot/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ask
+         * @description Réponse calculée : sections lues dans les écrans d'origine, explication et recommandations fixes.
+         */
+        get: operations["ask_api_v1_copilot_ask_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/copilot/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Questions
+         * @description Registre des questions, avec les permissions de chaque section et l'état de la passerelle IA.
+         */
+        get: operations["list_questions_api_v1_copilot_questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/costs/budget-variance": {
         parameters: {
             query?: never;
@@ -6488,6 +6528,112 @@ export interface components {
             tonnes: string;
             /** Unweighed Rotations */
             unweighed_rotations: number;
+        };
+        /** CopilotAi */
+        CopilotAi: {
+            /** Available */
+            available: boolean;
+            /** Model */
+            model?: string | null;
+            /** Reason */
+            reason: ("DISABLED" | "NOT_REQUESTED" | "BUSY" | "REFUSED" | "UNAVAILABLE" | "INVALID_RESPONSE" | "UNFAITHFUL") | null;
+            /** Text */
+            text?: string | null;
+        };
+        /** CopilotAnswer */
+        CopilotAnswer: {
+            ai: components["schemas"]["CopilotAi"];
+            /** Computed By */
+            computed_by: string;
+            /** Explanation */
+            explanation: string[];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Hidden Items */
+            hidden_items: number;
+            /** Hidden Sections */
+            hidden_sections: string[];
+            /** Limits */
+            limits: string[];
+            /** Period Days */
+            period_days: number;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /**
+             * Question
+             * @enum {string}
+             */
+            question: "COSTLIEST_VEHICLES" | "MOST_PRODUCTIVE_SITE" | "ABNORMAL_FUEL_CONSUMPTION" | "EQUIPMENT_NEEDING_INTERVENTION" | "ROTATION_SLOWDOWN" | "HSE_FOLLOW_UP" | "DATA_INCONSISTENCIES" | "LOSS_MAKING_CONTRACTS";
+            /** Recommendations */
+            recommendations: components["schemas"]["CopilotRecommendation"][];
+            /** Sections */
+            sections: components["schemas"]["ReportSection"][];
+            /** Site Id */
+            site_id: string | null;
+            /** Sites */
+            sites: components["schemas"]["ReportSite"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ANSWERED" | "NOT_AUTHORIZED" | "METHOD_NOT_VALIDATED";
+            /** Title */
+            title: string;
+        };
+        /** CopilotCatalog */
+        CopilotCatalog: {
+            ai: components["schemas"]["CopilotAi"];
+            /** Computed By */
+            computed_by: string;
+            /** Questions */
+            questions: components["schemas"]["CopilotQuestion"][];
+        };
+        /** CopilotQuestion */
+        CopilotQuestion: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "COSTLIEST_VEHICLES" | "MOST_PRODUCTIVE_SITE" | "ABNORMAL_FUEL_CONSUMPTION" | "EQUIPMENT_NEEDING_INTERVENTION" | "ROTATION_SLOWDOWN" | "HSE_FOLLOW_UP" | "DATA_INCONSISTENCIES" | "LOSS_MAKING_CONTRACTS";
+            /** Description */
+            description: string;
+            /** Parts */
+            parts: components["schemas"]["CopilotQuestionPart"][];
+            /** Readable */
+            readable: boolean;
+            /** Title */
+            title: string;
+        };
+        /** CopilotQuestionPart */
+        CopilotQuestionPart: {
+            /** Permissions */
+            permissions: string[];
+            /** Route */
+            route: string;
+            /** Title */
+            title: string;
+        };
+        /** CopilotRecommendation */
+        CopilotRecommendation: {
+            /** Basis */
+            basis: string;
+            /** Code */
+            code: string;
+            /** Link */
+            link: string;
+            /** Text */
+            text: string;
         };
         /** CredentialCreate */
         CredentialCreate: {
@@ -16438,6 +16584,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteOverviewPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_api_v1_copilot_ask_get: {
+        parameters: {
+            query: {
+                /** @description Identifiant de question du registre. */
+                question: "COSTLIEST_VEHICLES" | "MOST_PRODUCTIVE_SITE" | "ABNORMAL_FUEL_CONSUMPTION" | "EQUIPMENT_NEEDING_INTERVENTION" | "ROTATION_SLOWDOWN" | "HSE_FOLLOW_UP" | "DATA_INCONSISTENCIES" | "LOSS_MAKING_CONTRACTS";
+                site_id?: string | null;
+                /** @description Durée de la période : 7, 30 ou 90 jours. */
+                period_days?: number;
+                /** @description Demande une reformulation IA (sans effet si la passerelle est coupée). */
+                with_ai?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopilotAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_questions_api_v1_copilot_questions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopilotCatalog"];
                 };
             };
             /** @description Validation Error */
