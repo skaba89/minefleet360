@@ -79,7 +79,7 @@ export function MiningReadinessPage() {
         jamais autorisation opérationnelle : le serveur réévalue l'état courant à chaque mission.
       </p>
       {siteId === null && (
-        <p className="warn-text" role="note">
+        <p className="empty-state" role="note">
           Choisissez un site dans le sélecteur ci-dessus : la revue porte sur un site et un levé de réseau précis.
         </p>
       )}

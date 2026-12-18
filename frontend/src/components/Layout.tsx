@@ -59,6 +59,10 @@ export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [moduleSearch, setModuleSearch] = useState("");
   const canReadFuel = can(me.grants, "fuel.stock.read", siteId);
+  // P9-24 : sans lecture des sites, la liste ne se charge jamais (SiteContext) et le sélecteur ne propose que
+  // « Tous mes sites » : sans effet (console plateforme, conducteur), il est masqué. Un site déjà choisi reste
+  // affiché pour pouvoir revenir à « Tous mes sites ». Aucun droit n'est modifié.
+  const siteSelectable = can(me.grants, "organization.site.read") || siteId !== null;
   const fuelAlerts = useQuery({
     queryKey: ["fuel-stock-alerts", siteId],
     enabled: canReadFuel,
@@ -151,7 +155,7 @@ export function Layout() {
         <div className="workspace-brand">
           <span className="muted">{me.tenant_display_name}</span>
         </div>
-        <label className="site-picker">
+        {siteSelectable && <label className="site-picker">
           Site
           <select value={siteId ?? ""} onChange={(e) => setSiteId(e.target.value || null)}>
             <option value="">Tous mes sites</option>
@@ -161,7 +165,7 @@ export function Layout() {
               </option>
             ))}
           </select>
-        </label>
+        </label>}
         <ConnectivityStatus />
         <OfflineQueueStatus />
         <label className="theme-picker">Thème

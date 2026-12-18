@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { markScrollable, watchScrollable } from "./scrollable";
+import { fitTables, markScrollable, watchScrollable } from "./scrollable";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -57,4 +57,18 @@ it("suit le contenu chargé ensuite, jusqu'au démontage", async () => {
   table.tBodies[0]!.innerHTML = "<tr><td>x</td></tr>";
   await new Promise((resolve) => setTimeout(resolve, 60));
   expect(table.hasAttribute("tabindex")).toBe(false);
+});
+
+it("P9-24 : un tableau qui tient dans son cadre passe en pleine largeur, et en sort dès qu'il déborde", () => {
+  const { main, table, size } = page(280);
+  markScrollable(main);
+  expect(table.classList.contains("table-fits")).toBe(true);
+  // Mesure faite sans la classe (affichage bloc) : un contenu devenu trop large rend le défilement interne.
+  size(600);
+  markScrollable(main);
+  expect(table.classList.contains("table-fits")).toBe(false);
+  expect(table.getAttribute("tabindex")).toBe("0");
+  size(300);
+  fitTables(main);
+  expect(table.classList.contains("table-fits")).toBe(true);
 });
