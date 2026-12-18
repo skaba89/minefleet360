@@ -10,6 +10,11 @@ Principes :
   la distance ni dans les transitions de zone (pas d'alerte fantôme).
 - Un message reçu en retard est replacé à son heure d'enregistrement et signalé comme tardif.
 - La géolocalisation d'un navigateur ne garantit pas un suivi continu en arrière-plan : trous exposés.
+- Chaque point porte sa qualité (écarté : imprécis, doublon d'horodatage, saut incohérent) et le drapeau
+  d'horloge suspecte évalué à l'ingestion : une position douteuse est marquée, jamais corrigée.
+- Arrêts atypiques et temps passé / d'attente par zone (P9-15) : calculés uniquement sur les points retenus,
+  seuils en « valeur de travail » (docs/LIVRAISON_GPS_AVANCE.md) ; aucune estimation d'arrivée n'est dérivée
+  d'une distance (règle de `app.dispatch.smart_eta`).
 """
 
 import json
@@ -55,6 +60,13 @@ MAX_ACCURACY_M = 100.0
 MAX_SPEED_KMH = 150.0
 FRESH = timedelta(minutes=2)
 STALE = timedelta(minutes=30)
+# Valeur de travail (P9-15), NON QUALIFIÉE par l'exploitation : au-delà, un arrêt est signalé atypique.
+ATYPICAL_STOP_MIN = timedelta(minutes=60)
+# Zones où un arrêt relève de l'exploitation normale ; la limite de site et la zone interdite n'en sont pas.
+OPERATIONAL_KINDS = frozenset({"LOADING_AREA", "DUMP_AREA", "WORKSHOP", "FUEL_STATION", "OTHER"})
+
+PointQuality = Literal["OK", "IMPRECISE", "DUPLICATE_TIME", "OUT_OF_ORDER", "IMPLAUSIBLE_JUMP"]
+StopReason = Literal["OUTSIDE_OPERATIONAL_ZONES", "RESTRICTED_ZONE", "LONG_STOP"]
 
 
 # --- Schémas -------------------------------------------------------------------------------------------
@@ -102,6 +114,10 @@ class TrackPoint(BaseModel):
     received_at: datetime
     late: bool
     source: str
+    # OK = retenu (distance, arrêts, zones) ; sinon motif de l'écart (point affiché, non utilisé).
+    quality: PointQuality = "OK"
+    # Évalué à l'ingestion (écart enregistrement / réception) ; None = position antérieure à l'évaluation.
+    clock_skew_suspect: bool | None = None
 
 
 class Stop(BaseModel):
@@ -110,6 +126,27 @@ class Stop(BaseModel):
     minutes: int
     latitude: float
     longitude: float
+    # Zones actives couvrant la position d'ancrage de l'arrêt (mesurée, jamais estimée).
+    geofence_ids: list[uuid.UUID] = Field(default_factory=list)
+    atypical: bool = False
+    atypical_reasons: list[StopReason] = Field(default_factory=list)
+
+
+class ZoneTime(BaseModel):
+    """Temps mesuré dans une zone : seules les mesures consécutives rapprochées (<= 10 min) comptent."""
+
+    site_geofence_id: uuid.UUID
+    geofence_name: str
+    geofence_kind: GeofenceKind
+    visits: int
+    measured_minutes: float
+    # Entre deux mesures dans la zone séparées par un trou de signal : présence non prouvée, non comptée.
+    unmeasured_minutes: float
+    # Temps d'attente : durée des arrêts (>= 15 min, 50 m) dont l'ancrage est dans la zone.
+    stopped_minutes: float
+    # Déjà dans la zone au premier point retenu / encore dedans au dernier : durées minorées par la fenêtre.
+    inside_at_window_start: bool
+    inside_at_window_end: bool
 
 
 class Gap(BaseModel):
@@ -142,6 +179,10 @@ class TrackOut(BaseModel):
     late_points: int
     ignored_points: int
     geofence_events: list[GeofenceEvent]
+    clock_suspect_points: int = 0
+    # NO_OPERATIONAL_ZONE : aucune zone d'exploitation active sur le site, « hors zone » non jugeable.
+    stop_classification: Literal["AVAILABLE", "NO_OPERATIONAL_ZONE"] = "NO_OPERATIONAL_ZONE"
+    zone_times: list[ZoneTime] = Field(default_factory=list)
 
 
 # --- Calculs purs --------------------------------------------------------------------------------------
@@ -159,21 +200,38 @@ def _precise(p: Any) -> bool:
     return p.accuracy_m is None or p.accuracy_m <= MAX_ACCURACY_M
 
 
-def usable(points: list[Any]) -> list[Any]:
-    """Points précis et cohérents : un saut à plus de 150 km/h depuis le dernier point retenu est écarté."""
-    kept: list[Any] = []
+def classify(points: list[Any]) -> list[PointQuality]:
+    """Qualité de chaque point, dans l'ordre reçu ; la référence de cohérence est le dernier point retenu.
+
+    Imprécis (> 100 m), même horodatage que le point retenu précédent (doublon, autre équipement par
+    exemple), horodatage antérieur (hors ordre) ou vitesse implicite > 150 km/h : écarté, jamais corrigé.
+    """
+    out: list[PointQuality] = []
+    prev: Any | None = None
     for p in points:
         if not _precise(p):
+            out.append("IMPRECISE")
             continue
-        if kept:
-            prev = kept[-1]
+        if prev is not None:
             seconds = (p.recorded_at - prev.recorded_at).total_seconds()
-            meters = haversine_m(prev.latitude, prev.longitude, p.latitude, p.longitude)
-            # Même horodatage (doublon) ou vitesse implicite impossible : saut GPS écarté.
-            if seconds <= 0 or meters / seconds * 3.6 > MAX_SPEED_KMH:
+            if seconds == 0:
+                out.append("DUPLICATE_TIME")
                 continue
-        kept.append(p)
-    return kept
+            if seconds < 0:
+                out.append("OUT_OF_ORDER")
+                continue
+            meters = haversine_m(prev.latitude, prev.longitude, p.latitude, p.longitude)
+            if meters / seconds * 3.6 > MAX_SPEED_KMH:
+                out.append("IMPLAUSIBLE_JUMP")
+                continue
+        out.append("OK")
+        prev = p
+    return out
+
+
+def usable(points: list[Any]) -> list[Any]:
+    """Points précis et cohérents : un saut à plus de 150 km/h depuis le dernier point retenu est écarté."""
+    return [p for p, q in zip(points, classify(points), strict=True) if q == "OK"]
 
 
 def distance_km(points: list[Any]) -> float:
@@ -196,9 +254,12 @@ def gaps(points: list[Any]) -> list[Gap]:
     ]
 
 
-def stops(points: list[Any]) -> list[Stop]:
-    """Immobilisation : points successifs restés à moins de 50 m de l'ancre pendant au moins 15 minutes."""
-    found: list[Stop] = []
+def stop_runs(points: list[Any]) -> list[tuple[int, int]]:
+    """Immobilisation : points successifs restés à moins de 50 m de l'ancre pendant au moins 15 minutes.
+
+    Renvoie les index (ancre, dernier point) ; un trou de signal (> 10 min) coupe l'arrêt.
+    """
+    found: list[tuple[int, int]] = []
     i = 0
     while i < len(points):
         anchor = points[i]
@@ -212,21 +273,106 @@ def stops(points: list[Any]) -> list[Stop]:
             and points[j + 1].recorded_at - points[j].recorded_at <= GAP
         ):
             j += 1
-        duration = points[j].recorded_at - anchor.recorded_at
-        if duration >= STOP_MIN:
-            found.append(
-                Stop(
-                    start=anchor.recorded_at,
-                    end=points[j].recorded_at,
-                    minutes=int(duration.total_seconds() // 60),
-                    latitude=anchor.latitude,
-                    longitude=anchor.longitude,
-                )
-            )
+        if points[j].recorded_at - anchor.recorded_at >= STOP_MIN:
+            found.append((i, j))
             i = j + 1
         else:
             i += 1
     return found
+
+
+def _stop(points: list[Any], i: int, j: int) -> Stop:
+    anchor = points[i]
+    return Stop(
+        start=anchor.recorded_at,
+        end=points[j].recorded_at,
+        minutes=int((points[j].recorded_at - anchor.recorded_at).total_seconds() // 60),
+        latitude=anchor.latitude,
+        longitude=anchor.longitude,
+    )
+
+
+def stops(points: list[Any]) -> list[Stop]:
+    return [_stop(points, i, j) for i, j in stop_runs(points)]
+
+
+def stop_reasons(minutes: float, zone_kinds: set[str], operational_configured: bool) -> list[StopReason]:
+    """Motifs déterministes d'arrêt atypique (zones de l'ancrage, durée) ; liste vide = arrêt ordinaire."""
+    reasons: list[StopReason] = []
+    if operational_configured and not zone_kinds & OPERATIONAL_KINDS:
+        reasons.append("OUTSIDE_OPERATIONAL_ZONES")
+    if "RESTRICTED" in zone_kinds:
+        reasons.append("RESTRICTED_ZONE")
+    if minutes >= ATYPICAL_STOP_MIN.total_seconds() / 60:
+        reasons.append("LONG_STOP")
+    return reasons
+
+
+def classified_stops(
+    points: list[Any], inside: dict[uuid.UUID, set[uuid.UUID]], kinds: dict[uuid.UUID, str]
+) -> tuple[list[Stop], list[tuple[int, int]]]:
+    """Arrêts avec zones d'ancrage et motifs d'atypie ; `kinds` = zones actives du site (id -> type)."""
+    operational = any(k in OPERATIONAL_KINDS for k in kinds.values())
+    runs = stop_runs(points)
+    out: list[Stop] = []
+    for i, j in runs:
+        stop = _stop(points, i, j)
+        zone_ids = sorted(inside.get(points[i].gps_position_id, set()) & set(kinds), key=str)
+        reasons = stop_reasons(
+            (points[j].recorded_at - points[i].recorded_at).total_seconds() / 60,
+            {kinds[z] for z in zone_ids},
+            operational,
+        )
+        out.append(
+            stop.model_copy(
+                update={"geofence_ids": zone_ids, "atypical": bool(reasons), "atypical_reasons": reasons}
+            )
+        )
+    return out, runs
+
+
+def zone_times(
+    points: list[Any],
+    inside: dict[uuid.UUID, set[uuid.UUID]],
+    fences: dict[uuid.UUID, Any],
+    runs: list[tuple[int, int]],
+) -> list[ZoneTime]:
+    """Temps mesuré, non mesuré et d'attente par zone visitée, à partir des seuls points retenus.
+
+    Aucune présence n'est inventée : entre deux mesures dans la zone séparées par plus de 10 min, le temps est
+    « non mesuré » ; un passage entre deux mesures hors zone n'est pas vu. Les arrêts sont attribués à la zone
+    de leur position d'ancrage.
+    """
+    member = [inside.get(p.gps_position_id, set()) & set(fences) for p in points]
+    result: list[ZoneTime] = []
+    for gid in sorted({g for m in member for g in m}, key=str):
+        flags = [gid in m for m in member]
+        visits = sum(1 for k, f in enumerate(flags) if f and (k == 0 or not flags[k - 1]))
+        measured = unmeasured = 0.0
+        for k in range(1, len(points)):
+            if flags[k - 1] and flags[k]:
+                minutes = (points[k].recorded_at - points[k - 1].recorded_at).total_seconds() / 60
+                if points[k].recorded_at - points[k - 1].recorded_at <= GAP:
+                    measured += minutes
+                else:
+                    unmeasured += minutes
+        stopped = sum(
+            (points[j].recorded_at - points[i].recorded_at).total_seconds() / 60 for i, j in runs if flags[i]
+        )
+        result.append(
+            ZoneTime(
+                site_geofence_id=gid,
+                geofence_name=fences[gid].name,
+                geofence_kind=fences[gid].kind,
+                visits=visits,
+                measured_minutes=round(measured, 1),
+                unmeasured_minutes=round(unmeasured, 1),
+                stopped_minutes=round(stopped, 1),
+                inside_at_window_start=flags[0],
+                inside_at_window_end=flags[-1],
+            )
+        )
+    return result
 
 
 def transitions(
@@ -471,9 +617,11 @@ def vehicle_track(
         .order_by(FleetGpsPosition.recorded_at.desc())
         .limit(1)
     ).scalar_one_or_none()
-    kept = usable(rows)
+    qualities = classify(rows)
+    kept = [p for p, q in zip(rows, qualities, strict=True) if q == "OK"]
     fences = _geofences_of(auth, {facts.site_id})
     inside = _inside(auth, [p.gps_position_id for p in kept], set(fences))
+    found_stops, runs = classified_stops(kept, inside, {g: f.kind for g, f in fences.items()})
     events = [
         GeofenceEvent(
             vehicle_id=vehicle_id,
@@ -504,16 +652,25 @@ def vehicle_track(
                 received_at=p.received_at,
                 late=p.received_at - p.recorded_at > LATE,
                 source=p.source,
+                quality=q,
+                clock_skew_suspect=p.clock_skew_suspect,
             )
-            for p in rows
+            for p, q in zip(rows, qualities, strict=True)
         ],
         truncated=truncated,
         distance_km=distance_km(kept),
         gaps=gaps(kept),
-        stops=stops(kept),
+        stops=found_stops,
         late_points=sum(1 for p in rows if p.received_at - p.recorded_at > LATE),
         ignored_points=len(rows) - len(kept),
         geofence_events=events,
+        clock_suspect_points=sum(1 for p in rows if p.clock_skew_suspect),
+        stop_classification=(
+            "AVAILABLE"
+            if any(f.kind in OPERATIONAL_KINDS for f in fences.values())
+            else "NO_OPERATIONAL_ZONE"
+        ),
+        zone_times=zone_times(kept, inside, fences, runs),
     )
     auth.db.commit()
     return out

@@ -54,3 +54,121 @@ Roadmap P1 n° 11 « GPS industrialisé ».
 - Pas de fond de carte pour le tracé (le fond OSM intégré ne permet pas de tracer une ligne) ; tracé schématique.
 - La purge lève brièvement la RLS forcée de la table (verrou exclusif) : à planifier hors des heures de pointe.
 - Les mesures de charge locales ne remplacent pas un test sur volume réel en recette.
+
+## P9-15 — Intelligence GPS : qualité des points, arrêts atypiques, temps par zone
+
+Lot FINAL99 P9-15, **sans migration ni nouvelle route** : la réponse de `GET /vehicles/{id}/gps/track` est
+étendue (champs ajoutés, aucun retiré), mêmes droits (`fleet.gps.history`), même finalité obligatoire, même audit,
+même isolation (RLS société, portée site vérifiée avant toute lecture). `GET /vehicles/gps/latest` et le flux SSE
+exposent en plus le drapeau d'ingestion `clock_skew_suspect`.
+
+Règle absolue : **aucune position n'est inventée, interpolée ni extrapolée** par ces calculs. Tout résultat se
+déduit des seules positions mesurées et **retenues** ; une position ancienne ou douteuse est marquée, jamais
+corrigée ni déplacée.
+
+### Qualité de chaque point (`points[].quality`, `points[].clock_skew_suspect`)
+
+| Valeur | Règle (déterministe, ordre d'enregistrement) |
+|---|---|
+| `OK` | retenu pour la distance, les arrêts, les zones et la relecture |
+| `IMPRECISE` | précision annoncée > 100 m |
+| `DUPLICATE_TIME` | même heure d'enregistrement que le point retenu précédent (ex. traceur + téléphone au même instant) |
+| `OUT_OF_ORDER` | heure antérieure au point retenu précédent (ne se produit pas via la route, qui trie ; garde-fou de la fonction) |
+| `IMPLAUSIBLE_JUMP` | vitesse implicite > 150 km/h depuis le point retenu précédent |
+
+`clock_skew_suspect` est le drapeau posé **à l'ingestion** (écart enregistrement / réception au-delà de
+`MF_GPS_CLOCK_SKEW_TOLERANCE_SECONDS`, 300 s par défaut) ; `null` = position antérieure à cette évaluation.
+`clock_suspect_points` en donne le total. Sur la carte en direct, une position à l'horloge suspecte est affichée
+« Signal ancien ou invalide », jamais comme position actuelle (`gpsSignalState`).
+
+### Arrêts atypiques (`stops[].geofence_ids`, `atypical`, `atypical_reasons`, `stop_classification`)
+
+Un arrêt reste défini comme avant (≥ 15 min dans un rayon de 50 m de la mesure d'ancrage, coupé par un trou
+> 10 min). Les zones de l'arrêt sont les zones actives du site du véhicule couvrant la **mesure d'ancrage**
+(PostGIS `ST_Covers`, aucune position moyenne ou estimée). Motifs :
+
+| Motif | Règle | Statut du seuil |
+|---|---|---|
+| `OUTSIDE_OPERATIONAL_ZONES` | ancrage hors de toute zone d'exploitation (chargement, déchargement, atelier, carburant, autre) ; la limite de site et la zone interdite n'en sont pas | jugé **seulement** si le site a au moins une zone d'exploitation active (`stop_classification = AVAILABLE`) ; sinon `NO_OPERATIONAL_ZONE` et aucun motif inventé |
+| `RESTRICTED_ZONE` | ancrage dans une zone interdite | règle de zone, pas de seuil |
+| `LONG_STOP` | arrêt ≥ 60 min | **valeur de travail NON QUALIFIÉE** (`ATYPICAL_STOP_MIN`), à valider par l'exploitation |
+
+### Temps passé et d'attente par zone (`zone_times`)
+
+Pour chaque zone active où au moins une position retenue a été mesurée :
+
+- `visits` : nombre de passages (suites de positions retenues consécutives dans la zone) ;
+- `measured_minutes` : somme des intervalles entre deux mesures consécutives **toutes deux dans la zone** et
+  séparées de 10 min au plus ;
+- `unmeasured_minutes` : intervalles entre deux mesures dans la zone séparés par un trou de signal (> 10 min) :
+  **présence non prouvée, non comptée** dans le temps mesuré ;
+- `stopped_minutes` : temps d'attente = durée des arrêts dont la mesure d'ancrage est dans la zone ;
+- `inside_at_window_start` / `inside_at_window_end` : déjà dans la zone au premier point retenu / encore dedans au
+  dernier ; les durées sont alors **minorées** par la période demandée.
+
+Un passage dans une zone entre deux mesures hors zone n'est pas vu (aucune supposition). Une zone d'une autre
+société (RLS) ou d'un autre site n'est jamais prise en compte (testé).
+
+### Trajets inhabituels et écarts de parcours : non réalisés (pas de référence exploitable)
+
+Le dépôt possède un graphe de pistes minières versionné (`mining_route_revision`, `mining_route_segment` avec tracé
+`LineString`, migrations 0081 et 0092), mais il ne constitue **pas** une référence de parcours utilisable pour juger
+un trajet :
+
+1. une révision `APPROVED` reste une **preuve d'étude**, pas une activation opérationnelle (« Operational activation
+   is a later transition », `mining_publication_service`) : il n'existe aucune notion de réseau **en vigueur** par
+   site, et plusieurs révisions approuvées peuvent coexister ;
+2. aucun trajet, affectation ou rotation n'est rattaché à un itinéraire attendu (origine, destination, segments) :
+   on ne sait pas quel parcours le véhicule *devait* suivre ;
+3. la tolérance latérale (largeur de couloir) acceptable autour d'une piste n'est pas qualifiée.
+
+Calculer un « écart » dans ces conditions reviendrait à inventer la référence. Prérequis pour un lot futur (décision
+du propriétaire, migration attribuée par le coordinateur) : transition d'activation d'une révision par site, lien
+trajet → itinéraire attendu, tolérance de couloir qualifiée.
+
+### Fraîcheur, perte de signal, déduplication : inventaire vérifié
+
+| Sujet | Existant | P9-15 |
+|---|---|---|
+| Fraîcheur du trajet | `signal` FRESH ≤ 2 min / STALE ≤ 30 min / LOST / NONE | inchangé |
+| Fraîcheur en direct | `gpsSignalState` (âge mesure et réception ≤ 2 min, futur ≤ 2 min, source active) | + horloge suspecte d'ingestion ⇒ « Signal ancien ou invalide » |
+| Perte de signal | alerte `SIGNAL_LOST` par balayage (`gps_signal_sweep`, `docs/GPS_ALERTS.md`) ; trous > 10 min du trajet | trous jamais comblés, testés aussi en relecture |
+| Horodatage futur | refusé et mis en quarantaine (`gps_future_quarantine`) | inchangé |
+| Doublons à l'ingestion | séquence par liaison + unicité équipement/instant (`DUPLICATE_SEQUENCE`, `DUPLICATE_DEVICE_TIME`) | inchangé |
+| Doublons inter-équipements | écartés silencieusement des calculs | marqués `DUPLICATE_TIME`, non relus |
+
+### Estimation d'arrivée
+
+Aucune estimation d'arrivée n'est produite par ces analyses : la règle de `app.dispatch.smart_eta` (jamais de temps
+dérivé d'une distance à vol d'oiseau ni d'une vitesse instantanée) est respectée ; un test vérifie qu'aucun champ
+d'ETA, d'arrivée ou de durée n'est exposé par le contrat du trajet.
+
+### Interface
+
+- Fiche engin, « Historique de trajet » : arrêts atypiques (badge et motifs), positions à l'horloge suspecte,
+  tableau « Temps passé dans les zones » (passages, temps mesuré, dont arrêts, temps sans signal non compté,
+  mention « durée minorée par la période »).
+- `TrackReplay` : ne relit que les positions retenues, triées par heure d'enregistrement (tri stable ; un doublon
+  d'instant n'est relu qu'une fois) ; les positions écartées ou illisibles sont comptées (« position(s) douteuse(s)
+  non relue(s) ») ; l'horloge suspecte de la mesure affichée est signalée.
+
+### Vérifications P9-15
+
+- `tests_unit/test_gps_track_analysis.py` : qualité des points (motif par point, aucune réécriture), trou non comblé,
+  motifs d'arrêt, arrêt coupé par un trou, temps par zone (mesuré / non mesuré / attente / minoré), absence d'ETA.
+- `tests/test_gps_track_intelligence.py` (PostGIS) : arrêt ordinaire en zone de chargement, arrêt atypique en zone
+  interdite, doublon inter-équipements marqué, horloge suspecte, zones d'un autre site et d'une autre société
+  ignorées, refus 404 hors site et hors société ; site sans zone d'exploitation.
+- Vitest : `replay.test.ts` (ordre, positions écartées, horloge), `TrackReplay.test.tsx` (trou en lecture, points
+  hors ordre, horloge suspecte et positions douteuses), `FleetMap.test.tsx` (#1033 : groupe à signal ancien,
+  fermeture de la liste), `gpsSignal.test.ts`, `GpsHistory.test.tsx`.
+
+### Points ouverts (décision du propriétaire)
+
+- **Glissement visuel entre deux mesures** : la relecture (`TrackReplay`, pendant la lecture) et la carte en direct
+  (`FleetMap`, 0,8 s vers la nouvelle mesure d'un engin isolé) affichent des positions intermédiaires **non
+  mesurées**. Elles sont signalées (« position estimée pour l'animation, non mesurée ») et jamais enregistrées, mais
+  restent une interpolation à l'écran. P9-15 ne les a pas modifiées (comportement validé et testé par des lots
+  antérieurs) : à trancher — conserver l'animation signalée ou passer en déplacement par sauts de mesure en mesure.
+- Seuil `LONG_STOP` (60 min) et liste des zones « d'exploitation » à qualifier par l'exploitation.
+- Écarts de parcours : voir les prérequis ci-dessus.
