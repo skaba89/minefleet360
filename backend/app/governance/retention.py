@@ -100,15 +100,16 @@ RULES: tuple[TableRule, ...] = (
         site_expr="x.site_id",
         personal_data="latitude, longitude, vitesse et cap d'un engin conduit par un salarié identifiable "
         "par croisement avec les affectations ; device_id",
-        current_mechanism="purge-gps : fonction propriétaire app.purge_gps_positions, TOUTES sociétés "
-        "confondues, sans exception métier ni trace d'audit ; durée MF_GPS_RETENTION_DAYS (180 j par défaut)",
+        current_mechanism="purge-gps : simulation par défaut ; purge réelle seulement avec --days et "
+        "--approval (référence vérifiée en base), société par société, exceptions alerte/incident ouverts "
+        "appliquées, audit gps.retention.purge (0117) ; aucune durée approuvée, aucune planification",
         obligation="preuve d'intégrité (horodatages non corrigés), reconstitution d'incident, alertes",
         exceptions=(
             ("open_gps_alert", _OPEN_ALERT_SAME_VEHICLE),
             ("open_hse_incident", _OPEN_INCIDENT_SAME_VEHICLE),
         ),
-        purge_path="app.purge_gps_positions (propriétaire uniquement, global, déclencheur levé le temps "
-        "de la transaction)",
+        purge_path="app.purge_gps_positions (propriétaire uniquement, toutes sociétés une à une, déclencheur "
+        "levé le temps de la transaction, approbation exigée, audité)",
     ),
     TableRule(
         category="gps_quarantine",
@@ -118,9 +119,12 @@ RULES: tuple[TableRule, ...] = (
         date_basis="received_at (horloge serveur ; recorded_at est futur par construction)",
         site_expr="x.site_id",
         personal_data="latitude, longitude, vitesse d'un engin ; discard_reason (texte libre)",
-        current_mechanism="aucune purge ; survit à purge-gps (migration 0094)",
+        current_mechanism="purge-gps --target quarantine : simulation par défaut ; purge réelle des seules "
+        "positions DISCARDED avec --days et --approval, auditée (0117) ; aucune durée approuvée",
         obligation="trace du refus contractuel ; revue humaine des positions PENDING",
         exceptions=(("quarantine_pending_review", "x.status = 'PENDING'"),),
+        purge_path="app.purge_gps_quarantined_positions (propriétaire uniquement, DISCARDED seulement, "
+        "approbation exigée, audité)",
     ),
     TableRule(
         category="gps_alert_positions",
