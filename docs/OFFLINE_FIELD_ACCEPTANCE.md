@@ -325,7 +325,7 @@ ci-dessous sont des défauts réels du code, prouvés par des tests, qui expliqu
   lien avec le hors ligne ni la session**. `GET /sites` a mis 702 ms ; le clic « Enregistrer la déclaration » est
   tombé 430 ms avant son arrivée. Le site obligatoire était vide : le navigateur a bloqué l'envoi sans message visible
   (aucun `POST`, aucune entrée de file), puis le site s'est rempli seul. Défaut d'ergonomie réel (clic muet sur réseau
-  lent), corrigé.
+  lent), corrigé par le coordinateur dans une PR séparée (branche `fix/hse-declaration-site-charge`), hors de ce lot.
 
 ### Corrections
 
@@ -342,8 +342,6 @@ ci-dessous sont des défauts réels du code, prouvés par des tests, qui expliqu
   30 s, puis traité comme une coupure) : deux onglets ne présentent plus le même cookie en même temps.
 - **Serveur inchangé** : la période de grâce (30 s, refus sans révocation) et la révocation `REFRESH_REUSE` au-delà
   restent telles quelles (ADR-003) ; un test de non-régression le vérifie.
-- Formulaire de déclaration : bouton désactivé et message « Chargement des sites de déclaration… » tant que la liste
-  des sites n'est pas arrivée (`ActionForm.submitDisabled`).
 - Diagnostic sans contenu : « Journal de l'appareil (conservé après redémarrage) » dans le bloc « Diagnostic de
   synchronisation » de « Mes saisies ». Par compte (clé `minefleet-sync-journal-v1:<compte>`, 30 événements) : saisie
   enregistrée sur l'appareil, reçue par le serveur, envoi interrompu (code), refus (code), session renouvelée / refusée
@@ -357,7 +355,7 @@ ci-dessous sont des défauts réels du code, prouvés par des tests, qui expliqu
 - Vitest : verrou de rafraîchissement entre deux onglets (le second présente le cookie déjà renouvelé) ; coupure
   pendant le renouvellement → statut 0 sans perte de session ; refus réel → session terminée ; saisie présente dans la
   file pendant un envoi jamais terminé, puis rejouée une fois avec la même clé ; file conservée après 401 et purge
-  d'expiration, puis envoyée ; refus définitif retiré ; verrou occupé → saisie gardée ; bouton désactivé sans site.
+  d'expiration, puis envoyée ; refus définitif retiré ; verrou occupé → saisie gardée.
 - Parcours terrain (Chromium et Android émulés) : application fermée pendant un envoi en ligne resté pendant → la
   saisie est dans IndexedDB, puis reçue une seule fois après réouverture.
 - **Rien de cela ne prouve le comportement de l'iPhone réel** (suspension par iOS, `navigator.onLine`, stockage de

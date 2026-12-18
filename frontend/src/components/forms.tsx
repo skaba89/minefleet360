@@ -37,12 +37,9 @@ export function ActionForm({
   onCancel,
   children,
   danger = false,
-  submitDisabled = false,
 }: {
   title: string;
   submitLabel: string;
-  /** Envoi impossible pour l'instant (donnée obligatoire encore en chargement) : bouton désactivé, jamais un clic muet. */
-  submitDisabled?: boolean;
   onSubmit: () => Promise<unknown>;
   onDone?: () => void;
   onCancel?: () => void;
@@ -54,7 +51,7 @@ export function ActionForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending || submitDisabled) return;
+    if (pending) return;
     setPending(true);
     setError(null);
     try {
@@ -73,7 +70,7 @@ export function ActionForm({
       {children}
       {error !== null && <ErrorMessage error={error} />}
       <div className="row">
-        <button type="submit" className={danger ? "danger" : "primary"} disabled={pending || submitDisabled}>
+        <button type="submit" className={danger ? "danger" : "primary"} disabled={pending}>
           {pending ? "Enregistrement…" : submitLabel}
         </button>
         {onCancel && (

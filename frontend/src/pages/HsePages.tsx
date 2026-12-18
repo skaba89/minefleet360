@@ -277,9 +277,6 @@ function ReportIncidentForm({
     <ActionForm
       title="Déclarer un incident"
       submitLabel={online ? "Enregistrer la déclaration" : "Enregistrer sur l'appareil"}
-      // Liste des sites encore en chargement (réseau lent) : le site obligatoire est vide et le navigateur bloquait
-      // l'envoi sans message visible (parcours S9, CI du 18-12-2026). Le bouton attend la liste et le dit.
-      submitDisabled={!form.site_id}
       onCancel={onClose}
       onSubmit={async () => {
         const body = incidentBody(form, timezoneOf(form.site_id));
@@ -308,7 +305,6 @@ function ReportIncidentForm({
         else onCreated(created);
       }}
     >
-      {!form.site_id && <p className="muted">Chargement des sites de déclaration…</p>}
       <IncidentFields form={form} set={set} sites={declarable} />
       {vehicles.data && (
         <label>
