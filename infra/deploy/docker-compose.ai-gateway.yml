@@ -1,0 +1,15 @@
+# Surcharge P11-04 : l'API MineFleet rejoint le réseau privé de sa passerelle IA dédiée (infra/ai-gateway).
+# NE PAS UTILISER sans l'accord du propriétaire (docs/AI_GATEWAY.md, section P11-04).
+# Le réseau « minefleet-ai-api » est créé par infra/ai-gateway/compose.yaml : démarrer la passerelle d'abord.
+#   docker compose -f docker-compose.prod.yml -f docker-compose.edge.yml -f docker-compose.ai-gateway.yml \
+#     --env-file .env.prod up -d --no-deps api
+# Seule l'API le rejoint : ni la base, ni l'interface, ni le proxy. Retirer ce fichier de la commande et relancer
+# l'API suffit à couper le lien réseau.
+services:
+  api:
+    networks:
+      minefleet-ai-api: {}
+
+networks:
+  minefleet-ai-api:
+    external: true
