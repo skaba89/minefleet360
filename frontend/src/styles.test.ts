@@ -235,4 +235,7 @@ it("P11-20 : cibles tactiles de 44 px des cockpits et de la qualité des donnée
   expect(touch).toMatch(/\.metric-card a \{ display:inline-flex; align-items:center; min-height:44px; \}/);
   expect(touch).toMatch(/\.quality-check a \{ min-height:44px; \}/);
   expect(finalBlock).toMatch(/section\[data-section\] > \.table-scroll td:last-child \{ white-space:normal;/);
+  // Toute taille d'écran : cibles d'au moins 24 px (WCAG 2.5.8) pour le résumé et le lien des cartes de cockpit.
+  expect(finalBlock).toMatch(/\n\.metric-card details > summary \{ min-height:32px;/);
+  expect(finalBlock).toMatch(/\n\.metric-card div > a \{ display:inline-flex; align-items:center; min-height:32px; \}/);
 });
