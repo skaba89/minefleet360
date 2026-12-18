@@ -130,3 +130,11 @@ Le répertoire de monitoring doit être local, privé et accessible uniquement a
 Le job CI `ops-monitoring` exécute sans réseau ni secret les tests `tests/test_ops_*.py`. Il vérifie notamment le seuil de trois échecs, l'unicité des transitions `ALERT`/`RECOVERED`, la persistance atomique de la file, le refus des états corrompus et des liens symboliques, STARTTLS avant authentification, puis la conservation et le rejeu ordonné d'une notification après une panne SMTP simulée.
 
 Cette preuve est strictement logicielle. Elle ne prouve ni l'installation du timer sur un VPS, ni l'indisponibilité réelle de PostgreSQL, ni la réception d'un message par les destinataires, ni l'acquittement et l'escalade par une personne d'astreinte. Le scénario `OBS-01` reste à exécuter et chronométrer sur staging isolé.
+
+## Sondes d'observabilité P9-28 (coupées par défaut)
+
+Disque, passerelle IA, âge des dernières positions GPS et du journal d'ingestion par société, normalisation
+P9-06 (« non planifiée » sans alerte), partitions d'audit et état de la base. Le détail, les seuils de travail
+et la mise en service, à faire avec l'accord du propriétaire, sont dans
+[ops/OBSERVABILITE_SONDES.md](ops/OBSERVABILITE_SONDES.md). Sans `MF_OBS_CHECKS`, `probe-all.sh` se comporte
+exactement comme avant.

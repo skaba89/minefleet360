@@ -1,0 +1,11 @@
+[Unit]
+Description=MineFleet 360 read-only observability snapshot every 5 minutes (NOT enabled by default)
+
+[Timer]
+OnCalendar=*:2/5
+Persistent=false
+RandomizedDelaySec=20
+Unit=minefleet-observability-collect.service
+
+[Install]
+WantedBy=timers.target
