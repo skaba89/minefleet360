@@ -9,6 +9,7 @@ import { CockpitsPage } from "./pages/CockpitsPage";
 import { ControlTowerPage } from "./pages/ControlTowerPage";
 import { DataQualityPage } from "./pages/DataQualityPage";
 import { SiteObjectivesPage } from "./pages/SiteObjectivesPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { MissionDetailPage } from "./pages/MissionDetailPage";
 import { MissionsPage } from "./pages/MissionsPage";
 import { ReliabilityPage } from "./pages/ReliabilityPage";
@@ -87,6 +88,7 @@ export function App() {
           <Route path="plateforme/etat" element={<PlatformHealthPage />} />
           <Route path="tour-de-controle" element={<ControlTowerPage />} />
           <Route path="cockpits" element={<CockpitsPage />} />
+          <Route path="rapports" element={<ReportsPage />} />
           <Route path="vehicules" element={<VehiclesPage />} />
           <Route path="flotte-gps" element={<LiveFleetPage />} />
           <Route path="flotte-gps/zones" element={<GeofencesPage />} />

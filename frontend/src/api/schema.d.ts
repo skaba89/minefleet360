@@ -3359,6 +3359,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Report
+         * @description Sections du rapport choisi, lues dans les modules d'origine, avec sources, définitions et limites.
+         */
+        get: operations["read_report_api_v1_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Report
+         * @description Même contenu que la lecture, en CSV ; sans nom ni identifiant de personne ; export journalisé.
+         */
+        get: operations["export_report_api_v1_reports_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/role-assignments": {
         parameters: {
             query?: never;
@@ -11686,6 +11726,148 @@ export interface components {
             utilization_percent?: string | null;
             /** Vehicles */
             vehicles: number;
+        };
+        /**
+         * ReportFigure
+         * @description Un chiffre lu dans son module d'origine ; mêmes statuts que les cartes des cockpits.
+         */
+        ReportFigure: {
+            /** Code */
+            code: string;
+            /** Definition */
+            definition: string;
+            /** Detail */
+            detail: string;
+            /** Digits */
+            digits: number;
+            /** Link */
+            link: string;
+            /** Module */
+            module: string;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "PERIOD" | "ROLLING" | "INSTANT" | "NONE" | "LAST_24H";
+            /** Source */
+            source: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OK" | "PARTIAL" | "NO_DATA" | "METHOD_NOT_VALIDATED";
+            /** Title */
+            title: string;
+            /** Unit */
+            unit: string | null;
+            /** Value */
+            value: string | null;
+        };
+        /** ReportOut */
+        ReportOut: {
+            /** Available */
+            available: components["schemas"]["ReportSummary"][];
+            /** Computed By */
+            computed_by: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Hidden Items */
+            hidden_items: number;
+            /** Hidden Sections */
+            hidden_sections: string[];
+            /** Limits */
+            limits: string[];
+            /** Period Days */
+            period_days: number;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /** Report */
+            report: ("DIRECTION" | "PRODUCTION" | "MAINTENANCE" | "FUEL" | "HSE" | "GPS" | "DATA_QUALITY" | "PROFITABILITY") | null;
+            /** Sections */
+            sections: components["schemas"]["ReportSection"][];
+            /** Site Id */
+            site_id: string | null;
+            /** Sites */
+            sites: components["schemas"]["ReportSite"][];
+            /** Title */
+            title: string | null;
+        };
+        /** ReportSection */
+        ReportSection: {
+            /** Code */
+            code: string;
+            /** Figures */
+            figures: components["schemas"]["ReportFigure"][];
+            /** Limits */
+            limits: string[];
+            /** Module */
+            module: string;
+            /** Sources */
+            sources: string[];
+            /** Tables */
+            tables: components["schemas"]["ReportTable"][];
+            /** Title */
+            title: string;
+        };
+        /** ReportSite */
+        ReportSite: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+        };
+        /** ReportSummary */
+        ReportSummary: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "DIRECTION" | "PRODUCTION" | "MAINTENANCE" | "FUEL" | "HSE" | "GPS" | "DATA_QUALITY" | "PROFITABILITY";
+            /** Title */
+            title: string;
+        };
+        /**
+         * ReportTable
+         * @description Tableau recopié champ à champ depuis la source ; cellules en texte, vide = valeur absente.
+         */
+        ReportTable: {
+            /** Code */
+            code: string;
+            /** Columns */
+            columns: string[];
+            /** Definition */
+            definition: string;
+            /** Limits */
+            limits: string[];
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "PERIOD" | "ROLLING" | "INSTANT" | "NONE" | "LAST_24H";
+            /** Rows */
+            rows: (string | null)[][];
+            /** Source */
+            source: string;
+            /** Title */
+            title: string;
+            /** Truncated */
+            truncated: boolean;
         };
         /** ResetRequest */
         ResetRequest: {
@@ -22945,6 +23127,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreventivePlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_report_api_v1_reports_get: {
+        parameters: {
+            query?: {
+                /** @description Rapport ; par défaut le premier proposé. */
+                report?: ("DIRECTION" | "PRODUCTION" | "MAINTENANCE" | "FUEL" | "HSE" | "GPS" | "DATA_QUALITY" | "PROFITABILITY") | null;
+                site_id?: string | null;
+                /** @description Durée de la période : 7, 30 ou 90 jours. */
+                period_days?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_report_api_v1_reports_export_get: {
+        parameters: {
+            query?: {
+                /** @description Rapport ; par défaut le premier proposé. */
+                report?: ("DIRECTION" | "PRODUCTION" | "MAINTENANCE" | "FUEL" | "HSE" | "GPS" | "DATA_QUALITY" | "PROFITABILITY") | null;
+                site_id?: string | null;
+                /** @description Durée de la période : 7, 30 ou 90 jours. */
+                period_days?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */

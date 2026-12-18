@@ -50,6 +50,9 @@ durées inégales, ne sont pas proposés. Les données sont arrêtées aux cinq 
 **Cockpits par rôle** (P9-23) : mêmes routes, regroupées par rôle, avec source et définition par carte
 ([COCKPITS.md](COCKPITS.md)).
 
+**Rapports périodiques** (P9-21) : mêmes chiffres par rapport et par section, export CSV et impression
+([REPORTS.md](REPORTS.md)).
+
 **Objectifs par site** (lot 17) : saisis par un responsable, jamais proposés ; avec un site choisi, chaque tuile donne
 la cible et l'écart, ou « Objectif non défini », sans jugement ([OBJECTIFS_SITES.md](OBJECTIFS_SITES.md)).
 

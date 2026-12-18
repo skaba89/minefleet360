@@ -91,6 +91,7 @@ Pages toujours accessibles à tout compte authentifié : Accueil (`/`), Mon comp
 | `/plateforme/etat` | `PlatformHealthPage` | `organization.tenant.list` |
 | `/tour-de-controle` | `ControlTowerPage` | `supervision.signal.read` |
 | `/cockpits` | `CockpitsPage` | `supervision.cockpit.read` |
+| `/rapports` | `ReportsPage` | `supervision.report.read` |
 | `/vehicules` | `VehiclesPage` | `fleet.vehicle.read` |
 | `/flotte-gps` | `LiveFleetPage` | `fleet.vehicle.read` |
 | `/flotte-gps/zones` | `GeofencesPage` | `fleet.geofence.read` |
@@ -297,6 +298,8 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `iot.review.decide` | 2a | `POST /iot/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-assignees` | `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `supervision.signal.read` | 2a | `GET /control-tower/signals`<br>`GET /control-tower/sites` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HR`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `supervision.cockpit.read` | 2a | `GET /cockpits` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `supervision.report.read` | 2a | `GET /reports` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `supervision.report.export` | 2a | `GET /reports/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 
 ## 5. Couverture par rôle
 
@@ -304,18 +307,18 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
 | `TENANT_ADMIN` | 85 | 187 |
-| `DIRECTION` | 51 | 139 |
-| `OPS_MANAGER` | 107 | 251 |
-| `DISPATCHER` | 42 | 101 |
+| `DIRECTION` | 53 | 141 |
+| `OPS_MANAGER` | 109 | 253 |
+| `DISPATCHER` | 44 | 103 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 48 | 130 |
+| `WORKSHOP_CHIEF` | 50 | 132 |
 | `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
-| `FUEL_MANAGER` | 31 | 74 |
-| `HSE` | 42 | 107 |
-| `FINANCE` | 35 | 79 |
-| `AUDITOR` | 51 | 141 |
+| `FUEL_MANAGER` | 33 | 76 |
+| `HSE` | 44 | 109 |
+| `FINANCE` | 37 | 81 |
+| `AUDITOR` | 53 | 143 |
 
 ## 6. Anomalies détectées mécaniquement
 

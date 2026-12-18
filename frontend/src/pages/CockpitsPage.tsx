@@ -108,6 +108,7 @@ export function CockpitsPage() {
                   ? "Objectifs non lisibles avec vos droits sur ce site. "
                   : ""}
               <Link to="/objectifs-sites">Objectifs par site</Link>
+              {can(me.grants, "supervision.report.read") && <> · <Link to="/rapports">Rapports périodiques (CSV, impression)</Link></>}
             </p>
             {data.hidden_cards > 0 && (
               <p role="status" className="muted small">
