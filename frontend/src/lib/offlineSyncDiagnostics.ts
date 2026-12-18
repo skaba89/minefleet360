@@ -31,7 +31,10 @@ export function onSyncAttempt(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Pour les tests uniquement. */
+/**
+ * Vide le journal des tentatives. Appelé à la déconnexion et à l'expiration de session (`offlineLogout.ts`) : sans
+ * cela, le compte suivant du même onglet lirait les heures et compteurs d'envoi du précédent (P9-25).
+ */
 export function resetSyncAttempts(): void {
   records = [];
 }

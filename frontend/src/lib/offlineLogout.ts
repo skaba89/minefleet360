@@ -1,6 +1,7 @@
 import { clearOfflineDrafts, listOfflineDrafts } from "./offlineDrafts";
 import { clearFieldProfile, loadFieldProfile } from "./offlineFieldProfile";
 import { clearInspectionKit, loadInspectionKit } from "./offlineInspectionKit";
+import { resetSyncAttempts } from "./offlineSyncDiagnostics";
 import {
   countHeldForOtherAccounts,
   listForAccount,
@@ -17,6 +18,8 @@ type Profile = { workspace_code: string; user_account_id: string };
  * elles attendent leur auteur (décision n° 12).
  */
 export async function purgeDraftsForSignedOutUser(profile: Profile): Promise<void> {
+  // Le journal des tentatives (heures, compteurs) est gardé en mémoire de l'onglet : le compte suivant ne le voit pas.
+  resetSyncAttempts();
   clearFieldProfile(profile);
   clearInspectionKit(profile);
   // AllSettled garantit que la seconde purge est tentée même si la première échoue.
@@ -36,6 +39,7 @@ export async function purgeDraftsForSignedOutUser(profile: Profile): Promise<voi
  * sont jamais touchées.
  */
 export async function purgeAfterSessionExpiry(profile: Profile): Promise<void> {
+  resetSyncAttempts();
   const results = await Promise.allSettled([
     clearOfflineDrafts(`${profile.workspace_code}:${profile.user_account_id}`),
     purgeOutboxKeepingPending({ tenantId: profile.workspace_code, userId: profile.user_account_id }),
