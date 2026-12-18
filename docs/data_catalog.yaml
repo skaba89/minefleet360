@@ -452,3 +452,30 @@ tables:
   work_order_labour:
     domain: atelier
     free_text: [note]
+# Vues analytiques (data marts, P9-07, migration 0116) : aucune donnée copiée, calcul à la lecture sous la RLS de
+# l'appelant (security_invoker obligatoire, vérifié par le générateur). `purpose` : rôle affiché dans le document.
+views:
+  mart_dim_site:
+    domain: organisation
+    purpose: dimension site (code, nom, type, statut, fuseau effectif du site sinon de la société)
+    business: [code, name, site_type, timezone]
+  mart_dim_vehicle:
+    domain: flotte
+    purpose: dimension engin (site actuel, catégorie, propriété, dates de service)
+    business: [timezone, fleet_number, category_code, category_family, ownership_type]
+  mart_dim_material:
+    domain: organisation
+    purpose: dimension matière
+    business: [code, name]
+  mart_site_production_day:
+    domain: dispatch
+    purpose: fait production pesée par site, jour local de déchargement et matière (pesées seulement, jamais GPS)
+    business: [rule_version]
+  mart_vehicle_fuel_day:
+    domain: carburant
+    purpose: fait carburant par engin, site de la sortie et jour local de la demande
+    business: [rule_version]
+  mart_vehicle_maintenance_day:
+    domain: atelier
+    purpose: fait maintenance par engin et jour local de clôture d'OT (correctifs, main-d'œuvre, pièces)
+    business: [parts_currency, rule_version]

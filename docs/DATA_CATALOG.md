@@ -320,3 +320,16 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 | Table | Isolée | Modification bloquée par trigger | Liens vers une personne |
 |---|---|---|---|
 | `site_objective` | oui | oui | `created_by` |
+
+## Vues analytiques (data marts)
+
+Aucune donnée copiée : calcul à la lecture, sous la RLS de l'appelant (`security_invoker`). Règles et provenance : `docs/architecture/DATA_ENGINEERING_ARCHITECTURE.md` §10.
+
+| Vue | Domaine | Exécutée sous la RLS de l'appelant | Rôle |
+|---|---|---|---|
+| `mart_dim_material` | Sites, lieux et matières | oui | dimension matière |
+| `mart_dim_site` | Sites, lieux et matières | oui | dimension site (code, nom, type, statut, fuseau effectif du site sinon de la société) |
+| `mart_dim_vehicle` | Engins et affectations | oui | dimension engin (site actuel, catégorie, propriété, dates de service) |
+| `mart_site_production_day` | Missions et pesées | oui | fait production pesée par site, jour local de déchargement et matière (pesées seulement, jamais GPS) |
+| `mart_vehicle_fuel_day` | Carburant | oui | fait carburant par engin, site de la sortie et jour local de la demande |
+| `mart_vehicle_maintenance_day` | Atelier, entretien et pièces | oui | fait maintenance par engin et jour local de clôture d'OT (correctifs, main-d'œuvre, pièces) |

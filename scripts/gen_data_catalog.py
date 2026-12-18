@@ -25,7 +25,7 @@ CLASSES = {
 }
 PERSON_LINK = re.compile(r"(_by|_by_secondary|user_id|user_account_id|driver_id|mechanic_id|assigned_to)$")
 # Extension PostGIS et outil de migration : pas des données de l'application.
-TECHNICAL = {"spatial_ref_sys", "alembic_version"}
+TECHNICAL = {"spatial_ref_sys", "alembic_version", "geography_columns", "geometry_columns"}
 
 _TABLES = text(
     "SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS isolated, "
@@ -34,10 +34,16 @@ _TABLES = text(
     "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
     "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition ORDER BY c.relname"
 )
+# Vues (data marts, P9-07) : « isolée » veut dire exécutée sous la RLS de l'appelant (security_invoker).
+_VIEWS = text(
+    "SELECT c.relname AS name, 'security_invoker=true' = ANY(COALESCE(c.reloptions, '{}')) AS isolated "
+    "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = 'public' AND c.relkind IN ('v', 'm') ORDER BY c.relname"
+)
 _COLUMNS = text(
     "SELECT c.relname AS table_name, a.attname AS name, format_type(a.atttypid, NULL) AS type "
     "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
-    "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition "
+    "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') AND NOT c.relispartition "
     "AND a.attnum > 0 AND NOT a.attisdropped ORDER BY c.relname, a.attnum"
 )
 # Types sans contenu rédigé ni position, et codes fermés : classés d'office comme données de gestion.
@@ -65,17 +71,33 @@ def read_schema(db: Connection) -> dict[str, dict[str, Any]]:
         for row in db.execute(_TABLES)
         if row.name not in TECHNICAL
     }
+    tables.update(
+        {
+            row.name: {"isolated": row.isolated, "append_only": False, "view": True, "columns": {}}
+            for row in db.execute(_VIEWS)
+            if row.name not in TECHNICAL
+        }
+    )
     for row in db.execute(_COLUMNS):
         if row.table_name in tables:
             tables[row.table_name]["columns"][row.name] = row.type
     return tables
 
 
+def _split(schema: dict[str, dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+    tables = {n: t for n, t in schema.items() if not t.get("view")}
+    return tables, {n: t for n, t in schema.items() if t.get("view")}
+
+
 def problems(schema: dict[str, dict[str, Any]], catalog: dict[str, Any]) -> list[str]:
-    found = [f"table non classée : {name}" for name in schema if name not in catalog["tables"]]
-    found += [f"table inconnue de la base : {name}" for name in catalog["tables"] if name not in schema]
-    for name, entry in catalog["tables"].items():
-        if name not in schema:
+    tables, views = _split(schema)
+    declared_views = catalog.get("views", {})
+    found = [f"table non classée : {name}" for name in tables if name not in catalog["tables"]]
+    found += [f"table inconnue de la base : {name}" for name in catalog["tables"] if name not in tables]
+    found += [f"vue non classée : {name}" for name in views if name not in declared_views]
+    found += [f"vue inconnue de la base : {name}" for name in declared_views if name not in views]
+    for name, entry in {**catalog["tables"], **declared_views}.items():
+        if name not in schema or bool(schema[name].get("view")) != (name in declared_views):
             continue
         if entry["domain"] not in catalog["domains"]:
             found.append(f"domaine inconnu : {name} → {entry['domain']}")
@@ -90,6 +112,10 @@ def problems(schema: dict[str, dict[str, Any]], catalog: dict[str, Any]) -> list
             for c, type_ in columns.items()
             if must_be_classified(c, type_) and c not in listed
         ]
+        if schema[name].get("view"):
+            if not schema[name]["isolated"]:
+                found.append(f"vue sans security_invoker (RLS de l'appelant) : {name}")
+            continue
         if not schema[name]["isolated"] and not entry.get("shared"):
             found.append(f"table sans isolation par société ni justification `shared` : {name}")
         if schema[name]["isolated"] and entry.get("shared"):
@@ -98,6 +124,7 @@ def problems(schema: dict[str, dict[str, Any]], catalog: dict[str, Any]) -> list
 
 
 def render(schema: dict[str, dict[str, Any]], catalog: dict[str, Any]) -> str:
+    schema, views = _split(schema)
     tables = catalog["tables"]
     isolated = sum(t["isolated"] for t in schema.values())
     append_only = sum(t["append_only"] for t in schema.values())
@@ -121,9 +148,10 @@ def render(schema: dict[str, dict[str, Any]], catalog: dict[str, Any]) -> str:
     ]
     for key, meaning in CLASSES.items():
         lines += ["", f"## Colonnes : {meaning}", ""]
-        for name in sorted(tables):
-            if tables[name].get(key):
-                lines.append(f"- `{name}` : {', '.join(f'`{c}`' for c in tables[name][key])}")
+        classified = {**tables, **catalog.get("views", {})}
+        for name in sorted(classified):
+            if classified[name].get(key):
+                lines.append(f"- `{name}` : {', '.join(f'`{c}`' for c in classified[name][key])}")
     lines += ["", "## Tables par domaine", ""]
     for domain, title in catalog["domains"].items():
         lines += [
@@ -138,6 +166,23 @@ def render(schema: dict[str, dict[str, Any]], catalog: dict[str, Any]) -> str:
             links = ", ".join(f"`{c}`" for c in schema[name]["columns"] if PERSON_LINK.search(c)) or "—"
             facts = " | ".join("oui" if schema[name][k] else "non" for k in ("isolated", "append_only"))
             lines.append(f"| `{name}` | {facts} | {links} |")
+        lines.append("")
+    if views:
+        lines += [
+            "## Vues analytiques (data marts)",
+            "",
+            "Aucune donnée copiée : calcul à la lecture, sous la RLS de l'appelant (`security_invoker`). Règles et "
+            "provenance : `docs/architecture/DATA_ENGINEERING_ARCHITECTURE.md` §10.",
+            "",
+            "| Vue | Domaine | Exécutée sous la RLS de l'appelant | Rôle |",
+            "|---|---|---|---|",
+        ]
+        for name in sorted(views):
+            entry = catalog["views"][name]
+            invoker = "oui" if views[name]["isolated"] else "non"
+            lines.append(
+                f"| `{name}` | {catalog['domains'][entry['domain']]} | {invoker} | {entry['purpose']} |"
+            )
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

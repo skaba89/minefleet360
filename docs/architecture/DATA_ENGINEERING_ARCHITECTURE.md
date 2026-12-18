@@ -14,6 +14,11 @@
 > `ingestion-normalize-reconcile`, rien de planifié (§9). Les tests `tests/test_ingestion_normalization.py` ont été
 > exécutés localement.
 >
+> **Mise à jour P9-07 (data marts)** : migration `0116`, trois dimensions et quatre faits journaliers calculés à la
+> lecture (vues `security_invoker` et une fonction SECURITY INVOKER), aucune table ni vue matérialisée, commande
+> `minefleet mart-read`, réconciliation testée avec chaque module source (§10). Les tests `tests/test_data_marts.py`
+> ont été exécutés localement.
+>
 > Il reprend le lot P05-A « Architecture des données », jamais commencé, et prépare le lot P7-07. Il complète, sans les
 > répéter, [`DATA_CATALOG.md`](../DATA_CATALOG.md) (tables, classement, données personnelles),
 > [`DATA_QUALITY.md`](../DATA_QUALITY.md) (contrôles et historique), [`INDICATORS.md`](../INDICATORS.md) (définitions),
@@ -214,7 +219,7 @@ flowchart LR
 | **Brut** (message tel que reçu) | ABSENT | Rien. Seule la quarantaine GPS garde des points **déjà décodés** (horodatage futur). |
 | **Normalisé** | PRÉSENT | Les tables métier elles-mêmes : décodage et normalisation ont lieu avant l'insertion (`gps_contract.py`, `tpms_request.py`, schémas `StrictModel` de `app/core/http.py` : champ inconnu refusé). Positions et mesures gardent horodatages appareil et serveur. |
 | **Contrôlé** | PARTIEL | Contrôles **à l'écriture** (fenêtres, monotonie, plausibilité, unicité, triggers). Contrôles **a posteriori** : 6 contrôles de `app/data_quality/service.py` (`DATA_QUALITY.md`), lancés à la demande seulement (`trigger_source = API`). Pas de statut de qualité par ligne, hormis `late`, `clock_skew_suspect` (GPS) et `source = MANUAL_DEGRADED` (pesées). |
-| **Data marts** | ABSENT | Aucune table d'agrégat, aucune vue, aucune vue matérialisée (recherche de `CREATE VIEW` et `MATERIALIZED VIEW` dans `alembic/versions/` : aucune occurrence). `mining_readiness_report` et `data_quality_result` sont des instantanés métier figés, pas des agrégats réutilisables. |
+| **Data marts** | PARTIEL (P9-07) | Faits et dimensions **calculés à la lecture** (migration `0116`, §10) : production pesée par site-jour, carburant, maintenance et disponibilité par engin-jour. Aucune table d'agrégat ni vue matérialisée. `mining_readiness_report` et `data_quality_result` restent des instantanés métier figés. |
 | **Indicateurs** | PRÉSENT, calculés à la lecture | Définitions uniques (`INDICATORS.md`) et accord entre modules vérifié par `tests/test_indicator_consistency.py`. Fonctions : `fleet.contracts.metered_progress`, `dispatch.contracts.measured_loads`, `costs.service`, `fuel.dashboard`, `maintenance/reliability.py`, `dispatch/cycle_statistics.py`. L'écran arrête les données aux 5 dernières minutes rondes (`frontend/src/components/PeriodIndicators.tsx`, `cutoff`). |
 
 ### 2.2 Ce qui manque, par ordre d'importance
@@ -689,3 +694,145 @@ cascade ; aller-retour de migration.
    droits par site.
 5. Domaine suivant : carburant (sorties et décisions), sur le même modèle que les pesées ; puis missions et rotations
    après ajout d'un instant de modification fiable.
+
+## 10. Data marts industriels, première tranche (P9-07)
+
+### 10.1 Choix des faits
+
+Quatre faits, choisis parce que chacun a **déjà** un calcul de référence dans un module (donc une réconciliation
+possible) et qu'ils répondent aux questions d'exploitation les plus fréquentes (accueil, fiabilité, carburant,
+dispatch) :
+
+| Fait | Pourquoi | Écarté ou reporté |
+|---|---|---|
+| Production pesée par site-jour | Seul tonnage **mesuré** (pesées) ; indicateur central des sites ; corrections et approbations tardives à refléter sans recalcul manuel. | Tonnage estimé (capacité nominale) : volontairement absent. GPS : jamais une source de tonnage. |
+| Carburant par engin-jour | Premier poste de coût variable ; deux écrans (carburant, coût complet) lisent les mêmes litres. | Valorisation (prix moyen pondéré) : reste dans `costs.service`, méthode d'imputation et non mesure. |
+| Maintenance par engin-jour (clôture d'OT) | Main-d'œuvre, pièces et remise en service, base du MTTR et des coûts atelier. | Pneus : coût au km dépendant de toute la vie du pneu, non additif par jour. |
+| Disponibilité par engin-jour | Disponibilité technique, immobilisation et pannes, base du MTBF ; jour sans événement nécessaire (un jour sans OT est disponible). | Utilisation et heures moteur : dépendent des relevés d'horamètre de part et d'autre du jour (non additif sans règle d'attribution). |
+
+Non retenus dans cette tranche : **HSE** (incidents et inspections déjà comptés par l'écran HSE ; aucun calcul
+d'indicateur à réconcilier, taux de fréquence sans heures travaillées validées) ; **rentabilité par contrat** :
+**aucun fait tant que la méthode de répartition des coûts entre contrats n'est pas approuvée** (un engin et ses
+coûts servent plusieurs missions et contrats ; `mission.contract_id` existe, mais répartir carburant, atelier et
+main-d'œuvre au prorata des tonnes, des heures ou des rotations est une décision de gestion, pas un calcul
+technique). Aucune dimension contrat n'est donc créée.
+
+### 10.2 Forme : vues sous la RLS de l'appelant, aucune copie
+
+| Objet | Nature | Grain (clé) | Sources |
+|---|---|---|---|
+| `mart_dim_site` | vue | `(tenant_id, site_id)` | `site`, `tenant` (fuseau par défaut) |
+| `mart_dim_vehicle` | vue | `(tenant_id, vehicle_id)` | `vehicle`, `vehicle_category`, `mart_dim_site` |
+| `mart_dim_material` | vue | `(tenant_id, material_id)` | `material` |
+| `mart_site_production_day` | vue | `(tenant_id, site_id, day, material_id)` | `rotation`, `mission`, `weighing_ticket`, `weighing_ticket_decision` |
+| `mart_vehicle_fuel_day` | vue | `(tenant_id, vehicle_id, site_id, day)` | `fuel_issue`, `fuel_issue_decision` |
+| `mart_vehicle_maintenance_day` | vue | `(tenant_id, vehicle_id, day)` | `work_order`, `work_order_labour`, `spare_part_movement` |
+| `app.mart_vehicle_availability_day(from, to)` | fonction | `(tenant_id, vehicle_id, day)` | `work_order`, `mart_dim_vehicle` |
+
+- **Sécurité** : vues `WITH (security_invoker = true)` : la RLS forcée des tables lues s'applique au rôle qui lit
+  la vue, jamais au propriétaire ; filtre explicite `tenant_id = app.current_tenant_id()` en plus, donc **aucune
+  ligne sans contexte société** ; `mf_app` en `SELECT` seulement (la vue `mart_dim_material`, seule à table unique
+  et donc modifiable par PostgreSQL, refuse l'écriture faute de droit) ; fonction SECURITY INVOKER, 366 jours au
+  plus. `tests/test_security_p10a.py` n'admet une vue lisible par `mf_app` que si elle est déclarée **et**
+  `security_invoker` ; `scripts/gen_data_catalog.py` refuse une vue non classée ou sans `security_invoker`.
+- **Droits par site** : non portés par la base (comme pour les tables). Tout lecteur applicatif doit filtrer
+  `site_id` selon le périmètre de l'utilisateur : `app/marts/read.py::read_mart(site_ids=…)` le prévoit.
+- **Disponibilité en fonction** : un fait journalier qui doit contenir les jours **sans** événement exige un
+  calendrier ; une vue n'a pas de paramètre et ne peut pas borner `generate_series` (un calendrier ouvert produirait
+  engins × tous les jours à chaque lecture).
+- **Pas de vue matérialisée** : PostgreSQL n'y applique pas la RLS (§5.3), et la mesure (§10.5) ne justifie pas
+  de stockage à ce volume. Pas de table d'agrégat non plus : elle sera à construire (tranche 5) seulement quand
+  une mesure sur volumes réels dépassera le seuil fixé par le produit.
+- **Provenance** : chaque fait porte `rule_version` (`mart-production-1`, `mart-fuel-1`, `mart-maintenance-1`,
+  `mart-availability-1`) ; les tables sources sont celles du tableau ; le calcul étant fait à la lecture, il n'y a
+  ni retard ni ligne périmée : une pesée corrigée 30 jours plus tard ou une sortie approuvée le lendemain change
+  le fait dès la lecture suivante.
+- **Jour** : jour **local** du site (`site.timezone`, sinon `tenant.default_timezone`, même règle que
+  `organization.contracts.site_timezone`) ; une rotation déchargée à 23 h 30 UTC peut appartenir au lendemain
+  local (testé). Réconcilier avec un écran demande donc une période alignée sur les minuits locaux.
+
+### 10.3 Règles de calcul (reprises des modules, pas de seconde définition métier)
+
+| Fait | Règle | Calcul de référence |
+|---|---|---|
+| Production | Rotations `COMPLETED`, jour local de `unloaded_at`, site **de la mission**. Pesée « vivante » = non annulée (au plus une par rotation). Mesurée si pont-bascule ou saisie dégradée approuvée (`measured_net_kg`, `measured_rotations`) ; sinon en attente (`pending_*`), jamais additionnée au mesuré ; rotations sans pesée : `unweighed_rotations` (ni nulles ni estimées). `cycle_seconds_total` (déchargement − début de chargement) permet la moyenne ; `overload_tickets`. | `dispatch.weighing.indicators` (route `/dispatch-indicators`) et `dispatch.contracts.measured_loads` |
+| Carburant | Sorties par jour local de `requested_at`, site de la sortie. `approved_liters` : décision `APPROVED` (l'approbation crée le mouvement `ISSUE` de même volume, daté de la demande) ; `rejected_issues`, `pending_issues` / `pending_liters` (sans décision), `approved_full_tank_issues`. | `fuel.dashboard` (litres distribués, par engin et par site) ; mêmes sorties que `costs.service` |
+| Maintenance | OT clôturés hors `REJECTED`/`CANCELLED`, jour local de `closed_at` (fuseau du site **actuel** de l'engin). `corrective_closed`, `corrective_repair_seconds` (clôture − signalement, MTTR = somme / nombre), `labour_minutes` (toute la main-d'œuvre de l'OT), pièces : sorties `ISSUE` liées, `parts_cost_known` (somme des sorties valorisées, NULL si plusieurs devises le même jour), `parts_currency`, `parts_issues_unvalued`. | `maintenance.reliability` (`closed_corrective`, `mttr_hours`, `labour_hours`, `parts_cost_known`, `parts_cost_complete`) |
+| Disponibilité | Pour chaque engin et chaque jour local de la période : `service_seconds` = jour ∩ [mise en service, réforme] ∩ [.., maintenant[ ; `downtime_seconds` = union des intervalles [signalement si OT bloquant, sinon début d'intervention ; clôture ou maintenant[ (multirange PostgreSQL, sans double compte) découpée sur la durée de service du jour ; `failures` = OT correctifs signalés dans le jour. Disponibilité = (Σ service − Σ immobilisation) / Σ service. | `maintenance.reliability` (`service_hours`, `downtime_hours`, `availability_percent`, `failures`) |
+
+Différences connues avec les écrans, voulues ou documentées :
+
+- La fiabilité **omet** un engin réformé sans OT et, pour un OT hors des dates de service, compte toute la période
+  (`service_dates_conflict`) ; le fait garde la règle simple (service selon les dates, immobilisation découpée
+  sur le service) : ces cas restent à lire dans l'écran.
+- Le coût complet date la main-d'œuvre au **jour de saisie** et les pièces au jour de sortie ; le fait maintenance
+  suit la fiabilité (OT clôturé). Les deux sommes diffèrent sur une période qui coupe un OT : c'est la différence
+  déjà documentée entre écrans (INDICATORS.md, « Différences voulues »).
+- Les missions terminées (événement `COMPLETED`, autre date) ne sont pas dans le fait production.
+- Les cycles trop courts (`rotation_min_cycle`, réglage applicatif) ne sont pas comptés par la vue.
+
+### 10.4 Réconciliation (tests exécutés localement)
+
+`backend/tests/test_data_marts.py` (8 tests, exécutés localement : 8 réussis) :
+
+| Test | Égalité vérifiée sur jeu fictif |
+|---|---|
+| Production | Par (site, matière) : rotations, tonnage et rotations mesurés, en attente, surcharges, temps de cycle moyen = `/dispatch-indicators` ; tonnage mesuré = `measured_loads`. Jeu : pesée corrigée (l'original annulé ne compte pas), saisie dégradée en attente puis approuvée (32 t → 66 t), rotation jamais pesée. |
+| Jour local | Site à UTC+14 : la rotation déchargée à 23 h 30 UTC tombe le lendemain local. |
+| Carburant | Litres approuvés = litres distribués du tableau de bord carburant, par engin et par site (110 L) ; rejet et attente comptés à part. |
+| Disponibilité et maintenance | Pour chaque engin (fuseau UTC+1, cinq jours locaux, période de la fiabilité alignée sur les minuits locaux) : durée de service, immobilisation, disponibilité, pannes, correctifs clôturés, MTTR, main-d'œuvre, coût pièces connu (200 GNF) et complétude = `/maintenance/reliability`. Jeu : OT chevauchants (20 h comptées une fois), OT bloquant et non bloquant, OT signalé avant la mise en service (découpé à 13 h, service 72 h), OT hors période, engin sans OT. |
+| Sécurité | Vues ordinaires `security_invoker`, `mf_app` en lecture seule, rien pour `PUBLIC`, fonction non SECURITY DEFINER ; aucune ligne sans contexte ; écriture refusée ; période > 366 jours refusée ; dans chaque test de réconciliation, une seconde société avec ses propres données : **aucune ligne d'une autre société** dans aucune vue ni dans la fonction, dans les deux sens. |
+| CLI | `minefleet mart-read` : codes 0 et 2, filtre par site, quatre faits lisibles. |
+| Migration | Aller-retour `0116` ↔ `0115`. |
+
+Exécutés aussi localement : `tests/test_data_catalog.py` (dont la détection d'une vue non classée ou sans
+`security_invoker`), `tests/test_architecture.py`, les deux tests de catalogue RLS de `tests/test_security_p10a.py`,
+`tests/test_migration_rls_dml.py`, l'aller-retour de migration de `tests/test_ingestion_normalization.py`.
+
+### 10.5 Mesures
+
+Jeu **fictif** inséré directement dans la base jetable locale (une société, un site, 50 engins, 365 jours :
+146 000 rotations, 127 750 pesées, 18 250 sorties de carburant, 2 000 OT clôturés), lu sous `mf_app` avec le
+contexte de la société, sur le VPS de développement partagé (autres charges présentes, mémoire libre ≈ 1 Go). Trois
+exécutions par cas, valeurs extrêmes données ; **ne vaut pas performance de production** (NON VÉRIFIÉ sur volumes
+réels).
+
+| Lecture | Lignes rendues | Durée (3 exécutions) |
+|---|---|---|
+| Production, 30 jours | 30 | 261 à 301 ms |
+| Production, 365 jours | 366 | 667 à 738 ms |
+| Carburant, 90 jours | 4 500 | 55 à 59 ms |
+| Maintenance, 90 jours | 500 | 18 à 26 ms |
+| Disponibilité, 90 jours | 4 590 | 62 à 75 ms |
+| Disponibilité, 366 jours | 18 666 | 296 à 364 ms |
+
+Constat : le filtre de jour d'une vue n'est pas poussé vers les index (le jour dépend du fuseau de chaque site) ;
+la production lit toutes les rotations terminées de la société à chaque lecture, d'où 30 jours presque aussi
+coûteux que 365. À ce volume, aucune matérialisation n'est justifiée ; au-delà, la tranche 5 (table d'agrégat
+rafraîchie par commande, test d'égalité avec ces vues) reste la voie prévue.
+
+### 10.6 Limites
+
+- Calcul à la lecture : le coût croît avec l'historique de la société (production surtout) ; NON MESURÉ sur
+  volumes réels.
+- Site **actuel** de l'engin pour la maintenance et la disponibilité (tranche 7 : historique du site, décision
+  requise).
+- Une migration future qui change le type ou supprime une colonne lue par une vue devra supprimer puis recréer la
+  vue (PostgreSQL le refuse sinon).
+- Aucun lecteur applicatif : ni route, ni écran (fichiers réservés). Lecture par `minefleet mart-read` (opérateur,
+  toute la société) et par les tests.
+- Aucune donnée personnelle : identifiants d'engins, de sites et de matières seulement ; ni conducteur, ni
+  mécanicien, ni position.
+
+### 10.7 Décisions du propriétaire et suite proposée
+
+1. **Rentabilité par contrat** : approuver une méthode de répartition des coûts (tonnes, heures, rotations ou
+   imputation directe) avant tout fait ; ensuite seulement, dimension contrat et fait contrat-jour.
+2. **Route de lecture proposée** (non créée) : `GET /api/v1/marts/{fait}?from=&to=&site_id=` ; permission par
+   fait reprise des écrans sources (`dispatch.indicators.read` pour la production, `fuel.stock.read`
+   (tableau de bord carburant), `maintenance.reliability.read` pour maintenance et disponibilité), filtre `site_id` par
+   `auth.scope`, 366 jours au plus, export CSV ; tests IDOR et inter-sociétés comme ceux-ci. Demande les fichiers
+   réservés (routeur principal, matrice d'autorisation, OpenAPI).
+3. Seuil de temps de réponse au-delà duquel matérialiser (tranche 5), à mesurer sur une copie de volumes réels.
+4. Faits suivants possibles : heures moteur et utilisation (règle d'attribution d'un segment d'horamètre à cheval
+   sur deux jours), kilométrage depuis `gps_position_normalized` (§9.7, point 4), HSE si un taux validé est défini.
