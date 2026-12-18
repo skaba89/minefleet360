@@ -266,6 +266,9 @@ const DARK_PAGES: readonly GalleryItem[] = [
   },
 ];
 
+/** P9-24 : hauteur maximale de la barre du haut à 390 px (trois rangées de 44 px ; environ 210 px avant P9-24). */
+const MOBILE_HEADER_MAX = 170;
+
 // Densité 2 aux formats tactiles, 1 au-delà (poids de l'artefact : ~330 captures pleine page).
 const VIEWPORTS = [
   { name: "390", width: 390, height: 844, mobile: true, scale: 2 },
@@ -463,6 +466,21 @@ async function runGallery(page: Page, viewport: Viewport, items: readonly Galler
           const expected = theme === "sombre" ? "dark" : "light";
           await expect(page.locator(".shell")).toHaveAttribute("data-enterprise-theme", expected);
           await expect(page.locator("html")).toHaveAttribute("data-enterprise-theme", expected);
+          // P9-24 (bloquants, relevés sans interrompre la galerie) : en-tête compact au format téléphone, pas
+          // d'initiale seule sans le nom du compte, pas de sélecteur de site sans effet en console plateforme.
+          if (viewport.width <= 420) {
+            const header = await page.locator(".topbar").boundingBox();
+            expect.soft(header?.height ?? Infinity, `${item.route} à ${viewport.name} px : en-tête mobile trop haut`)
+              .toBeLessThanOrEqual(MOBILE_HEADER_MAX);
+          }
+          const lonelyAvatar = await page.locator(".topbar").evaluate((bar) => {
+            const shown = (el: Element | null) => el !== null && el.getBoundingClientRect().width > 0;
+            return shown(bar.querySelector(".user-avatar")) && !shown(bar.querySelector(".user-name"));
+          });
+          expect.soft(lonelyAvatar, `${item.route} à ${viewport.name} px : initiale affichée sans le nom du compte`).toBe(false);
+          if (item.role === "PLATFORM_ADMIN") {
+            await expect.soft(page.locator(".site-picker"), `${item.route} : sélecteur de site sans effet`).toHaveCount(0);
+          }
         }
         if (item.detail) {
           // Fiche réelle : premier lien de la liste vers une fiche (aucun identifiant inventé).

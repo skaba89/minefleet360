@@ -171,3 +171,29 @@ it.each([
 ])("sombre, carte au fond clair : %s sur %s au moins 3:1", (fg, bg) => {
   expect(darkContrast(fg, bg, mapBlock)).toBeGreaterThanOrEqual(3);
 });
+
+/** P9-24 : bloc des corrections résiduelles, de son titre à la fin de la feuille. */
+const residualBlock = css.slice(css.indexOf("/* P9-24 — Corrections résiduelles"));
+
+it("P9-24 : les corrections résiduelles n'écrivent aucune couleur en dur (jetons, même règle en clair et en sombre)", () => {
+  expect(residualBlock.length).toBeGreaterThan(500);
+  const colors = residualBlock.replace(/\/\*[\s\S]*?\*\//g, "").match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi) ?? [];
+  expect(colors).toEqual([]);
+});
+
+it("P9-24 : en-tête jusqu'à 900 px en trois rangées, cibles tactiles de 44 px", () => {
+  const header = /@media \(max-width:900px\) \{\n  \.shell \.topbar \{ row-gap:0;([\s\S]*?)\n\}/.exec(residualBlock)?.[1] ?? "";
+  // Retour à la ligne forcé avant le site, puis site et thème sur la même rangée, compte en dernier.
+  expect(header).toMatch(/\.shell \.topbar::before \{ content:""; order:2; flex-basis:100%/);
+  expect(header).toMatch(/\.shell \.site-picker \{ order:3; flex:1 1 0;/);
+  expect(header).toMatch(/\.shell \.theme-picker \{ order:4; flex:0 0 auto;/);
+  expect(header).toMatch(/\.shell \.menu-toggle,\.shell \.notification-link \{ min-width:44px; min-height:44px; \}/);
+  expect(residualBlock).toMatch(/@media \(pointer:coarse\) and \(min-width:701px\) \{\n  button,select,textarea,input:not\(\[type=checkbox\]\):not\(\[type=radio\]\) \{ min-height:44px; \}/);
+});
+
+it("P9-24 : un tableau qui tient dans son cadre reprend la pleine largeur ; l'initiale ne reste pas seule", () => {
+  expect(residualBlock).toMatch(/@media \(max-width:1180px\) \{ table\.table-fits \{ display:table; \} \}/);
+  // Le nom est masqué jusqu'à 1180 px (règle d'origine) : l'initiale l'est sur la même plage.
+  expect(css).toMatch(/@media \(max-width:1180px\) \{[^\n]*\.user-name \{ display:none; \}/);
+  expect(residualBlock).toMatch(/@media \(max-width:1180px\) \{ \.shell \.user-avatar \{ display:none; \} \}/);
+});

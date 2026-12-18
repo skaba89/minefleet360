@@ -12,6 +12,8 @@ import { Layout } from "./Layout";
 // comptes et la quarantaine restent sur l'appareil. Plus de `window.confirm` : fenêtre accessible avec
 // « Envoyer maintenant », « Annuler » et une suppression volontaire.
 const logout = vi.fn(async () => {});
+/** P9-24 : droits du compte simulé, modifiables par test (sélecteur de site). */
+const account = vi.hoisted(() => ({ grants: [] as { role_code: string; scope_type: string; site_id: string | null }[] }));
 vi.mock("../auth/AuthContext", () => ({
   useMe: () => ({
     user_account_id: "11111111-1111-4111-8111-111111111111",
@@ -19,7 +21,7 @@ vi.mock("../auth/AuthContext", () => ({
     display_name: "Agent terrain",
     tenant_display_name: "Société fictive",
     timezone: "Africa/Conakry",
-    grants: [],
+    grants: account.grants,
     is_demo: false,
     mfa_enrollment_required: false,
   }),
@@ -60,6 +62,7 @@ function setOnline(value: boolean) {
 
 const confirmSpy = vi.fn(() => true);
 beforeEach(() => {
+  account.grants = [];
   logout.mockReset();
   logout.mockResolvedValue(undefined);
   vi.mocked(syncAccount).mockReset();
@@ -242,4 +245,17 @@ it("préférence mémorisée invalide : thème clair", () => {
   expect((screen.getByLabelText("Thème") as HTMLSelectElement).value).toBe("light");
   expect(document.querySelector(".shell")!.getAttribute("data-enterprise-theme")).toBe("light");
   expect(localStorage.getItem("minefleet-theme-v1")).toBeNull();
+});
+
+// P9-24 : sans lecture des sites (console plateforme, conducteur), la liste ne se charge jamais et le sélecteur ne
+// proposerait que « Tous mes sites » : il est masqué ; les comptes qui lisent les sites le gardent.
+it("masque le sélecteur de site sans effet et le garde pour un compte qui lit les sites", () => {
+  account.grants = [{ role_code: "PLATFORM_ADMIN", scope_type: "PLATFORM", site_id: null }];
+  show();
+  expect(screen.queryByRole("combobox", { name: "Site" })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Thème" })).toBeTruthy();
+  cleanup();
+  account.grants = [{ role_code: "OPS_MANAGER", scope_type: "TENANT", site_id: null }];
+  show();
+  expect(screen.getByRole("combobox", { name: "Site" })).toBeTruthy();
 });

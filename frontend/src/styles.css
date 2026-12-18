@@ -389,3 +389,44 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
   --marker-moving:#117a41; --marker-unknown:#196bc0; --marker-offline:#c0283b; --marker-stopped:#e5a126;
   color:var(--text);
 }
+
+/* P9-24 — Corrections résiduelles de l'audit premium (docs/qa/PREMIUM_UI_AUDIT.md). Présentation seule, aucune
+   couleur écrite en dur dans ce bloc (jetons uniquement, vérifié par styles.test.ts) : même règle en clair et en sombre. */
+/* Avatar : l'initiale sans le nom (masqué jusqu'à 1180 px) apparaissait seule à gauche de « Sécurité ». */
+@media (max-width:1180px) { .shell .user-avatar { display:none; } }
+/* Tableaux jusqu'à 1180 px : un tableau qui tient dans son cadre (classe posée par lib/scrollable.ts) reprend
+   l'affichage tableau pleine largeur ; fond d'en-tête et séparateurs vont jusqu'au bord. Sinon, défilement interne. */
+@media (max-width:1180px) { table.table-fits { display:table; } }
+/* Grand écran : contenu centré et borné, lignes de description lisibles. */
+@media (min-width:1700px) { .content { max-width:1560px; } }
+@media (min-width:1441px) { .content .page-head p,.content .card > p.muted:not(.empty-state) { max-width:130ch; } }
+/* Raccourci seul (accueil : « Équipements IoT ») : une tuile de lien, pas une carte vide sur toute la largeur. */
+nav.tiles { grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr)); }
+nav.tiles > a.tile { display:flex; align-items:center; justify-content:space-between; gap:.8rem; min-height:44px; color:var(--link); }
+nav.tiles > a.tile::after { content:""; flex-shrink:0; width:.5rem; height:.5rem; margin-right:.2rem; border-top:2px solid currentColor; border-right:2px solid currentColor; transform:rotate(45deg); }
+/* Fenêtre de déconnexion : largeur de lecture, actions alignées, case « Je comprends… » sur la ligne de son texte. */
+dialog.card { width:min(44rem,calc(100% - 2rem)); }
+dialog .actions { display:flex; flex-wrap:wrap; gap:.6rem; margin:.6rem 0; }
+dialog label:has(> input[type=checkbox]) { flex-direction:row; align-items:center; gap:.7rem; min-height:44px; margin:.6rem 0 .9rem; }
+dialog label > input[type=checkbox] { flex-shrink:0; width:22px; height:22px; min-height:0; margin:0; padding:0; }
+/* En-tête jusqu'à 900 px : trois rangées au plus (menu et état ; site et thème ; compte) au lieu de quatre.
+   Le pseudo-élément force le retour à la ligne avant le site ; marges plutôt qu'écart de rangée (pas d'écart vide). */
+@media (max-width:900px) {
+  .shell .topbar { row-gap:0; padding-top:.45rem; padding-bottom:.45rem; }
+  .shell .topbar::before { content:""; order:2; flex-basis:100%; height:0; }
+  .shell .topbar > * { order:1; }
+  .shell .workspace-brand { flex:1 1 0; }
+  .shell .site-picker { order:3; flex:1 1 0; min-width:0; margin-top:.4rem; }
+  .shell .theme-picker { order:4; flex:0 0 auto; flex-wrap:nowrap; margin-top:.4rem; }
+  .shell .user { order:5; margin-top:.4rem; }
+  .shell .menu-toggle,.shell .notification-link { min-width:44px; min-height:44px; }
+}
+/* Écrans tactiles : cibles d'au moins 44 px (gants, terrain), aussi sur tablette (champs, menu, compte). */
+@media (pointer:coarse) {
+  .mainnav a { min-height:44px; }
+  .shell .user a { display:inline-flex; align-items:center; min-height:44px; }
+  .shell .notification-link { width:44px; height:44px; }
+}
+@media (pointer:coarse) and (min-width:701px) {
+  button,select,textarea,input:not([type=checkbox]):not([type=radio]) { min-height:44px; }
+}
