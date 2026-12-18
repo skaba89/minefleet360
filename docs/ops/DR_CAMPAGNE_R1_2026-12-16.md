@@ -73,6 +73,7 @@ Aucun conteneur ni réseau jetable restant après la campagne (contrôlé).
 4. **Remise en service** : sur l'hôte cible, restaurer le dump déchiffré dans une base neuve, puis déployer les
    images signées de la version dont la tête correspond (`staging-release.sh`). **Non exercée ici** : la campagne
    ne remplace jamais la base active.
+   Outil et procédure depuis le 18 décembre : `dr-rebuild-host.sh`, `docs/ops/DR_NOUVEL_HOTE.md` (complément ci-dessous).
 5. **Responsabilités** : l'opérateur exécute, le propriétaire approuve toute remise en service, et prévient les
    utilisateurs de la perte de données entre la sauvegarde et l'incident.
 6. **Après l'incident** : cause, recalage des cibles si besoin, nouvelle campagne.
@@ -116,3 +117,38 @@ Aucun conteneur jetable restant. Journal hors dépôt : `~/minefleet-release/pre
 La CI rejoue désormais les deux refus (tête inattendue, objet absent) à chaque PR, et l'image de contrôle porte la tête de la révision.
 Les scripts déployés sur la recette restent ceux de `0c144291` jusqu'à la prochaine mise à jour autorisée. **E5** (cycle de vie du
 compartiment) reste ouvert : il demande une clé B2 autorisée à lire la configuration du compartiment, donc une décision du propriétaire.
+
+## Complément du 18 décembre 2026 — étape 4 (remise en service sur hôte neuf) outillée et exercée en CI (P9-27)
+
+- **Outil** : `infra/deploy/dr-rebuild-host.sh` (procédure : `docs/ops/DR_NOUVEL_HOTE.md`). À partir du dépôt au SHA,
+  d'un objet du coffre et de son `.sha256`, de la phrase de déchiffrement et des images API/web, il monte une instance
+  complète sous un projet Compose neuf `mfdr-…` (PostGIS neuf, restauration, contrôles RLS et schéma partagés avec
+  `verify-restore.sh`, tête Alembic comparée à l'image, API, web, ports `127.0.0.1` seulement), contrôle `/health`,
+  `/ready`, la page web et une lecture métier authentifiée, et écrit un rapport chronométré sans secret.
+- **Exercice** : job CI `backup-restore`, à chaque PR, sur l'exécuteur GitHub (machine vierge distincte du VPS), avec
+  une source **fictive** générée dans le job, un coffre **local** rclone et les images construites à la révision.
+  Refus rejoués : projet existant, port pris, empreinte altérée, tête Alembic différente.
+- **Durées mesurées en CI** (PR #1067, exécution 50308101244 du 18 décembre 2026, 14:05 → 14:07 UTC, tête 0116) :
+
+  | Étape de `dr-rebuild-host.sh` | Durée |
+  |---|---|
+  | préconditions (projet, volumes, ports, empreinte) | 0,15 s |
+  | images (présence, révision, tête attendue) | 0,10 s |
+  | déchiffrement | 0,11 s |
+  | configuration (secrets neufs) | 0,10 s |
+  | base PostGIS neuve | 3,16 s |
+  | restauration `pg_restore` (dump fictif de 0,95 Mo) | 1,68 s |
+  | contrôles tables, tête Alembic, RLS, empreinte de contenu (142 tables) | 0,50 s |
+  | démarrage API et web | 5,30 s |
+  | `/health` et `/ready` | 4,09 s |
+  | page web et script versionné | 0,07 s |
+  | lecture métier authentifiée (`/me`, `/sites`, `/vehicles`) | 0,36 s |
+  | **total de la remise en service** | **15,6 s** |
+
+  Autour : source fictive 11 s, chiffrement et coffre local < 1 s, image web 24 s. Job `backup-restore` complet :
+  2 min 11 s (environ 1 min 20 avant ce lot) pour un délai de 15 min. Images construites dans le job, déjà présentes :
+  aucun téléchargement compté. Un essai jetable sur le VPS (projets `mfdr-essai-p927*`, source fictive, images
+  locales de `3965c691`, tête 0113, supprimés ensuite) a donné 27 s et les mêmes quatre refus.
+- **Non exercé** : aucune exécution sur le VPS contre la recette, la démo ou le coffre B2 réel ; aucune donnée de
+  la recette restaurée ; pas de second hôte physique ; DNS, TLS, proxy et bascule du trafic restent manuels.
+  La décision R1 (§6) est inchangée : la remise en service sur un hôte réel du propriétaire reste **à mesurer**.

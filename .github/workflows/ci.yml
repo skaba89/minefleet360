@@ -114,7 +114,13 @@ jobs:
         run: |
           head_rev="$(ls backend/alembic/versions | grep -E '^[0-9]{4}_.*\.py$' | sort | tail -1 | cut -d_ -f1)"
           docker build --target runtime --build-arg "MF_MIGRATION_HEAD=${head_rev}" \
+            --build-arg "MF_RELEASE_COMMIT=${GITHUB_SHA}" \
             --tag minefleet-api-restore-check:ci backend
+      - name: Construire l'image web de la révision (remise en service sur hôte neuf)
+        run: |
+          started="$(date +%s)"
+          docker build --build-arg "MF_RELEASE_COMMIT=${GITHUB_SHA}" --tag minefleet-web-restore-check:ci frontend
+          echo "Image web construite en $(( $(date +%s) - started )) s"
       - name: Installer le transport de sauvegarde hors machine
         run: |
           command -v gpg >/dev/null
@@ -194,6 +200,86 @@ jobs:
           grep -q "does not match the expected head 0000" "${RUNNER_TEMP}/head-mismatch.log"
           test "$missing_status" -eq 1
           grep -q "was not found in the off-site vault" "${RUNNER_TEMP}/missing.log"
+      # P9-27 : l'exécuteur est une machine vierge distincte du VPS, donc un vrai « autre hôte » pour un jeu
+      # SYNTHÉTIQUE (aucune donnée ni secret de la recette). Source fictive → coffre local → hôte neuf.
+      - name: Remise en service sur hôte neuf depuis le coffre (source synthétique)
+        run: |
+          set -euo pipefail
+          dr="${RUNNER_TEMP}/dr"
+          mkdir -m 700 "$dr"
+          started="$(date +%s)"
+          bash infra/deploy/dr-synthetic-source.sh --project mfdr-ci-source \
+            --api-image minefleet-api-restore-check:ci --out-dir "$dr"
+          source_done="$(date +%s)"
+          backup_path="$(ls "$dr"/minefleet-*.dump)"
+          export MF_OFFSITE_CONFIG_FILE="${RUNNER_TEMP}/offsite.env" RCLONE_CONFIG="${RUNNER_TEMP}/rclone.conf"
+          bash infra/deploy/upload-offsite-backup.sh "$backup_path"
+          rm -f -- "$backup_path"
+          object="$(basename "$backup_path").gpg"
+          # Hôte neuf : seuls l'objet chiffré et son empreinte sont tirés du coffre.
+          mkdir -m 700 "$dr/coffre"
+          rclone copyto --quiet "ci-local:${RUNNER_TEMP}/offsite-vault/${object}" "$dr/coffre/${object}"
+          rclone copyto --quiet "ci-local:${RUNNER_TEMP}/offsite-vault/${object}.sha256" "$dr/coffre/${object}.sha256"
+          printf '%s\n' "$object" > "$dr/object-name"
+          vault_done="$(date +%s)"
+          bash infra/deploy/dr-rebuild-host.sh --project mfdr-ci-nominal \
+            --object "$dr/coffre/${object}" --passphrase-file "${RUNNER_TEMP}/offsite-passphrase" \
+            --api-image minefleet-api-restore-check:ci --web-image minefleet-web-restore-check:ci \
+            --smoke-credentials "$dr/smoke-credentials.env" --workdir "$dr/nominal" \
+            --api-port 18300 --web-port 18380 \
+            --expected-revision "$GITHUB_SHA" --expected-fingerprint "$dr/source.fingerprint"
+          finished="$(date +%s)"
+          cat "$dr/nominal/rapport.json"
+          echo "Durées : source synthétique $(( source_done - started )) s ; chiffrement + coffre $(( vault_done - source_done )) s ; remise en service $(( finished - vault_done )) s"
+          python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); assert r["faits"]["resultat"] == "REMISE_EN_SERVICE_CONTROLEE", r' \
+            "$dr/nominal/rapport.json"
+      - name: Refuser projet existant, port pris, empreinte altérée et tête Alembic différente
+        run: |
+          # Chaque refus est attendu (code 3) : -e est rétabli après les quatre essais.
+          set +e -uo pipefail
+          dr="${RUNNER_TEMP}/dr"
+          object="$(cat "$dr/object-name")"
+          common=(--passphrase-file "${RUNNER_TEMP}/offsite-passphrase"
+            --api-image minefleet-api-restore-check:ci --web-image minefleet-web-restore-check:ci
+            --smoke-credentials "$dr/smoke-credentials.env")
+          project_absent() {
+            test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$1")" \
+              && test -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$1")" \
+              && ! docker volume inspect "$1_db-data" >/dev/null 2>&1
+          }
+          # 1. Projet existant : l'instance nominale tourne encore ; elle ne doit pas être touchée.
+          bash infra/deploy/dr-rebuild-host.sh --project mfdr-ci-nominal --object "$dr/coffre/${object}" "${common[@]}" \
+            --workdir "$dr/refus-projet" --api-port 18301 --web-port 18381 > "$dr/refus-projet.log" 2>&1
+          projet_status=$?
+          # 2. Port déjà pris (celui de l'API nominale).
+          bash infra/deploy/dr-rebuild-host.sh --project mfdr-ci-port --object "$dr/coffre/${object}" "${common[@]}" \
+            --workdir "$dr/refus-port" --api-port 18300 --web-port 18382 > "$dr/refus-port.log" 2>&1
+          port_status=$?
+          # 3. Empreinte altérée : copie de l'objet dont le .sha256 annonce un autre condensat.
+          mkdir -m 700 "$dr/altere"
+          cp "$dr/coffre/${object}" "$dr/altere/${object}"
+          printf '%064d  %s\n' 0 "$object" > "$dr/altere/${object}.sha256"
+          bash infra/deploy/dr-rebuild-host.sh --project mfdr-ci-altere --object "$dr/altere/${object}" "${common[@]}" \
+            --workdir "$dr/refus-empreinte" --api-port 18303 --web-port 18383 > "$dr/refus-empreinte.log" 2>&1
+          empreinte_status=$?
+          # 4. Tête Alembic différente : refus après restauration, nettoyage de ce seul projet (--teardown).
+          bash infra/deploy/dr-rebuild-host.sh --project mfdr-ci-tete --object "$dr/coffre/${object}" "${common[@]}" \
+            --workdir "$dr/refus-tete" --api-port 18304 --web-port 18384 --expected-head 0000 --teardown \
+            > "$dr/refus-tete.log" 2>&1
+          tete_status=$?
+          set -e
+          cat "$dr"/refus-*.log
+          test "$projet_status" -eq 3 && grep -q "le projet Compose mfdr-ci-nominal existe déjà" "$dr/refus-projet.log"
+          test "$port_status" -eq 3 && grep -q "127.0.0.1:18300 est déjà pris" "$dr/refus-port.log"
+          test "$empreinte_status" -eq 3 && grep -q "empreinte refusée" "$dr/refus-empreinte.log"
+          test "$tete_status" -eq 3 && grep -q "différente de la tête attendue 0000" "$dr/refus-tete.log"
+          for refused in mfdr-ci-port mfdr-ci-altere mfdr-ci-tete; do project_absent "$refused"; done
+          # L'instance nominale a survécu aux refus.
+          python3 infra/deploy/dr_rebuild_checks.py probe-api http://127.0.0.1:18300 --timeout 10
+          bash infra/deploy/dr-rebuild-host.sh --destroy --project mfdr-ci-nominal --workdir "$dr/nominal"
+          project_absent mfdr-ci-nominal
+          project_absent mfdr-ci-source
+          test -z "$(docker network ls -q --filter name=mfdr-)"
       - name: Vérifier qu'aucune restauration ne laisse de volume anonyme
         run: |
           docker volume ls -q --filter label=com.docker.volume.anonymous | sort > "${RUNNER_TEMP}/volumes-after.txt"
