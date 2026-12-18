@@ -115,7 +115,7 @@ describe("stockage local partagé par deux comptes de sociétés différentes", 
     expect(loadInspectionKit(B)).toBeNull();
     // La déconnexion de B ne touche pas le kit de A ; celle de A l'efface.
     await purgeDraftsForSignedOutUser(B);
-    expect(loadInspectionKit(A)?.vehicles[0].fleet_number).toBe("CAM-A1");
+    expect(loadInspectionKit(A)?.vehicles[0]?.fleet_number).toBe("CAM-A1");
     await purgeDraftsForSignedOutUser(A);
     expect(loadInspectionKit(A)).toBeNull();
     expect(storedText()).not.toContain("CAM-A1");
