@@ -272,6 +272,9 @@ def test_counts_protections_sites_and_volume(w: World) -> None:
     gps_blockers = _table(report, "fleet_gps_position")["technical_blockers"]
     assert gps_blockers["append_only_triggers"] == ["tg_fleet_gps_position_append_only"]
     assert gps_blockers["app_role_can_delete"] is False and gps_blockers["rls_forced"] is True
+    # P9-06 : la ligne normalisée part avec la position (cascade), elle ne bloque pas la purge.
+    assert gps_blockers["referenced_by"] == []
+    assert gps_blockers["deleted_in_cascade"] == ["gps_position_normalized"]
 
 
 def test_tenant_isolation(w: World) -> None:

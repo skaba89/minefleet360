@@ -21,8 +21,9 @@ from app.core.config import Settings, get_settings
 from app.core.db import get_engine, new_session
 from app.core.tenancy import set_tenant_context
 from app.ingestion import normalization
+from app.ingestion.cli import normalize_tenant as normalize
 from app.ingestion.cli import reconcile_normalization_tenant
-from app.ingestion.normalization import RULE_VERSIONS, gps_chain, normalize, try_lock, unlock
+from app.ingestion.normalization import RULE_VERSIONS, gps_chain, try_lock, unlock
 from app.ingestion.reconciliation import reconcile_normalization
 from tests.conftest import API, Api
 from tests.test_assignment import World, _vehicle, w  # noqa: F401

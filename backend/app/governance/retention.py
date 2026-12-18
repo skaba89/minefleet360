@@ -444,15 +444,18 @@ def _blockers(session: Session, rule: TableRule) -> dict[str, Any]:
         ),
         {"t": rule.table},
     ).one()
-    referencing = list(
-        session.execute(
-            text(
-                "SELECT DISTINCT conrelid::regclass::text FROM pg_constraint WHERE contype = 'f' "
-                "AND confrelid = to_regclass(:t) AND conparentid = 0 ORDER BY 1"
-            ),
-            {"t": rule.table},
-        ).scalars()
-    )
+    # Une clé étrangère ON DELETE CASCADE ne bloque pas la suppression : la ligne dérivée part avec la
+    # ligne source (ex. gps_position_normalized, P9-06). Elle est listée à part, jamais ignorée.
+    references = session.execute(
+        text(
+            "SELECT DISTINCT conrelid::regclass::text AS source_table,"
+            " confdeltype = 'c' AS on_delete_cascade FROM pg_constraint "
+            "WHERE contype = 'f' AND confrelid = to_regclass(:t) AND conparentid = 0 ORDER BY 1"
+        ),
+        {"t": rule.table},
+    ).all()
+    referencing = [r.source_table for r in references if not r.on_delete_cascade]
+    cascaded = [r.source_table for r in references if r.on_delete_cascade]
     not_null = []
     if rule.anonymized_fields:
         not_null = list(
@@ -471,6 +474,7 @@ def _blockers(session: Session, rule: TableRule) -> dict[str, Any]:
         "app_role_can_update": bool(row[3]),
         "append_only_triggers": list(row[4]),
         "referenced_by": referencing,
+        "deleted_in_cascade": cascaded,
         "not_null_fields_to_replace": not_null,
         "purge_path": rule.purge_path,
     }

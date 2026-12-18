@@ -27,6 +27,7 @@ import sys
 import uuid
 from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -96,12 +97,17 @@ def reconcile_normalization_tenant(
     return _read_only(db, tenant_id, reconcile_normalization, start=start, end=end)
 
 
+def normalize_tenant(tenant_id: uuid.UUID, flow: Flow, **options: Any) -> RunResult:
+    """Normalisation d'une société : le contexte RLS posé sur chaque transaction est celui de `tenant_id`."""
+    return normalize(tenant_id, flow, lambda db: set_tenant_context(db, tenant_id), **options)
+
+
 def _run_normalize(args: argparse.Namespace) -> int:
     results: list[RunResult] = []
     try:
         for flow in _FLOW_ARGS[args.flow]:
             results.append(
-                normalize(
+                normalize_tenant(
                     args.tenant_id,
                     flow,
                     dry_run=args.dry_run,

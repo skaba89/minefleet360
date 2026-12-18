@@ -48,8 +48,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.db import get_engine, new_session
-from app.core.tenancy import set_tenant_context
 from app.fleet.gps_history import GAP, classify, haversine_m
+
+# Pose le contexte société (RLS) sur une session, dans sa transaction courante. Fourni par l'appelant autorisé
+# (`app/ingestion/cli.py`, règle d'architecture ADR-002), comme pour `IngestionTrace.write_detached`.
+Contextualize = Callable[[Session], None]
 
 Flow = Literal["GPS_POSITION", "WEIGHING_TICKET"]
 FLOWS: tuple[Flow, ...] = ("GPS_POSITION", "WEIGHING_TICKET")
@@ -175,11 +178,13 @@ def _save_watermark(
     )
 
 
-def _record_failure(tenant_id: uuid.UUID, flow: Flow, started: datetime, code: str) -> None:
+def _record_failure(
+    contextualize: Contextualize, tenant_id: uuid.UUID, flow: Flow, started: datetime, code: str
+) -> None:
     """Bilan d'échec dans une transaction à part ; le curseur reste celui du dernier lot validé."""
     try:
         with new_session() as db:
-            set_tenant_context(db, tenant_id)
+            contextualize(db)
             db.execute(
                 text(
                     "UPDATE normalization_watermark SET last_run_started_at = :s,"
@@ -453,13 +458,16 @@ def _error_code(exc: BaseException) -> str:
 def normalize(
     tenant_id: uuid.UUID,
     flow: Flow,
+    contextualize: Contextualize,
     *,
     dry_run: bool = False,
     batch_size: int = DEFAULT_BATCH,
     max_rows: int = DEFAULT_MAX_ROWS,
     now: datetime | None = None,
 ) -> RunResult:
-    """Traite le flux d'une société jusqu'à l'horizon ou `max_rows` lignes source lues. Ne lève pas sur une
+    """`contextualize` doit poser le contexte de `tenant_id` (voir `app.ingestion.cli.normalize_tenant`).
+
+    Traite le flux d'une société jusqu'à l'horizon ou `max_rows` lignes source lues. Ne lève pas sur une
     erreur de base : le résultat porte `FAILED` et le code d'erreur (SQLSTATE), jamais de valeur."""
     if flow not in FLOWS:
         raise ValueError("flux inconnu")
@@ -475,7 +483,7 @@ def normalize(
             return result
         lock_conn.commit()  # le verrou de session survit à la transaction de la connexion dédiée
         try:
-            _run(result, batch_size=batch_size, max_rows=max_rows, now=now)
+            _run(result, contextualize, batch_size=batch_size, max_rows=max_rows, now=now)
         finally:
             unlock(lock_conn, tenant_id, flow)
             lock_conn.commit()
@@ -485,13 +493,15 @@ def normalize(
     return result
 
 
-def _run(result: RunResult, *, batch_size: int, max_rows: int, now: datetime | None) -> None:
+def _run(
+    result: RunResult, contextualize: Contextualize, *, batch_size: int, max_rows: int, now: datetime | None
+) -> None:
     tenant_id, flow, dry_run = result.tenant_id, result.flow, result.dry_run
     process = _BATCHES[flow]
     db = new_session()
     started: datetime | None = None
     try:
-        set_tenant_context(db, tenant_id)
+        contextualize(db)
         started = db.execute(text("SELECT clock_timestamp()")).scalar_one()
         horizon = (now or started) - COMMIT_LAG
         result.horizon_at = horizon
@@ -508,7 +518,7 @@ def _run(result: RunResult, *, batch_size: int, max_rows: int, now: datetime | N
             if result.batches:
                 # Lot suivant : nouvelle transaction (à blanc : même transaction), contexte et curseur
                 # reposés.
-                set_tenant_context(db, tenant_id)
+                contextualize(db)
                 _watermark(db, tenant_id, flow)
             read, written, last = process(
                 db, tenant_id, after, horizon, min(batch_size, max_rows - result.rows_read)
@@ -541,7 +551,7 @@ def _run(result: RunResult, *, batch_size: int, max_rows: int, now: datetime | N
         if dry_run:
             db.rollback()
         else:
-            set_tenant_context(db, tenant_id)
+            contextualize(db)
             _watermark(db, tenant_id, flow)
             _save_watermark(
                 db,
@@ -559,6 +569,6 @@ def _run(result: RunResult, *, batch_size: int, max_rows: int, now: datetime | N
         result.status = "FAILED"
         result.error_code = _error_code(exc)
         if not dry_run and started is not None:
-            _record_failure(tenant_id, flow, started, result.error_code)
+            _record_failure(contextualize, tenant_id, flow, started, result.error_code)
     finally:
         db.close()
