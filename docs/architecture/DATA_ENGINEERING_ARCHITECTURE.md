@@ -968,7 +968,7 @@ Le GPS téléphone reste à faire (§11.6) ; le journaliser sans clé ni tardifs
 
 | Élément | Détail |
 |---|---|
-| Migration | `0119` (`down_revision = "0117"` **provisoire** : 0118 est attribuée à P11-23, à rattacher à l'intégration). Aucune table nouvelle, aucune colonne de texte nouvelle. `ingestion_journal` reçoit `watermark_at` et `late` ; contraintes étendues (flux `FIELD_REPLAY`, canal `BACKFILL`, motifs, tables cibles) ; index unique partiel « une acceptation par ligne métier » ; index du repère ; index `idempotency_record (tenant_id, created_at) WHERE state = 'COMPLETED'`. |
+| Migration | `0119` (`down_revision = "0118"`, après la migration de supervision de P11-23). Aucune table nouvelle, aucune colonne de texte nouvelle. `ingestion_journal` reçoit `watermark_at` et `late` ; contraintes étendues (flux `FIELD_REPLAY`, canal `BACKFILL`, motifs, tables cibles) ; index unique partiel « une acceptation par ligne métier » ; index du repère ; index `idempotency_record (tenant_id, created_at) WHERE state = 'COMPLETED'`. |
 | Provenance | `flow = 'FIELD_REPLAY'`, `channel = 'HTTP'` (ou `BACKFILL`), `contract_id = 'field-<saisie>'`, `contract_version = 1`, `source_recorded_at` = horodatage métier **stocké** (relu dans la ligne créée, donc après l'éventuel ramenage à l'heure serveur), `received_at` = instant de réservation de la clé (égal à `idempotency_record.created_at`). Pas d'appareil : le navigateur n'en transmet aucun (`device_ref`, `source_ref` NULL, imposé par contrainte). |
 | Déduplication | `dedup_key = 'k:' + SHA-256("<compte>:<clé>")` (pseudonyme, ni compte ni clé en clair, vérifié par test) ; `payload_digest` = `idempotency_record.request_hash` (méthode + chemin + corps ; corps jamais conservé). |
 | Issues | `ACCEPTED` écrite par `idempotency.complete` via un crochet (`IdempotencyClaim.on_complete`), **dans la transaction de la ligne métier** : l'une ne va pas sans l'autre. `DUPLICATE`/`DUPLICATE_KEY` : rejeu reconnu ; `DUPLICATE`/`DUPLICATE_CONTENT` : pesée identique déjà enregistrée sous une autre clé (RM-074). `REJECTED` : `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `VALIDATION_FAILED`, `REFERENCE_NOT_FOUND`, `ACCESS_DENIED`, `BUSINESS_CONFLICT`, `BUSINESS_RULE`. `QUARANTINED`/`EVENT_TIME_FUTURE` : refus qui désigne l'horodatage métier **et** horodatage postérieur à la réception (horloge du terminal suspecte). Refus et rejeux : session détachée (comme P9-05) ; une panne de cette écriture ne change pas la réponse (testé). |
@@ -1020,7 +1020,8 @@ propriétaire du catalogue (aucun test ne l'exige, aucune colonne de texte n'a �
 - Les saisies **sans** clé (formulaire en ligne) ne sont pas journalisées : le flux est celui de la file terrain.
 - Réconciliation : appel d'une fonction par ligne (`app.field_replay_target_site`) ; volumes de saisie faibles,
   performance **NON MESURÉE** sur des volumes réels. Jour en UTC, non dans le fuseau du site.
-- La dernière entrée du journal vue par `infra/deploy/observability_sql.py` inclut désormais ce flux.
+- La dernière entrée du journal vue par `infra/deploy/observability_sql.py` et par `monitor.snapshot()` (0118)
+  inclut désormais ce flux ; `monitor.snapshot()` n'est pas modifiée par ce lot (pas de compte par flux).
 - Ni écran ni route API (fichiers réservés : routeur principal, matrice d'autorisation, OpenAPI).
 
 ### 11.6 Suite proposée

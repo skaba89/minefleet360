@@ -28,7 +28,7 @@ Aucune nouvelle table, aucune colonne de texte nouvelle, aucune donnée personne
 (décisions de conservation en attente, voir 0117 et DATA_CATALOG.md).
 
 Revision ID: 0119
-Revises: 0117 (provisoire : 0118 est attribuée à P11-23 ; rattacher 0119 à 0118 à l'intégration)
+Revises: 0118
 """
 
 import re
@@ -37,7 +37,7 @@ from pathlib import Path
 from app.core.migration_tools import guard_destructive, run_sql
 
 revision = "0119"
-down_revision = "0117"
+down_revision = "0118"
 branch_labels = None
 depends_on = None
 
