@@ -49,7 +49,68 @@ export const CHECK: Record<Code, CheckText> = {
     why: "Leurs mesures ne peuvent être rattachées à aucun engin.",
     unit: ["capteur physique", "capteurs physiques"], to: () => null, link: "Voir les équipements IoT", moduleLink: "/iot",
   },
+  // Contrôles croisés entre domaines (FINAL99 P9-08) : règles déterministes, jamais une faute présumée.
+  ROTATION_COMPLETED_WITHOUT_WEIGHING: {
+    title: "Rotations terminées sans pesée valide",
+    why: "Le tonnage de ces rotations n'est pas mesuré : le GPS ne prouve pas une charge.",
+    unit: ["rotation terminée", "rotations terminées"], to: () => null, link: "Voir les pesées", moduleLink: "/pesees",
+  },
+  MISSION_COMPLETED_WITHOUT_ROTATION: {
+    title: "Missions terminées sans rotation terminée",
+    why: "L'application l'interdit : une telle mission vient d'une reprise ou d'une écriture hors application.",
+    unit: ["mission terminée", "missions terminées"], to: (id) => `/missions/${id}`, link: "Voir les missions", moduleLink: "/missions",
+  },
+  FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE: {
+    title: "Sorties de carburant pour un engin hors service",
+    why: "Le carburant a été demandé alors que l'engin était déclaré hors service ou réformé.",
+    unit: ["sortie de carburant", "sorties de carburant"], to: () => null, link: "Voir le carburant", moduleLink: "/carburant",
+  },
+  GPS_WITHOUT_ASSIGNMENT: {
+    title: "Engins avec des positions GPS hors affectation",
+    why: "L'engin a roulé sans affectation enregistrée : conducteur et activité ne sont pas tracés.",
+    unit: ["engin suivi", "engins suivis"], to: vehicle, link: "Voir les affectations", moduleLink: "/affectations",
+  },
+  GPS_TRACKER_REJECTIONS: {
+    title: "Traceurs GPS aux refus répétés",
+    why: "Une part élevée de leurs messages est refusée : horloge, séquence ou liaison à vérifier.",
+    unit: ["traceur jugé", "traceurs jugés"], to: () => null, link: "Voir la flotte GPS", moduleLink: "/flotte-gps",
+  },
 };
+
+export type AppliedParameter = Schemas["QualityAppliedParameter"];
+
+/** Paramètre appliqué ; une valeur de travail n'est jamais présentée comme un seuil validé. */
+export function parameterText(p: AppliedParameter): string {
+  const origin = p.origin === "VALEUR_DE_TRAVAIL" ? "valeur de travail, non validée" : "réglée par la société";
+  return `${p.code} = ${formatCount(p.value)} ${p.unit} (${origin})`;
+}
+
+// --- Anomalies suivies (FINAL99 P9-08) ----------------------------------------------------------------
+
+export type QualityAnomaly = Schemas["QualityAnomalyOut"];
+export type QualityAnomalyDetail = Schemas["QualityAnomalyDetail"];
+export type AnomalyStatus = QualityAnomaly["status"];
+export type QualityThreshold = Schemas["QualityThresholdOut"];
+
+export const ANOMALY_STATUS: Record<AnomalyStatus, string> = {
+  OPEN: "Ouverte",
+  IN_PROGRESS: "En cours",
+  RESOLVED: "Résolue",
+  IGNORED: "Écartée (motivée)",
+};
+
+export const ANOMALY_EVENT: Record<QualityAnomalyDetail["events"][number]["event_type"], string> = {
+  DETECTED: "Détectée",
+  ASSIGNED: "Affectée",
+  STARTED: "Prise en charge",
+  RESOLVED: "Résolue",
+  IGNORED: "Écartée",
+};
+
+export function anomalyTone(status: AnomalyStatus): "warn" | "neutral" | "ok" {
+  if (status === "RESOLVED") return "ok";
+  return status === "IGNORED" ? "neutral" : "warn";
+}
 
 const number = new Intl.NumberFormat("fr-FR");
 export const formatCount = (count: number) => number.format(count);

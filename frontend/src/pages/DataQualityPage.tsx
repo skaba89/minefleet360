@@ -5,11 +5,13 @@ import { Link } from "react-router";
 import { read } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, Badge, DataState } from "../components/common";
-import { CHECK, formatCount, resultText, statusText, statusTone, type QualityCheck } from "../lib/dataQuality";
+import { CHECK, formatCount, parameterText, resultText, statusText, statusTone, type QualityCheck } from "../lib/dataQuality";
 import { can } from "../lib/permissions";
 import { formatDateTime } from "../lib/time";
 import { useSites } from "../site/SiteContext";
+import { DataQualityAnomalies } from "./DataQualityAnomalies";
 import { DataQualityHistory } from "./DataQualityHistory";
+import { DataQualityThresholds } from "./DataQualityThresholds";
 
 const PERIODS = [7, 30, 90];
 
@@ -65,6 +67,11 @@ function CheckCard({ check, siteCode }: { check: QualityCheck; siteCode: (id: st
       <p><strong>{resultText(check)}</strong></p>
       {check.status === "TO_REVIEW" && <p>{text.why}</p>}
       <p className="muted small">{check.period_bound ? "Sur la période choisie." : "État actuel, quelle que soit la période."}</p>
+      {check.parameters.length > 0 && (
+        <ul className="muted small" aria-label={`Paramètres : ${text.title}`}>
+          {check.parameters.map((p) => <li key={p.code}>{parameterText(p)}</li>)}
+        </ul>
+      )}
       {check.examples.length > 0 && (
         <ul aria-label={`Exemples : ${text.title}`}>
           {check.examples.map((example) => {
@@ -91,6 +98,8 @@ export function DataQualityPage() {
   const [days, setDays] = useState(30);
   // Historique à la demande : la page s'ouvre sur l'état présent, sans requête de plus.
   const [showHistory, setShowHistory] = useState(false);
+  const [showAnomalies, setShowAnomalies] = useState(false);
+  const [showThresholds, setShowThresholds] = useState(false);
   const allowed = can(me.grants, "supervision.quality.read", siteId);
   const query = { site_id: siteId, period_days: days };
   const report = useQuery({
@@ -139,6 +148,16 @@ export function DataQualityPage() {
               <DataQualityHistory key={siteId ?? ""} grants={me.grants} siteId={siteId} days={days} timezone={timezoneOf(siteId)} siteCode={siteCode} />
             ) : (
               <p><button type="button" onClick={() => setShowHistory(true)}>Voir l'historique</button></p>
+            )}
+            {showAnomalies ? (
+              <DataQualityAnomalies key={siteId ?? ""} grants={me.grants} siteId={siteId} days={days} timezone={timezoneOf(siteId)} siteCode={siteCode} />
+            ) : (
+              <p><button type="button" onClick={() => setShowAnomalies(true)}>Voir les anomalies suivies</button></p>
+            )}
+            {showThresholds ? (
+              <DataQualityThresholds grants={me.grants} timezone={timezoneOf(siteId)} />
+            ) : (
+              <p><button type="button" onClick={() => setShowThresholds(true)}>Voir les seuils des contrôles</button></p>
             )}
           </>
         )}

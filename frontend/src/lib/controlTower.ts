@@ -39,6 +39,7 @@ export const SOURCE: Record<Signal["source"], string> = {
   DRIVER_LICENSE: "Permis échus",
   DRIVER_QUALIFICATION: "Habilitations échues",
   HSE_INSPECTION: "Inspections non conformes sans suite",
+  DATA_QUALITY_ANOMALY: "Anomalies de qualité des données",
 };
 
 export const CATEGORY: Record<Signal["category"], string> = {
@@ -49,6 +50,7 @@ export const CATEGORY: Record<Signal["category"], string> = {
   HSE: "Sécurité (HSE)",
   DOCUMENT: "Documents",
   DRIVER: "Conducteurs",
+  DATA_QUALITY: "Qualité des données",
 };
 
 export const NATURE: Record<Signal["nature"], string> = {
@@ -102,6 +104,7 @@ const SOURCE_STATE: Record<string, string> = {
   SCHEDULED: "Ordre de travail planifié",
   EXPIRED: "Échu, non renouvelé",
   PENDING: "En attente de décision",
+  IN_PROGRESS: "En cours",
 };
 
 const LINK: Record<Signal["source"], string> = {
@@ -120,6 +123,7 @@ const LINK: Record<Signal["source"], string> = {
   DRIVER_LICENSE: "Ouvrir la fiche du conducteur",
   DRIVER_QUALIFICATION: "Ouvrir la fiche du conducteur",
   HSE_INSPECTION: "Ouvrir l'inspection",
+  DATA_QUALITY_ANOMALY: "Traiter dans Qualité des données",
 };
 
 /** Signal que personne n'a pris en compte dans les délais (docs/CONTROL_TOWER.md). */

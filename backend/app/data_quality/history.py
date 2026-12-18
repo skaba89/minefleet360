@@ -10,6 +10,7 @@ Les contrôles d'une exécution sont mesurés l'un après l'autre (READ COMMITTE
 moment de sa propre requête.
 """
 
+import json
 import logging
 import time
 import uuid
@@ -30,7 +31,7 @@ from app.authz.principal import PermissionScope, evaluate
 from app.core.errors import AppError
 from app.core.http import PageParams
 from app.core.idempotency import IdempotencyClaim, complete
-from app.data_quality import service
+from app.data_quality import service, thresholds
 from app.data_quality.schemas import (
     CheckCode,
     CompareItem,
@@ -71,6 +72,10 @@ class Measured:
     error_code: str | None = None
 
 
+def _json(value: dict[str, Any] | None) -> str | None:
+    return None if value is None else json.dumps(value, sort_keys=True)
+
+
 # --- Exécution ----------------------------------------------------------------------------------------
 
 
@@ -82,13 +87,25 @@ def _check_scope(scope: PermissionScope | None, site_id: uuid.UUID | None) -> bo
 
 
 def _measure_one(
-    auth: Authorized, check: service.Check, site_id: uuid.UUID | None, start: datetime, now: datetime
+    auth: Authorized,
+    check: service.Check,
+    site_id: uuid.UUID | None,
+    start: datetime,
+    now: datetime,
+    values: dict[str, Any],
 ) -> Measured:
     sites = None if site_id is None else [site_id]
     savepoint = auth.db.begin_nested()
     try:
         rows = service.measure(
-            auth.db, check, tenant_id=auth.tenant_id, sites=sites, start=start, now=now, examples=0
+            auth.db,
+            check,
+            tenant_id=auth.tenant_id,
+            sites=sites,
+            start=start,
+            now=now,
+            examples=0,
+            parameters=values,
         )
         savepoint.commit()
     except DBAPIError as exc:
@@ -133,13 +150,15 @@ def execute(auth: Authorized, body: RunCreate, idempotency_claim: IdempotencyCla
     previous = auth.db.execute(text("SELECT current_setting('statement_timeout')")).scalar_one()
     auth.db.execute(text("SELECT set_config('statement_timeout', :v, true)"), {"v": f"{CHECK_TIMEOUT_MS}ms"})
     results: list[Measured] = []
+    effective = thresholds.current(auth.db, auth.tenant_id)
+    values = thresholds.bind_values(effective)
     for check in service.CHECKS:
         if not _check_scope(evaluate(auth.principal, check.permission), body.site_id):
             results.append(Measured(check, "NON_AUTORISE"))
         elif time.monotonic() - began > RUN_BUDGET_SECONDS:
             results.append(Measured(check, "NON_EVALUE"))
         else:
-            results.append(_measure_one(auth, check, body.site_id, start, now))
+            results.append(_measure_one(auth, check, body.site_id, start, now, values))
     auth.db.execute(text("SELECT set_config('statement_timeout', :v, true)"), {"v": previous})
     outcome = _outcome(results)
     finished = max(auth.clock.now(), now)
@@ -165,8 +184,10 @@ def execute(auth: Authorized, body: RunCreate, idempotency_claim: IdempotencyCla
     auth.db.execute(
         text(
             "INSERT INTO data_quality_result (tenant_id, data_quality_run_id, check_code, check_version, "
-            "domain, period_bound, data_source, state, examined, anomalies, error_code) VALUES (:tenant, "
-            ":run, :code, :version, :domain, :bound, :source, :state, :examined, :anomalies, :error)"
+            "domain, period_bound, data_source, state, examined, anomalies, error_code, parameters) VALUES "
+            "(:tenant, :run, :code, :version, :domain, :bound, :source, :state, :examined, :anomalies, "
+            ":error, "
+            "CAST(:parameters AS jsonb))"
         ),
         [
             {
@@ -181,6 +202,7 @@ def execute(auth: Authorized, body: RunCreate, idempotency_claim: IdempotencyCla
                 "examined": r.examined,
                 "anomalies": r.anomalies,
                 "error": r.error_code,
+                "parameters": _json(thresholds.snapshot(effective, r.check.code)),
             }
             for r in results
         ],
@@ -224,7 +246,7 @@ _VISIBLE = "(:all OR r.site_id = ANY(:sites))"
 _COLUMNS = (
     "r.data_quality_run_id, r.site_id, r.period_days, r.period_start, r.period_end, r.outcome, "
     "x.check_code, x.check_version, x.domain, x.period_bound, x.data_source, x.state, x.examined, "
-    "x.anomalies, x.error_code"
+    "x.anomalies, x.error_code, x.parameters"
 )
 _FROM = (
     "FROM data_quality_result x JOIN data_quality_run r ON r.tenant_id = x.tenant_id "
@@ -245,6 +267,7 @@ def _result(row: Row[Any], readable: bool) -> dict[str, Any]:
         "anomalies": None if hidden else row.anomalies,
         "error_code": None if hidden else row.error_code,
         "masked": hidden and row.state != "NON_AUTORISE",
+        "parameters": service.applied(row.parameters),
     }
 
 

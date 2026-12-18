@@ -16,6 +16,11 @@ LABELS: dict[CheckCode, str] = {
     "WEIGHING_ENTERED_MANUALLY": "pesées saisies à la main",
     "GPS_CLOCK_SUSPECT": "engins dont l'horloge GPS est suspecte",
     "PHYSICAL_SENSOR_WITHOUT_WHEEL": "capteurs physiques sans roue associée",
+    "ROTATION_COMPLETED_WITHOUT_WEIGHING": "rotations terminées sans pesée valide",
+    "MISSION_COMPLETED_WITHOUT_ROTATION": "missions terminées sans rotation terminée",
+    "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE": "sorties de carburant pour un engin hors service",
+    "GPS_WITHOUT_ASSIGNMENT": "engins avec des positions GPS hors affectation",
+    "GPS_TRACKER_REJECTIONS": "traceurs GPS aux refus répétés",
 }
 
 

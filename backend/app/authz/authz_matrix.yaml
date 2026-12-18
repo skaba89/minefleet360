@@ -1669,6 +1669,11 @@ permissions:
       - { method: GET, path: /data-quality/history, shape: collection, success: 200 }
       - { method: GET, path: /data-quality/history/compare, shape: collection, success: 200 }
       - { method: GET, path: /data-quality/history/trend, shape: collection, success: 200 }
+      # P9-08 : paramètres appliqués et anomalies suivies. Une anomalie n'est visible que si le compte lit aussi
+      # le module de son contrôle sur son site ; sinon 404, comme une autre société.
+      - { method: GET, path: /data-quality/thresholds, shape: collection, success: 200 }
+      - { method: GET, path: /data-quality/anomalies, shape: collection, success: 200 }
+      - { method: GET, path: "/data-quality/anomalies/{data_quality_anomaly_id}", shape: item, success: 200 }
     grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
   # Exécution historisée des contrôles (lot 08) : trace en ajout seul, clé d'idempotence obligatoire.
   # Chaque contrôle n'est mesuré que si le droit de lecture de son module couvre tout le périmètre.
@@ -1687,8 +1692,34 @@ permissions:
     site_bound: true
     routes:
       - { method: GET, path: /data-quality/history/export, shape: collection, success: 200 }
+      # P9-08 : export des anomalies suivies (journalisé data_quality.anomaly.export, sans nom de personne).
+      - { method: GET, path: /data-quality/anomalies/export, shape: collection, success: 200 }
     audit: { action: data_quality.history.export }
     grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT], OPS_MANAGER: [TENANT, SITE], AUDITOR: [TENANT] }
+  # Anomalies suivies (FINAL99 P9-08) : ouverture par passage, affectation, prise en charge, résolution,
+  # mise à l'écart motivée. Journal en ajout seul et événements d'audit (data_quality.anomaly.scan, .assign,
+  # .transition). Chaque action exige EN PLUS la lecture du module du contrôle sur le site de l'anomalie.
+  supervision.quality.manage:
+    tranche: 2a
+    kind: action
+    site_bound: true
+    routes:
+      - { method: POST, path: /data-quality/anomalies/scan, shape: collection, success: 200 }
+      - { method: GET, path: "/data-quality/anomalies/{data_quality_anomaly_id}/assignees", shape: item, success: 200 }
+      - { method: POST, path: "/data-quality/anomalies/{data_quality_anomaly_id}/transitions", shape: item, success: 201 }
+      - { method: POST, path: "/data-quality/anomalies/{data_quality_anomaly_id}/assignments", shape: item, success: 201 }
+    audit: { action: data_quality.anomaly.transition }
+    grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT, SITE] }
+  # Paramètres des contrôles par société (P9-08) : réglage de portée société, en ajout seul et motivé.
+  # Les défauts sont des valeurs de travail, jamais présentées comme validées.
+  supervision.quality.configure:
+    tranche: 2a
+    kind: create
+    site_bound: false
+    routes:
+      - { method: POST, path: /data-quality/thresholds, shape: collection, success: 201 }
+    audit: { action: data_quality.threshold.set }
+    grants: { TENANT_ADMIN: [TENANT], OPS_MANAGER: [TENANT] }
   # Objectifs par site (FINAL99 P7, lot 17, docs/OBJECTIFS_SITES.md). La route est ouverte aux lecteurs d'au moins un
   # indicateur du tableau de bord ; chaque objectif n'est rendu que si le compte lit SON indicateur sur le site
   # (maintenance.reliability.read, dispatch.indicators.read, fuel.stock.read, cost.vehicle.read ; la productivité

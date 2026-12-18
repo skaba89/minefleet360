@@ -24,6 +24,7 @@ retention:
   - 'Positions GPS en quarantaine (`fleet_gps_quarantined_position`) et positions des alertes (`gps_alert`) : **aucune purge**. Elles survivent à la purge des positions.'
   - 'Comptes et conducteurs : une colonne `anonymized_at` existe, mais **aucune fonction ne l''alimente** : rien n''est anonymisé aujourd''hui.'
   - 'Journal d''ingestion machine (`ingestion_journal`) : **aucune purge**, ajout seul (trigger) ; ni coordonnées ni corps de message, seulement identifiants, horodatages, issue, motif et empreinte. Il survit à la purge des positions.'
+  - 'Anomalies de qualité suivies (`data_quality_anomaly`, `data_quality_anomaly_event`) et réglages des seuils (`data_quality_threshold`) : **aucune purge**, ajout seul (trigger). Motifs et commentaires en texte libre.'
   - 'Journal d''audit, adresses IP comprises : aucune purge ; la modification est bloquée par conception.'
   - 'Autres tables : aucune purge automatique. Les durées restent à fixer avec un juriste.'
 tables:
@@ -59,12 +60,22 @@ tables:
     domain: couts
     free_text: [note]
     business: [component]
+  data_quality_anomaly:
+    domain: qualite
+    # reference : numéro de parc, de bon ou d'appareil de la donnée en défaut, jamais un nom.
+    business: [domain, data_source, reference, parameters]
+  data_quality_anomaly_event:
+    domain: qualite
+    free_text: [comment]
   data_quality_result:
     domain: qualite
-    business: [domain, data_source, state]
+    business: [domain, data_source, state, parameters]
   data_quality_run:
     domain: qualite
     business: [trigger_source, outcome]
+  data_quality_threshold:
+    domain: qualite
+    free_text: [reason]
   driver:
     domain: personnel
     personal: [employee_number, last_name, first_name, phone]

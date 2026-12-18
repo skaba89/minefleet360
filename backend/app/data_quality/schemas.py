@@ -10,7 +10,24 @@ CheckCode = Literal[
     "WEIGHING_ENTERED_MANUALLY",
     "GPS_CLOCK_SUSPECT",
     "PHYSICAL_SENSOR_WITHOUT_WHEEL",
+    # Contrôles croisés entre domaines (FINAL99 P9-08).
+    "ROTATION_COMPLETED_WITHOUT_WEIGHING",
+    "MISSION_COMPLETED_WITHOUT_ROTATION",
+    "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE",
+    "GPS_WITHOUT_ASSIGNMENT",
+    "GPS_TRACKER_REJECTIONS",
 ]
+Domain = Literal["FLEET", "DISPATCH", "GPS", "IOT", "FUEL"]
+ParameterOrigin = Literal["VALEUR_DE_TRAVAIL", "SOCIETE"]
+
+
+class QualityAppliedParameter(BaseModel):
+    """Paramètre appliqué par un contrôle. VALEUR_DE_TRAVAIL : défaut du code, non validé (exploitant)."""
+
+    code: str
+    value: float
+    unit: str
+    origin: ParameterOrigin
 
 
 class QualityExample(BaseModel):
@@ -21,7 +38,7 @@ class QualityExample(BaseModel):
 
 class QualityCheck(BaseModel):
     code: CheckCode
-    domain: Literal["FLEET", "DISPATCH", "GPS", "IOT"]
+    domain: Domain
     # True : seules les lignes de la période sont examinées ; False : état actuel du référentiel.
     period_bound: bool
     examined: int
@@ -29,6 +46,7 @@ class QualityCheck(BaseModel):
     status: Literal["NO_DATA", "CLEAR", "TO_REVIEW"]
     to_review: int
     examples: list[QualityExample]
+    parameters: list[QualityAppliedParameter]
 
 
 class QualityReport(BaseModel):
@@ -73,7 +91,7 @@ class RunCreate(BaseModel):
 class HistoryResult(BaseModel):
     code: CheckCode
     version: int
-    domain: Literal["FLEET", "DISPATCH", "GPS", "IOT"]
+    domain: Domain
     period_bound: bool
     # Tables lues par le contrôle.
     data_source: str
@@ -83,6 +101,8 @@ class HistoryResult(BaseModel):
     error_code: Literal["QUERY_FAILED", "TIMEOUT"] | None
     # Vrai : le lecteur n'a pas le droit de lecture du module sur ce périmètre ; compteurs retirés.
     masked: bool
+    # Paramètres appliqués par l'exécution (vide avant P9-08 ou pour un contrôle sans paramètre).
+    parameters: list[QualityAppliedParameter]
 
 
 class RunOut(BaseModel):
@@ -158,3 +178,134 @@ class TrendOut(BaseModel):
     end: AwareDatetime
     max_points: int
     items: list[TrendItem]
+
+
+# --- Seuils et anomalies suivies (FINAL99 P9-08) -------------------------------------------------------
+
+
+class QualityThresholdOut(BaseModel):
+    check_code: CheckCode
+    parameter_code: str
+    label: str
+    unit: str
+    value: float
+    default_value: float
+    minimum: float
+    maximum: float
+    # VALEUR_DE_TRAVAIL : défaut du code, non validé ; SOCIETE : réglé par la société.
+    origin: ParameterOrigin
+    set_at: AwareDatetime | None
+    reason: str | None
+
+
+class QualityThresholdList(BaseModel):
+    items: list[QualityThresholdOut]
+
+
+class QualityThresholdSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    check_code: CheckCode
+    parameter_code: str = Field(min_length=2, max_length=63)
+    # Absent : retour à la valeur de travail.
+    value: float | None
+    reason: str = Field(min_length=10, max_length=500)
+
+
+AnomalyStatus = Literal["OPEN", "IN_PROGRESS", "RESOLVED", "IGNORED"]
+AnomalyEventType = Literal["DETECTED", "ASSIGNED", "STARTED", "RESOLVED", "IGNORED"]
+AnomalyAction = Literal["START", "RESOLVE", "IGNORE"]
+
+
+class QualityAnomalyScan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    site_id: UUID
+    period_days: int = Field(default=30, ge=1, le=90)
+
+
+class QualityScanItem(BaseModel):
+    code: CheckCode
+    # NON_AUTORISE : l'auteur ne lit pas le module sur ce site ; INDISPONIBLE : requête en échec ou trop
+    # longue. Dans les deux cas rien n'est ouvert.
+    state: Literal["SCANNED", "NON_AUTORISE", "INDISPONIBLE"]
+    to_review: int | None
+    opened: int
+    already_tracked: int
+    # Vrai : plus de lignes à revoir que la borne d'ouverture par contrôle et par passage.
+    truncated: bool
+
+
+class QualityScanOut(BaseModel):
+    site_id: UUID
+    period_start: AwareDatetime
+    period_end: AwareDatetime
+    max_per_check: int
+    items: list[QualityScanItem]
+
+
+class QualityAnomalyLineage(BaseModel):
+    """D'où vient l'anomalie : règle, version, tables lues, paramètres et période examinée, figés."""
+
+    check_code: CheckCode
+    check_version: int
+    domain: Domain
+    rule: str
+    data_source: str
+    parameters: list[QualityAppliedParameter]
+    period_start: AwareDatetime
+    period_end: AwareDatetime
+
+
+class QualityAnomalyPerson(BaseModel):
+    user_account_id: UUID
+    display_name: str | None
+
+
+class QualityAnomalyOut(BaseModel):
+    anomaly_id: UUID
+    site_id: UUID
+    entity_id: UUID
+    reference: str
+    status: AnomalyStatus
+    assignee: QualityAnomalyPerson | None
+    # Nombre d'événements : à renvoyer comme `version` pour la transition suivante.
+    version: int
+    detected_at: AwareDatetime
+    updated_at: AwareDatetime
+    lineage: QualityAnomalyLineage
+
+
+class QualityAnomalyEventOut(BaseModel):
+    seq: int
+    event_type: AnomalyEventType
+    status: AnomalyStatus
+    assignee: QualityAnomalyPerson | None
+    comment: str | None
+    actor: QualityAnomalyPerson
+    occurred_at: AwareDatetime
+
+
+class QualityAnomalyDetail(QualityAnomalyOut):
+    events: list[QualityAnomalyEventOut]
+
+
+class QualityAnomalyTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: AnomalyAction
+    version: int = Field(ge=1)
+    # Obligatoire (10 caractères au moins) pour IGNORE.
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class QualityAnomalyAssign(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assignee_user_id: UUID
+    version: int = Field(ge=1)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class QualityAnomalyAssignees(BaseModel):
+    items: list[QualityAnomalyPerson]

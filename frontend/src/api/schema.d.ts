@@ -349,6 +349,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-quality/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Anomalies */
+        get: operations["list_anomalies_api_v1_data_quality_anomalies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/anomalies/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Anomalies
+         * @description Export journalisé, borné à 5 000 lignes, sans nom de personne : `X-Export-Truncated` le signale.
+         */
+        get: operations["export_anomalies_api_v1_data_quality_anomalies_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/anomalies/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan Anomalies
+         * @description Ouvre une anomalie par ligne à revoir non encore suivie, sur un site, pour les contrôles lisibles.
+         */
+        post: operations["scan_anomalies_api_v1_data_quality_anomalies_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/anomalies/{data_quality_anomaly_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Anomaly */
+        get: operations["read_anomaly_api_v1_data_quality_anomalies__data_quality_anomaly_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/anomalies/{data_quality_anomaly_id}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Anomaly Assignees
+         * @description Comptes pouvant traiter l'anomalie : droit de traitement et lecture du module, sur son site.
+         */
+        get: operations["anomaly_assignees_api_v1_data_quality_anomalies__data_quality_anomaly_id__assignees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/anomalies/{data_quality_anomaly_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign Anomaly */
+        post: operations["assign_anomaly_api_v1_data_quality_anomalies__data_quality_anomaly_id__assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/anomalies/{data_quality_anomaly_id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transition Anomaly
+         * @description START, RESOLVE ou IGNORE (motif obligatoire) ; `version` périmée ou anomalie close : 409.
+         */
+        post: operations["transition_anomaly_api_v1_data_quality_anomalies__data_quality_anomaly_id__transitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data-quality/history": {
         parameters: {
             query?: never;
@@ -471,6 +602,32 @@ export interface paths {
         get: operations["read_summary_api_v1_data_quality_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-quality/thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Thresholds
+         * @description Paramètres appliqués ; `VALEUR_DE_TRAVAIL` : défaut du code, non validé par un exploitant.
+         */
+        get: operations["read_thresholds_api_v1_data_quality_thresholds_get"];
+        put?: never;
+        /**
+         * Set Threshold
+         * @description Nouvelle valeur pour la société (ajout seul, motivée, journalisée).
+         *
+         *     `value: null` rend la valeur de travail.
+         */
+        post: operations["set_threshold_api_v1_data_quality_thresholds_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5609,7 +5766,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
             /** Masked */
             masked: boolean;
         };
@@ -7722,20 +7879,22 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
             /** Data Source */
             data_source: string;
             /**
              * Domain
              * @enum {string}
              */
-            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT";
+            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT" | "FUEL";
             /** Error Code */
             error_code: ("QUERY_FAILED" | "TIMEOUT") | null;
             /** Examined */
             examined: number | null;
             /** Masked */
             masked: boolean;
+            /** Parameters */
+            parameters: components["schemas"]["QualityAppliedParameter"][];
             /** Period Bound */
             period_bound: boolean;
             /**
@@ -7754,14 +7913,14 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
             /** Data Source */
             data_source: string;
             /**
              * Domain
              * @enum {string}
              */
-            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT";
+            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT" | "FUEL";
             /** Error Code */
             error_code: ("QUERY_FAILED" | "TIMEOUT") | null;
             /** Examined */
@@ -7778,6 +7937,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "COMPLETE" | "PARTIAL" | "FAILED";
+            /** Parameters */
+            parameters: components["schemas"]["QualityAppliedParameter"][];
             /** Period Bound */
             period_bound: boolean;
             /** Period Days */
@@ -9677,6 +9838,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Page[QualityAnomalyOut] */
+        Page_QualityAnomalyOut_: {
+            /** Items */
+            items: components["schemas"]["QualityAnomalyOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** Page[RoleAssignmentOut] */
         Page_RoleAssignmentOut_: {
             /** Items */
@@ -10735,22 +10907,231 @@ export interface components {
              */
             status: "SUSPENDED" | "REVOKED";
         };
+        /** QualityAnomalyAssign */
+        QualityAnomalyAssign: {
+            /**
+             * Assignee User Id
+             * Format: uuid
+             */
+            assignee_user_id: string;
+            /** Comment */
+            comment?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** QualityAnomalyAssignees */
+        QualityAnomalyAssignees: {
+            /** Items */
+            items: components["schemas"]["QualityAnomalyPerson"][];
+        };
+        /** QualityAnomalyDetail */
+        QualityAnomalyDetail: {
+            /**
+             * Anomaly Id
+             * Format: uuid
+             */
+            anomaly_id: string;
+            assignee: components["schemas"]["QualityAnomalyPerson"] | null;
+            /**
+             * Detected At
+             * Format: date-time
+             */
+            detected_at: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Events */
+            events: components["schemas"]["QualityAnomalyEventOut"][];
+            lineage: components["schemas"]["QualityAnomalyLineage"];
+            /** Reference */
+            reference: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "IGNORED";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** QualityAnomalyEventOut */
+        QualityAnomalyEventOut: {
+            actor: components["schemas"]["QualityAnomalyPerson"];
+            assignee: components["schemas"]["QualityAnomalyPerson"] | null;
+            /** Comment */
+            comment: string | null;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "DETECTED" | "ASSIGNED" | "STARTED" | "RESOLVED" | "IGNORED";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "IGNORED";
+        };
+        /**
+         * QualityAnomalyLineage
+         * @description D'où vient l'anomalie : règle, version, tables lues, paramètres et période examinée, figés.
+         */
+        QualityAnomalyLineage: {
+            /**
+             * Check Code
+             * @enum {string}
+             */
+            check_code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
+            /** Check Version */
+            check_version: number;
+            /** Data Source */
+            data_source: string;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT" | "FUEL";
+            /** Parameters */
+            parameters: components["schemas"]["QualityAppliedParameter"][];
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /** Rule */
+            rule: string;
+        };
+        /** QualityAnomalyOut */
+        QualityAnomalyOut: {
+            /**
+             * Anomaly Id
+             * Format: uuid
+             */
+            anomaly_id: string;
+            assignee: components["schemas"]["QualityAnomalyPerson"] | null;
+            /**
+             * Detected At
+             * Format: date-time
+             */
+            detected_at: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            lineage: components["schemas"]["QualityAnomalyLineage"];
+            /** Reference */
+            reference: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "IGNORED";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** QualityAnomalyPerson */
+        QualityAnomalyPerson: {
+            /** Display Name */
+            display_name: string | null;
+            /**
+             * User Account Id
+             * Format: uuid
+             */
+            user_account_id: string;
+        };
+        /** QualityAnomalyScan */
+        QualityAnomalyScan: {
+            /**
+             * Period Days
+             * @default 30
+             */
+            period_days: number;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+        };
+        /** QualityAnomalyTransition */
+        QualityAnomalyTransition: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "START" | "RESOLVE" | "IGNORE";
+            /** Comment */
+            comment?: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * QualityAppliedParameter
+         * @description Paramètre appliqué par un contrôle. VALEUR_DE_TRAVAIL : défaut du code, non validé (exploitant).
+         */
+        QualityAppliedParameter: {
+            /** Code */
+            code: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "VALEUR_DE_TRAVAIL" | "SOCIETE";
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
         /** QualityCheck */
         QualityCheck: {
             /**
              * Code
              * @enum {string}
              */
-            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
             /**
              * Domain
              * @enum {string}
              */
-            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT";
+            domain: "FLEET" | "DISPATCH" | "GPS" | "IOT" | "FUEL";
             /** Examined */
             examined: number;
             /** Examples */
             examples: components["schemas"]["QualityExample"][];
+            /** Parameters */
+            parameters: components["schemas"]["QualityAppliedParameter"][];
             /** Period Bound */
             period_bound: boolean;
             /**
@@ -10786,7 +11167,7 @@ export interface components {
              */
             generated_at: string;
             /** Not Authorized */
-            not_authorized: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL")[];
+            not_authorized: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS")[];
             /** Period Days */
             period_days: number;
             /**
@@ -10794,6 +11175,49 @@ export interface components {
              * Format: date-time
              */
             period_start: string;
+        };
+        /** QualityScanItem */
+        QualityScanItem: {
+            /** Already Tracked */
+            already_tracked: number;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
+            /** Opened */
+            opened: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "SCANNED" | "NON_AUTORISE" | "INDISPONIBLE";
+            /** To Review */
+            to_review: number | null;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** QualityScanOut */
+        QualityScanOut: {
+            /** Items */
+            items: components["schemas"]["QualityScanItem"][];
+            /** Max Per Check */
+            max_per_check: number;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
         };
         /** QualitySummary */
         QualitySummary: {
@@ -10813,6 +11237,56 @@ export interface components {
             source: "RULES" | "AI";
             /** Text */
             text: string;
+        };
+        /** QualityThresholdList */
+        QualityThresholdList: {
+            /** Items */
+            items: components["schemas"]["QualityThresholdOut"][];
+        };
+        /** QualityThresholdOut */
+        QualityThresholdOut: {
+            /**
+             * Check Code
+             * @enum {string}
+             */
+            check_code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
+            /** Default Value */
+            default_value: number;
+            /** Label */
+            label: string;
+            /** Maximum */
+            maximum: number;
+            /** Minimum */
+            minimum: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "VALEUR_DE_TRAVAIL" | "SOCIETE";
+            /** Parameter Code */
+            parameter_code: string;
+            /** Reason */
+            reason: string | null;
+            /** Set At */
+            set_at: string | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** QualityThresholdSet */
+        QualityThresholdSet: {
+            /**
+             * Check Code
+             * @enum {string}
+             */
+            check_code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
+            /** Parameter Code */
+            parameter_code: string;
+            /** Reason */
+            reason: string;
+            /** Value */
+            value: number | null;
         };
         /** QuarantineDiscardIn */
         QuarantineDiscardIn: {
@@ -11587,7 +12061,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER" | "DATA_QUALITY";
             /** Code */
             code: string | null;
             /** Due At */
@@ -11628,7 +12102,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION" | "DATA_QUALITY_ANOMALY";
             /** Source State */
             source_state: string;
             /**
@@ -11873,7 +12347,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER" | "DATA_QUALITY";
             /** Critical */
             critical: number | null;
             /** Last Measured At */
@@ -11888,7 +12362,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION" | "DATA_QUALITY_ANOMALY";
             /**
              * Status
              * @enum {string}
@@ -11913,7 +12387,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER";
+            category: "GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER" | "DATA_QUALITY";
             /** Covered Site Ids */
             covered_site_ids?: string[] | null;
             /**
@@ -11925,7 +12399,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION";
+            source: "GPS_ALERT" | "WHEEL_REVIEW" | "FUEL_PUMP_ANOMALY" | "FUEL_STOCK_ALERT" | "WORK_ORDER" | "VEHICLE_IMMOBILIZED" | "HSE_INCIDENT" | "MAINTENANCE_DUE" | "TYRE_ALERT" | "VEHICLE_DOCUMENT" | "HSE_ACTION" | "GPS_QUARANTINE" | "DRIVER_LICENSE" | "DRIVER_QUALIFICATION" | "HSE_INSPECTION" | "DATA_QUALITY_ANOMALY";
             /**
              * Status
              * @enum {string}
@@ -12866,7 +13340,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL";
+            code: "VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS";
             /**
              * Direction
              * @enum {string}
@@ -14788,7 +15262,7 @@ export interface operations {
                 site_id?: string | null;
                 vehicle_id?: string | null;
                 fleet_number?: string | null;
-                category?: ("GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER") | null;
+                category?: ("GEOLOCATION" | "WHEEL" | "FUEL" | "MAINTENANCE" | "HSE" | "DOCUMENT" | "DRIVER" | "DATA_QUALITY") | null;
                 nature?: ("STATISTICAL_OBSERVATION" | "TECHNICAL_ANOMALY" | "DECLARED_INCIDENT" | "DECLARED_STATUS" | "DEADLINE") | null;
                 severity?: ("CRITICAL" | "HIGH" | "MEDIUM" | "NORMAL" | "LOW") | "NONE" | null;
                 state?: ("NEW" | "IN_PROGRESS" | "UNTRACKED") | null;
@@ -15068,11 +15542,261 @@ export interface operations {
             };
         };
     };
+    list_anomalies_api_v1_data_quality_anomalies_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS") | null;
+                /** @description États (répétable). */
+                status?: ("OPEN" | "IN_PROGRESS" | "RESOLVED" | "IGNORED")[] | null;
+                mine?: boolean;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_QualityAnomalyOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_anomalies_api_v1_data_quality_anomalies_export_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS") | null;
+                /** @description États (répétable). */
+                status?: ("OPEN" | "IN_PROGRESS" | "RESOLVED" | "IGNORED")[] | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_anomalies_api_v1_data_quality_anomalies_scan_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityAnomalyScan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityScanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_anomaly_api_v1_data_quality_anomalies__data_quality_anomaly_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                data_quality_anomaly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityAnomalyDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anomaly_assignees_api_v1_data_quality_anomalies__data_quality_anomaly_id__assignees_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                data_quality_anomaly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityAnomalyAssignees"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_anomaly_api_v1_data_quality_anomalies__data_quality_anomaly_id__assignments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                data_quality_anomaly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityAnomalyAssign"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityAnomalyDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transition_anomaly_api_v1_data_quality_anomalies__data_quality_anomaly_id__transitions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                data_quality_anomaly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityAnomalyTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityAnomalyDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_history_api_v1_data_quality_history_get: {
         parameters: {
             query?: {
                 site_id?: string | null;
-                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL") | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS") | null;
                 /** @description Exécutions à partir de cette date (incluse). */
                 executed_from?: string | null;
                 /** @description Exécutions avant cette date (exclue). */
@@ -15149,7 +15873,7 @@ export interface operations {
         parameters: {
             query?: {
                 site_id?: string | null;
-                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL") | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS") | null;
                 /** @description Exécutions à partir de cette date (incluse). */
                 executed_from?: string | null;
                 /** @description Exécutions avant cette date (exclue). */
@@ -15187,7 +15911,7 @@ export interface operations {
         parameters: {
             query?: {
                 site_id?: string | null;
-                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL") | null;
+                check_code?: ("VEHICLE_WITHOUT_METER_READING" | "VEHICLE_METER_READING_STALE" | "VEHICLE_WITHOUT_RATED_PAYLOAD" | "WEIGHING_ENTERED_MANUALLY" | "GPS_CLOCK_SUSPECT" | "PHYSICAL_SENSOR_WITHOUT_WHEEL" | "ROTATION_COMPLETED_WITHOUT_WEIGHING" | "MISSION_COMPLETED_WITHOUT_ROTATION" | "FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE" | "GPS_WITHOUT_ASSIGNMENT" | "GPS_TRACKER_REJECTIONS") | null;
                 start?: string | null;
                 end?: string | null;
             };
@@ -15310,6 +16034,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualitySummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_thresholds_api_v1_data_quality_thresholds_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityThresholdList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_threshold_api_v1_data_quality_thresholds_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityThresholdSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityThresholdOut"];
                 };
             };
             /** @description Validation Error */
