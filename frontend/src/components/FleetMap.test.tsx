@@ -294,7 +294,8 @@ it("écarte deux engins superposés sans changer leur position mesurée, et le s
   expect(lines).toHaveLength(2);
   for (const line of lines) expect((line.geometry.coordinates as [number, number][])[0]).toEqual([-12.9, 10.1]);
   expect(leaders.features.filter((f) => f.geometry.type === "Point").map((f) => f.geometry.coordinates)).toEqual([[-12.9, 10.1], [-12.9, 10.1]]);
-  expect(screen.getByText(/Engins proches/)).toBeTruthy();
+  // La mention suit une mise à jour d'état postérieure au placement des marqueurs : l'attendre (instabilité CI sous charge).
+  expect(await screen.findByText(/Engins proches/)).toBeTruthy();
 });
 
 it("n'écarte pas des engins éloignés et ne montre alors aucune mention d'écart", async () => {
