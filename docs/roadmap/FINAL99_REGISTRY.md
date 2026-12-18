@@ -249,3 +249,42 @@ Score officiel : **89/100** depuis le 18-12 (recalcul P9-30 validé par le propr
 **Données de recette ajoutées le 18-12 (accord du propriétaire)** : une checklist fictive « Contrôle avant départ
 (essai fictif) », code `ESSAI-AVANT-DEPART`, 5 points, société `fictif-minier`, créée par l'API avec le compte fictif HSE
 (action auditée), pour l'essai d'inspection hors ligne.
+
+## Phase 11 (18 décembre 2026, cap 90 → 95 → 99)
+
+Même registre unique. **Baseline du 18-12, 16:50 UTC** : `main` = `07a4f2b8` (#1068, score officiel **89/100** validé
+par le propriétaire) ; `ci`, `e2e-isolation` et `security-static` verts sur `7018ade6` ; un échec isolé de
+`e2e-isolation` sur `42333af0` (parcours démo S9, rattaché à P11-02). Tête Alembic **0116**. Migrations attribuées :
+**0117 à P11-12**, **0118 à P11-23**. Recette `3965c691` (0113) ; candidat de la présentation `0c144291` inchangé,
+repli `00d2534d` ; gel le 19-12. Verdict : NO-GO commercial, GO conditionnel pilote fermé.
+
+Statuts : NON COMMENCÉ, EN ANALYSE, EN DÉVELOPPEMENT, EN TEST, PR OUVERTE, CI VALIDÉE, FUSIONNÉ, COMPLET CÔTÉ CODE,
+QUALIFIÉ EN RECETTE, QUALIFIÉ TERRAIN, BLOQUÉ. Un code fusionné n'est pas une qualification industrielle.
+
+| Chantier | Prio. | Statut (18-12) | Branche / PR | Reprend | Preuve / blocage / prochaine action |
+|---|---|---|---|---|---|
+| P11-01 Qualification 89/100 | P0 | FUSIONNÉ | #1068 | P9-30 | 89/100 officiel, verdict inchangé |
+| P11-02 Hors ligne iPhone | P0 | EN ANALYSE | `feature/final99-p11-02-offline-iphone` | P9-02 | piste : refresh concurrent → révocation de session (Android `hse-offline:161`, S9) ; essai physique à refaire par le propriétaire |
+| P11-03 Offline-first et Android | P0 | BLOQUÉ (appareils) | — | P9-03 | 2 appareils Android et l'iPhone du propriétaire nécessaires ; extension des écritures hors ligne après règles métier |
+| P11-04 Passerelle IA | P1 | EN ANALYSE | `feature/final99-p11-04-gateway-preparation` | P9-10 | préparation sans démarrage ; activation : accord, clé dédiée, instance |
+| P11-05 Copilote IA | P1 | NON COMMENCÉ | — | P9-11 | outils de lecture déterministes possibles avant la passerelle ; explication LLM après activation |
+| P11-06 Centre de commande IA | P1 | BLOQUÉ (P11-04) | — | P9-22 | n'afficher actif que ce qui l'est |
+| P11-07 RAG | P2 | BLOQUÉ (P11-04) | — | P9-19 | — |
+| P11-08 OCR | P2 | BLOQUÉ (P11-04) | — | P9-20 | — |
+| P11-09 Ingestion complète | P1 | NON COMMENCÉ | — | P9-05 | — |
+| P11-10 Pipelines | P1 | NON COMMENCÉ | — | P9-06 | planification : décision |
+| P11-11 Data marts et API analytique | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-11-analytics-api` | P9-07 | API lecture seule, droits par domaine et site |
+| P11-12 Qualité et gouvernance | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-12-retention-purge` | P9-08, P9-09 | 2 xfailed, 3 skipped, défauts de purge ; aucune purge activée |
+| P11-13 Rentabilité | P1 | BLOQUÉ (validation financière) | — | P9-12 | méthode de répartition à approuver |
+| P11-14 Carburant avancé | P2 | NON COMMENCÉ | — | P9-13 | seuils à valider |
+| P11-15 Dispatching | P2 | NON COMMENCÉ | — | P9-14 | itinéraires approuvés absents |
+| P11-16 GPS et cartographie | P2 | NON COMMENCÉ | — | P9-15 | seuils à valider |
+| P11-17 Traceurs et Smart Wheel | P2 | BLOQUÉ (matériel) | — | P9-16, P9-18 | aucune certification sans matériel |
+| P11-18 Prédictif et MLOps | P3 | BLOQUÉ (données) | — | P9-17 | aucun modèle sans données représentatives |
+| P11-19 Cockpits et rapports | P2 | NON COMMENCÉ | — | P9-21, P9-23 | XLSX/PDF serveur : décision |
+| P11-20 Design premium | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-20-design-residuel` | P9-24 | fond de carte sombre, écran de chargement, nouvelles routes |
+| P11-21 Sécurité et gouvernance IA | P1 | NON COMMENCÉ | — | P9-25 | audit indépendant : décision externe |
+| P11-22 Charge OVH | P1 | BLOQUÉ (accès MFA) | — | P9-26 | autorisation et compte de charge |
+| P11-23 Observabilité et recette | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-23-supervision-moindre-privilege` | P9-28 | rôle de supervision minimal (0118) ; plan de mise à jour 0113 → tête, sans exécution |
+| P11-24 Reprise sur second hôte | P1 | BLOQUÉ (second hôte) | — | P9-27 | exercice réel à faire ; CI seulement à ce jour |
+| P11-25 Qualification commerciale | P2 | BLOQUÉ (validations externes) | — | P9-29, P9-30 | tarifs, SLA, juriste, pilote |
