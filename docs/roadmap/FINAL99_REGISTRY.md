@@ -15,7 +15,7 @@ Coordinateur unique de ce document : l'agent principal de la session en cours (C
 | Backend local | 7 321 tests sur `main` + 2 de P01-A = **7 323 passed, 69 subtests**, couverture 93,52 % | PostgreSQL 16.16 + PostGIS 3.4, Python 3.12, exécution série identique à la CI |
 | Frontend local | `tsc --noEmit` OK, **Vitest 464/464** | sur `main` |
 | E2E | non rejoué localement (118 annoncés, CI verte) | — |
-| Score officiel | **86/100**, NO-GO commercial / GO conditionnel pilote fermé | `docs/qa/GO_NO_GO.md` |
+| Score officiel | **89/100** (18-12, P9-30), NO-GO commercial / GO conditionnel pilote fermé | `docs/qa/GO_NO_GO.md` |
 
 Aucun point n'est ajouté au score par ce registre.
 
@@ -211,7 +211,7 @@ attribuées pendant la vague : 0114 (P9-08), 0115 (P9-06), 0116 (P9-07), chacune
 #1050 à #1065 (#1051 et #1053 fusionnées par le compte propriétaire). Recette toujours sur `3965c691` (0113) : les lots
 suivants ne sont **pas** installés sur un environnement actif.
 
-Score officiel inchangé : **86/100**. Ce registre n'ajoute aucun point (P9-30 recalculera sur preuves).
+Score officiel : **89/100** depuis le 18-12 (recalcul P9-30 validé par le propriétaire ; 86 auparavant). Verdict inchangé.
 
 | Chantier | Reprend | Statut (18-12) | Branche / PR | Preuve / reste |
 |---|---|---|---|---|
@@ -241,11 +241,50 @@ Score officiel inchangé : **86/100**. Ce registre n'ajoute aucun point (P9-30 r
 | P9-24 Design résiduel | P8-18 | FUSIONNÉ | #1051 | fusionnée par le compte propriétaire |
 | P9-25 Sécurité et gouvernance IA | P8-19 | FUSIONNÉ | #1054, #1057 | contrôles de sécurité, effacement du diagnostic hors ligne à la déconnexion ; secret JWT de CI tiré au hasard |
 | P9-26 Charge OVH | P8-21 | BLOQUÉ (décision) | #1012 | accès MFA du compte de charge |
-| P9-27 Reprise après sinistre | P8-22 | FUSIONNÉ (lot partiel) | #1030, #1042 | volumes anonymes contrôlés en CI. Reste : E5, second hôte |
+| P9-27 Reprise après sinistre | P8-22 | FUSIONNÉ (lot partiel) | #1030, #1042, #1067 | remise en service sur hôte neuf (`dr-rebuild-host.sh`) exercée en CI à chaque PR, 15,6 s, 4 refus prouvés ; suppression limitée aux projets `mfdr-`. Reste : second hôte réel, B2 réel, DNS/TLS, E5, clé MFA d'origine hors VPS |
 | P9-28 VPS et observabilité | P8-03, P8-23 | FUSIONNÉ (coupé par défaut) | #1062, #1065 | sondes disque, IA, base, GPS, ingestion, partitions, toutes inactives ; inventaire disque : **79 %** le 18-12 11:31 (objectif < 75 % non atteint, 10 candidats, rien supprimé) ; correction : `minefleet-reset-20261125t093602z_db-data` est la base de la recette en service. Diagnostic CI des refus de session. Reste : activation, rôle de lecture, nettoyage (décisions) |
 | P9-29 Commercial | P8-24 | BLOQUÉ | — | tarifs, SLA, juridique |
-| P9-30 Qualification | P8-25 | NON COMMENCÉ | — | en fin de campagne |
+| P9-30 Qualification | P8-25 | FAIT (proposition) | `docs/audit/QUALIFICATION_FINAL99_P9-30_2026-12-18.md` | réconciliation des 30 chantiers ; recalcul **89/100**, rendu officiel par le propriétaire le 18-12 ; 90/95/99 non atteints, 8 conditions de qualification industrielle |
 
 **Données de recette ajoutées le 18-12 (accord du propriétaire)** : une checklist fictive « Contrôle avant départ
 (essai fictif) », code `ESSAI-AVANT-DEPART`, 5 points, société `fictif-minier`, créée par l'API avec le compte fictif HSE
 (action auditée), pour l'essai d'inspection hors ligne.
+
+## Phase 11 (18 décembre 2026, cap 90 → 95 → 99)
+
+Même registre unique. **Baseline du 18-12, 16:50 UTC** : `main` = `07a4f2b8` (#1068, score officiel **89/100** validé
+par le propriétaire) ; `ci`, `e2e-isolation` et `security-static` verts sur `7018ade6` ; un échec isolé de
+`e2e-isolation` sur `42333af0` (parcours démo S9, rattaché à P11-02). Tête Alembic **0116**. Migrations attribuées :
+**0117 à P11-12**, **0118 à P11-23**. Recette `3965c691` (0113) ; candidat de la présentation `0c144291` inchangé,
+repli `00d2534d` ; gel le 19-12. Verdict : NO-GO commercial, GO conditionnel pilote fermé.
+
+Statuts : NON COMMENCÉ, EN ANALYSE, EN DÉVELOPPEMENT, EN TEST, PR OUVERTE, CI VALIDÉE, FUSIONNÉ, COMPLET CÔTÉ CODE,
+QUALIFIÉ EN RECETTE, QUALIFIÉ TERRAIN, BLOQUÉ. Un code fusionné n'est pas une qualification industrielle.
+
+| Chantier | Prio. | Statut (18-12) | Branche / PR | Reprend | Preuve / blocage / prochaine action |
+|---|---|---|---|---|---|
+| P11-01 Qualification 89/100 | P0 | FUSIONNÉ | #1068 | P9-30 | 89/100 officiel, verdict inchangé |
+| P11-02 Hors ligne iPhone | P0 | EN ANALYSE | `feature/final99-p11-02-offline-iphone` | P9-02 | piste : refresh concurrent → révocation de session (Android `hse-offline:161`, S9) ; essai physique à refaire par le propriétaire |
+| P11-03 Offline-first et Android | P0 | BLOQUÉ (appareils) | — | P9-03 | 2 appareils Android et l'iPhone du propriétaire nécessaires ; extension des écritures hors ligne après règles métier |
+| P11-04 Passerelle IA | P1 | EN ANALYSE | `feature/final99-p11-04-gateway-preparation` | P9-10 | préparation sans démarrage ; activation : accord, clé dédiée, instance |
+| P11-05 Copilote IA | P1 | NON COMMENCÉ | — | P9-11 | outils de lecture déterministes possibles avant la passerelle ; explication LLM après activation |
+| P11-06 Centre de commande IA | P1 | BLOQUÉ (P11-04) | — | P9-22 | n'afficher actif que ce qui l'est |
+| P11-07 RAG | P2 | BLOQUÉ (P11-04) | — | P9-19 | — |
+| P11-08 OCR | P2 | BLOQUÉ (P11-04) | — | P9-20 | — |
+| P11-09 Ingestion complète | P1 | NON COMMENCÉ | — | P9-05 | — |
+| P11-10 Pipelines | P1 | NON COMMENCÉ | — | P9-06 | planification : décision |
+| P11-11 Data marts et API analytique | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-11-analytics-api` | P9-07 | API lecture seule, droits par domaine et site |
+| P11-12 Qualité et gouvernance | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-12-retention-purge` | P9-08, P9-09 | 2 xfailed, 3 skipped, défauts de purge ; aucune purge activée |
+| P11-13 Rentabilité | P1 | BLOQUÉ (validation financière) | — | P9-12 | méthode de répartition à approuver |
+| P11-14 Carburant avancé | P2 | NON COMMENCÉ | — | P9-13 | seuils à valider |
+| P11-15 Dispatching | P2 | NON COMMENCÉ | — | P9-14 | itinéraires approuvés absents |
+| P11-16 GPS et cartographie | P2 | NON COMMENCÉ | — | P9-15 | seuils à valider |
+| P11-17 Traceurs et Smart Wheel | P2 | BLOQUÉ (matériel) | — | P9-16, P9-18 | aucune certification sans matériel |
+| P11-18 Prédictif et MLOps | P3 | BLOQUÉ (données) | — | P9-17 | aucun modèle sans données représentatives |
+| P11-19 Cockpits et rapports | P2 | NON COMMENCÉ | — | P9-21, P9-23 | XLSX/PDF serveur : décision |
+| P11-20 Design premium | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-20-design-residuel` | P9-24 | fond de carte sombre, écran de chargement, nouvelles routes |
+| P11-21 Sécurité et gouvernance IA | P1 | NON COMMENCÉ | — | P9-25 | audit indépendant : décision externe |
+| P11-22 Charge OVH | P1 | BLOQUÉ (accès MFA) | — | P9-26 | autorisation et compte de charge |
+| P11-23 Observabilité et recette | P1 | EN DÉVELOPPEMENT | `feature/final99-p11-23-supervision-moindre-privilege` | P9-28 | rôle de supervision minimal (0118) ; plan de mise à jour 0113 → tête, sans exécution |
+| P11-24 Reprise sur second hôte | P1 | BLOQUÉ (second hôte) | — | P9-27 | exercice réel à faire ; CI seulement à ce jour |
+| P11-25 Qualification commerciale | P2 | BLOQUÉ (validations externes) | — | P9-29, P9-30 | tarifs, SLA, juriste, pilote |
