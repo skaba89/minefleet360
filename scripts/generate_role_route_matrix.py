@@ -282,6 +282,15 @@ MENU_ENTRIES: list[dict[str, object]] = [
         "source": "Layout.tsx:70",
     },
     {
+        "path": "/cockpits",
+        "label": "Cockpits",
+        "domain": "Pilotage",
+        "permissions": ["supervision.cockpit.read"],
+        "rule": "any",
+        "site_scoped": False,
+        "source": "Layout.tsx",
+    },
+    {
         "path": "/indicateurs",
         "label": "Indicateurs",
         "domain": "Pilotage",

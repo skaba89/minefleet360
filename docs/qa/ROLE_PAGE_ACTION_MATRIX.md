@@ -58,6 +58,7 @@ Rôles optionnels : `AUDITOR`.
 | [Revue minière](/mine) | Dispatch | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | — | — | — | ✓ | ✓ | ✓ |
 | [Contrats & assurances](/juridique) | Juridique | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Coût complet](/couts) | Pilotage | — | — | ✓ | ✓ | — | — | — | ✓ | — | — | — | — | ✓ | ✓ |
+| [Cockpits](/cockpits) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
 | [Indicateurs](/indicateurs) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Qualité des données](/qualite-donnees) | Pilotage | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✓ |
 | [Administration](/administration) | Administration | — | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ |
