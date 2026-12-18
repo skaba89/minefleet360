@@ -8,7 +8,7 @@ from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import IfMatch, Page, Pagination, etag
-from app.core.idempotency import claim, optional_idempotency_key
+from app.core.idempotency import optional_idempotency_key
 from app.fleet import records, service
 from app.fleet.gps_latest_read import latest_visible_positions
 from app.fleet.gps_schemas import GpsLatestPositionOut
@@ -34,6 +34,7 @@ from app.fleet.schemas import (
     VehicleStatusChange,
     VehicleUpdate,
 )
+from app.ingestion.field_replay import FieldReplay
 
 router = APIRouter(tags=["flotte"], route_class=SecuredRoute)
 
@@ -200,22 +201,25 @@ def record_meter_reading(
     payload = json.dumps(
         {"vehicle_id": str(vehicle_id), **body.model_dump(mode="json")}, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
-    owned = claim(
-        auth.db,
-        tenant_id=auth.tenant_id,
-        user_account_id=auth.user_id,
+    # Chaque envoi est tracé dans le journal d'ingestion (flux FIELD_REPLAY, P11-09).
+    replay = FieldReplay(
+        auth,
+        "vehicle_meter_reading",
         key=idempotency_key,
-        method="POST",
         path="/vehicles/{vehicle_id}/meter-readings",
-        body=payload,
-        now=auth.clock.now(),
+        payload=payload,
+        site_id=None,
+        event_at=body.read_at,
+        event_field="read_at",
     )
-    if owned.replay is not None:
-        if owned.replay.resource_type != "vehicle_meter_reading":
-            raise AppError("IDEMPOTENCY_KEY_REUSED")
-        response.headers["Idempotency-Replayed"] = "true"
-        return records.reading_replay(auth, vehicle_id, owned.replay.resource_id)
-    return records.record_reading(auth, vehicle_id, body, idempotency_claim=owned)
+    with replay.guard():
+        owned = replay.claim()
+        if owned.replay is not None:
+            if owned.replay.resource_type != "vehicle_meter_reading":
+                raise AppError("IDEMPOTENCY_KEY_REUSED")
+            response.headers["Idempotency-Replayed"] = "true"
+            return records.reading_replay(auth, vehicle_id, owned.replay.resource_id)
+        return records.record_reading(auth, vehicle_id, body, idempotency_claim=owned)
 
 
 @router.post(

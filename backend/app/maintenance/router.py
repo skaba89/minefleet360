@@ -9,6 +9,7 @@ from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import IfMatch, Page, Pagination, etag
 from app.core.idempotency import claim, optional_idempotency_key
+from app.ingestion.field_replay import FieldReplay
 from app.maintenance import preventive_declarations, preventive_evaluate, preventive_service, service
 from app.maintenance.preventive_complete import complete_preventive_due
 from app.maintenance.preventive_completion_read import preventive_completion_context
@@ -102,23 +103,26 @@ def create_work_order(
     # champ garde la même clé.
     content = body.model_dump(mode="json", exclude=None if body.fuel_gap else {"fuel_gap"})
     payload = json.dumps(content, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    owned = claim(
-        auth.db,
-        tenant_id=auth.tenant_id,
-        user_account_id=auth.user_id,
+    # Chaque envoi est tracé dans le journal d'ingestion (flux FIELD_REPLAY, P11-09).
+    replay = FieldReplay(
+        auth,
+        "work_order",
         key=idempotency_key,
-        method="POST",
         path="/work-orders",
-        body=payload,
-        now=auth.clock.now(),
+        payload=payload,
+        site_id=None,
+        event_at=body.reported_at,
+        event_field="reported_at",
     )
-    if owned.replay is not None:
-        if owned.replay.resource_type != "work_order":
-            raise AppError("IDEMPOTENCY_KEY_REUSED")
-        order = service.work_order_in_scope(auth, owned.replay.resource_id)
-        response.headers["Idempotency-Replayed"] = "true"
-        return _tagged(service.work_orders_out(auth, [order], detail=True)[0], response)
-    return _tagged(service.create_work_order(auth, body, idempotency_claim=owned), response)
+    with replay.guard():
+        owned = replay.claim()
+        if owned.replay is not None:
+            if owned.replay.resource_type != "work_order":
+                raise AppError("IDEMPOTENCY_KEY_REUSED")
+            order = service.work_order_in_scope(auth, owned.replay.resource_id)
+            response.headers["Idempotency-Replayed"] = "true"
+            return _tagged(service.work_orders_out(auth, [order], detail=True)[0], response)
+        return _tagged(service.create_work_order(auth, body, idempotency_claim=owned), response)
 
 
 @router.post(
