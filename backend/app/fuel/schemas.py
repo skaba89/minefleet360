@@ -407,6 +407,126 @@ class FuelDashboardDailyOut(BaseModel):
     received_liters: Decimal
 
 
+AnalysisStatus = Literal["WITHIN_RANGE", "DEVIATION_HIGH", "DEVIATION_LOW", "INSUFFICIENT_DATA"]
+ForecastStatus = Literal["AVAILABLE", "INSUFFICIENT_DATA", "NO_RECENT_CONSUMPTION"]
+ReplenishmentStatus = Literal["REORDER_SUGGESTED", "NOT_NEEDED", "NOT_COMPUTED"]
+
+
+class RobustCheckOut(BaseModel):
+    """Valeur comparée à la médiane et à l'écart absolu médian de son propre historique (P9-13)."""
+
+    status: AnalysisStatus
+    value: Decimal
+    sample_size: int
+    minimum_sample_size: int
+    median: Decimal | None
+    mad: Decimal | None
+    score: Decimal | None
+
+
+class FuelAnalysisVehicleOut(BaseModel):
+    vehicle_id: uuid.UUID
+    vehicle_fleet_number: str
+    site_id: uuid.UUID
+    liters: Decimal
+    fill_count: int
+    meter_kind: MeterKind | None
+    intervals_in_period: int
+    intervals_assessed: int
+    deviation_count: int
+    latest_interval_end_at: datetime | None
+    latest: RobustCheckOut | None
+
+
+class FuelAnalysisSiteOut(BaseModel):
+    site_id: uuid.UUID
+    site_code: str
+    site_name: str
+    distributed_liters: Decimal
+    vehicles_with_fills: int
+    vehicles_assessed: int
+    vehicles_with_deviation: int
+    vehicles_insufficient_history: int
+    tank_count: int
+    available_liters: Decimal
+    weekly: RobustCheckOut
+
+
+class FuelForecastFoldOut(BaseModel):
+    test_start: date
+    test_end: date
+    predicted_liters: Decimal
+    actual_liters: Decimal
+
+
+class FuelReplenishmentOut(BaseModel):
+    """Suggestion calculée, jamais une commande : rien n'est créé ni envoyé."""
+
+    status: ReplenishmentStatus
+    lead_time_days: int
+    safety_stock_liters: Decimal
+    incoming_liters: Decimal | None
+    stock_position_liters: Decimal | None
+    lead_time_demand_liters: Decimal | None
+    reorder_point_liters: Decimal | None
+    suggested_liters: Decimal | None
+    days_until_reorder_point: Decimal | None
+
+
+class FuelTankForecastOut(BaseModel):
+    fuel_tank_id: uuid.UUID
+    site_id: uuid.UUID
+    tank_code: str
+    fuel_type: FuelType
+    capacity_liters: Decimal
+    available_liters: Decimal
+    status: ForecastStatus
+    history_days: int
+    minimum_history_days: int
+    daily_mean_liters: Decimal | None
+    daily_low_liters: Decimal | None
+    daily_high_liters: Decimal | None
+    error_share: Decimal | None
+    high_error: bool
+    folds: list[FuelForecastFoldOut]
+    horizon_days: int
+    projected_stock_liters: Decimal | None
+    projected_stock_low_liters: Decimal | None
+    projected_stock_high_liters: Decimal | None
+    days_of_cover: Decimal | None
+    days_of_cover_low: Decimal | None
+    days_of_cover_high: Decimal | None
+    replenishment: FuelReplenishmentOut
+
+
+class FuelAnalysisParametersOut(BaseModel):
+    """Seuils appliqués : valeurs de travail, non validées par un exploitant."""
+
+    vehicle_minimum_intervals: int
+    vehicle_history_intervals: int
+    site_minimum_weeks: int
+    site_history_weeks: int
+    robust_score_threshold: Decimal
+    mad_scale: Decimal
+    scale_floor_share: Decimal
+    forecast_train_days: int
+    forecast_test_days: int
+    forecast_max_folds: int
+    forecast_minimum_folds: int
+    high_error_share: Decimal
+    lead_time_days: int
+
+
+class FuelAnalysisOut(BaseModel):
+    method_version: str
+    as_of: datetime
+    parameters: FuelAnalysisParametersOut
+    vehicles: list[FuelAnalysisVehicleOut]
+    vehicles_total: int
+    sites: list[FuelAnalysisSiteOut]
+    tanks: list[FuelTankForecastOut]
+
+
 class FuelDashboardOut(BaseModel):
     period_start: datetime
     period_end: datetime
@@ -422,3 +542,4 @@ class FuelDashboardOut(BaseModel):
     vehicle_consumption: list[FuelDashboardVehicleOut]
     site_consumption: list[FuelDashboardSiteOut]
     daily_trend: list[FuelDashboardDailyOut]
+    analysis: FuelAnalysisOut | None = None

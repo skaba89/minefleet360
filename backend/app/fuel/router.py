@@ -11,6 +11,7 @@ from app.core.errors import AppError
 from app.core.http import Page, Pagination
 from app.core.idempotency import claim, optional_idempotency_key
 from app.fuel import dashboard, service
+from app.fuel.analysis import DEFAULT_LEAD_TIME_DAYS
 from app.fuel.consumption import consumption_review, vehicle_consumption
 from app.fuel.schemas import (
     ConsumptionDirection,
@@ -69,13 +70,21 @@ def get_fuel_dashboard(
     site_id: uuid.UUID | None = None,
     from_at: Annotated[datetime | None, Query(alias="from")] = None,
     to_at: Annotated[datetime | None, Query(alias="to")] = None,
+    analysis: bool = False,
+    lead_time_days: Annotated[int, Query(ge=1, le=60)] = DEFAULT_LEAD_TIME_DAYS,
 ) -> FuelDashboardOut:
+    """`analysis=true` : écarts statistiques, prévision évaluée et suggestion de réapprovisionnement.
+
+    `lead_time_days` : délai d'approvisionnement en jours, valeur de travail à remplacer par le délai réel.
+    """
     return FuelDashboardOut.model_validate(
         dashboard.fuel_dashboard(
             auth,
             site_id=site_id,
             from_at=from_at,
             to_at=to_at,
+            analysis=analysis,
+            lead_time_days=lead_time_days,
         )
     )
 

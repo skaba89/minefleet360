@@ -848,7 +848,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Fuel Dashboard */
+        /**
+         * Get Fuel Dashboard
+         * @description `analysis=true` : écarts statistiques, prévision évaluée et suggestion de réapprovisionnement.
+         *
+         *     `lead_time_days` : délai d'approvisionnement en jours, valeur de travail à remplacer par le délai réel.
+         */
         get: operations["get_fuel_dashboard_api_v1_fuel_dashboard_get"];
         put?: never;
         post?: never;
@@ -6562,6 +6567,114 @@ export interface components {
             /** Vehicles Reporting */
             vehicles_reporting: number;
         };
+        /** FuelAnalysisOut */
+        FuelAnalysisOut: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Method Version */
+            method_version: string;
+            parameters: components["schemas"]["FuelAnalysisParametersOut"];
+            /** Sites */
+            sites: components["schemas"]["FuelAnalysisSiteOut"][];
+            /** Tanks */
+            tanks: components["schemas"]["FuelTankForecastOut"][];
+            /** Vehicles */
+            vehicles: components["schemas"]["FuelAnalysisVehicleOut"][];
+            /** Vehicles Total */
+            vehicles_total: number;
+        };
+        /**
+         * FuelAnalysisParametersOut
+         * @description Seuils appliqués : valeurs de travail, non validées par un exploitant.
+         */
+        FuelAnalysisParametersOut: {
+            /** Forecast Max Folds */
+            forecast_max_folds: number;
+            /** Forecast Minimum Folds */
+            forecast_minimum_folds: number;
+            /** Forecast Test Days */
+            forecast_test_days: number;
+            /** Forecast Train Days */
+            forecast_train_days: number;
+            /** High Error Share */
+            high_error_share: string;
+            /** Lead Time Days */
+            lead_time_days: number;
+            /** Mad Scale */
+            mad_scale: string;
+            /** Robust Score Threshold */
+            robust_score_threshold: string;
+            /** Scale Floor Share */
+            scale_floor_share: string;
+            /** Site History Weeks */
+            site_history_weeks: number;
+            /** Site Minimum Weeks */
+            site_minimum_weeks: number;
+            /** Vehicle History Intervals */
+            vehicle_history_intervals: number;
+            /** Vehicle Minimum Intervals */
+            vehicle_minimum_intervals: number;
+        };
+        /** FuelAnalysisSiteOut */
+        FuelAnalysisSiteOut: {
+            /** Available Liters */
+            available_liters: string;
+            /** Distributed Liters */
+            distributed_liters: string;
+            /** Site Code */
+            site_code: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Site Name */
+            site_name: string;
+            /** Tank Count */
+            tank_count: number;
+            /** Vehicles Assessed */
+            vehicles_assessed: number;
+            /** Vehicles Insufficient History */
+            vehicles_insufficient_history: number;
+            /** Vehicles With Deviation */
+            vehicles_with_deviation: number;
+            /** Vehicles With Fills */
+            vehicles_with_fills: number;
+            weekly: components["schemas"]["RobustCheckOut"];
+        };
+        /** FuelAnalysisVehicleOut */
+        FuelAnalysisVehicleOut: {
+            /** Deviation Count */
+            deviation_count: number;
+            /** Fill Count */
+            fill_count: number;
+            /** Intervals Assessed */
+            intervals_assessed: number;
+            /** Intervals In Period */
+            intervals_in_period: number;
+            latest: components["schemas"]["RobustCheckOut"] | null;
+            /** Latest Interval End At */
+            latest_interval_end_at: string | null;
+            /** Liters */
+            liters: string;
+            /** Meter Kind */
+            meter_kind: ("ODOMETER" | "HOUR_METER") | null;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Vehicle Fleet Number */
+            vehicle_fleet_number: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
         /** FuelConsumptionOut */
         FuelConsumptionOut: {
             /** Comparison Interval Count */
@@ -6636,6 +6749,7 @@ export interface components {
         FuelDashboardOut: {
             /** Active Stock Alerts */
             active_stock_alerts: number;
+            analysis?: components["schemas"]["FuelAnalysisOut"] | null;
             /** Average Resolution Hours */
             average_resolution_hours: string | null;
             /** Closed Anomaly Cases */
@@ -6699,6 +6813,23 @@ export interface components {
              * Format: uuid
              */
             vehicle_id: string;
+        };
+        /** FuelForecastFoldOut */
+        FuelForecastFoldOut: {
+            /** Actual Liters */
+            actual_liters: string;
+            /** Predicted Liters */
+            predicted_liters: string;
+            /**
+             * Test End
+             * Format: date
+             */
+            test_end: string;
+            /**
+             * Test Start
+             * Format: date
+             */
+            test_start: string;
         };
         /**
          * FuelGapRef
@@ -7063,6 +7194,33 @@ export interface components {
              */
             site_id: string;
         };
+        /**
+         * FuelReplenishmentOut
+         * @description Suggestion calculée, jamais une commande : rien n'est créé ni envoyé.
+         */
+        FuelReplenishmentOut: {
+            /** Days Until Reorder Point */
+            days_until_reorder_point: string | null;
+            /** Incoming Liters */
+            incoming_liters: string | null;
+            /** Lead Time Days */
+            lead_time_days: number;
+            /** Lead Time Demand Liters */
+            lead_time_demand_liters: string | null;
+            /** Reorder Point Liters */
+            reorder_point_liters: string | null;
+            /** Safety Stock Liters */
+            safety_stock_liters: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "REORDER_SUGGESTED" | "NOT_NEEDED" | "NOT_COMPUTED";
+            /** Stock Position Liters */
+            stock_position_liters: string | null;
+            /** Suggested Liters */
+            suggested_liters: string | null;
+        };
         /** FuelStockAlertOut */
         FuelStockAlertOut: {
             /** Acknowledged At */
@@ -7169,6 +7327,66 @@ export interface components {
              * Format: uuid
              */
             site_id: string;
+        };
+        /** FuelTankForecastOut */
+        FuelTankForecastOut: {
+            /** Available Liters */
+            available_liters: string;
+            /** Capacity Liters */
+            capacity_liters: string;
+            /** Daily High Liters */
+            daily_high_liters: string | null;
+            /** Daily Low Liters */
+            daily_low_liters: string | null;
+            /** Daily Mean Liters */
+            daily_mean_liters: string | null;
+            /** Days Of Cover */
+            days_of_cover: string | null;
+            /** Days Of Cover High */
+            days_of_cover_high: string | null;
+            /** Days Of Cover Low */
+            days_of_cover_low: string | null;
+            /** Error Share */
+            error_share: string | null;
+            /** Folds */
+            folds: components["schemas"]["FuelForecastFoldOut"][];
+            /**
+             * Fuel Tank Id
+             * Format: uuid
+             */
+            fuel_tank_id: string;
+            /**
+             * Fuel Type
+             * @enum {string}
+             */
+            fuel_type: "DIESEL" | "PETROL";
+            /** High Error */
+            high_error: boolean;
+            /** History Days */
+            history_days: number;
+            /** Horizon Days */
+            horizon_days: number;
+            /** Minimum History Days */
+            minimum_history_days: number;
+            /** Projected Stock High Liters */
+            projected_stock_high_liters: string | null;
+            /** Projected Stock Liters */
+            projected_stock_liters: string | null;
+            /** Projected Stock Low Liters */
+            projected_stock_low_liters: string | null;
+            replenishment: components["schemas"]["FuelReplenishmentOut"];
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "AVAILABLE" | "INSUFFICIENT_DATA" | "NO_RECENT_CONSUMPTION";
+            /** Tank Code */
+            tank_code: string;
         };
         /** Gap */
         Gap: {
@@ -10963,6 +11181,29 @@ export interface components {
              * @enum {string}
              */
             review_code: "SIGNAL_REVIEW" | "INVALID_PRESSURE" | "LOW_PRESSURE" | "HIGH_PRESSURE" | "INVALID_TEMPERATURE" | "HIGH_TEMPERATURE" | "LOOSENING_REVIEW";
+        };
+        /**
+         * RobustCheckOut
+         * @description Valeur comparée à la médiane et à l'écart absolu médian de son propre historique (P9-13).
+         */
+        RobustCheckOut: {
+            /** Mad */
+            mad: string | null;
+            /** Median */
+            median: string | null;
+            /** Minimum Sample Size */
+            minimum_sample_size: number;
+            /** Sample Size */
+            sample_size: number;
+            /** Score */
+            score: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "WITHIN_RANGE" | "DEVIATION_HIGH" | "DEVIATION_LOW" | "INSUFFICIENT_DATA";
+            /** Value */
+            value: string;
         };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
@@ -16049,6 +16290,8 @@ export interface operations {
                 site_id?: string | null;
                 from?: string | null;
                 to?: string | null;
+                analysis?: boolean;
+                lead_time_days?: number;
             };
             header?: {
                 authorization?: string | null;

@@ -60,3 +60,58 @@ Après un classement « contrôle mécanique à faire », une personne ayant `ma
 Les fournisseurs sont référencés par site. Une commande indique la cuve destinataire, le volume, le prix unitaire, la devise et une référence unique. La personne qui crée la commande ne peut pas l'approuver elle-même. Une commande approuvée peut être réceptionnée en plusieurs livraisons, sans jamais dépasser le volume commandé ni la capacité de la cuve. Chaque réception possède un bon de livraison unique et alimente le journal de stock dans la même transaction ; elle peut aussi clôturer automatiquement une alerte de stock bas.
 
 Les alertes sont internes à l'application ; les canaux externes (courriel, SMS ou messagerie) ne sont pas encore configurés. L'intégration des pompes reste à construire. Les sorties GPS ne sont pas une mesure de carburant.
+
+## Analyses déterministes (P9-13)
+
+`GET /fuel/dashboard?analysis=true` (`fuel.stock.read`, aucune nouvelle route ni permission, aucune table) ajoute un bloc `analysis` au tableau de bord. Sans ce paramètre, la réponse est inchangée (`analysis: null`) : le calcul, plus coûteux, n'est fait que sur demande (page Carburant, panneau « Analyse de la consommation et des stocks »). Code : `backend/app/fuel/analysis.py` (`method_version` = `fuel-analysis-v1`).
+
+**Aucun appel à un modèle de langage.** Tout est recalculé à chaque lecture à partir des sorties approuvées, du journal de stock et des commandes ; rien n'est enregistré. L'explication en langage naturel par l'IA viendra après qualification de la passerelle IA.
+
+### Vocabulaire et usage
+
+- Un résultat hors de l'habituel est un **écart**, une **anomalie à vérifier** : jamais une fraude, jamais une conclusion sur une personne. Aucun conducteur n'apparaît dans la réponse.
+- Un écart peut venir d'une charge, d'un terrain, d'une activité différente, d'un relevé de compteur faux ou d'un ravitaillement non saisi.
+- Le traitement d'un écart reste celui de l'examen de la flotte (P06-C) : classement, éventuel contrôle à l'atelier. La règle « 1,5 × médiane » de P06-C et le score robuste ci-dessous sont deux lectures distinctes ; elles peuvent ne pas signaler les mêmes périodes.
+
+### Méthodes
+
+| Analyse | Méthode | Effectif minimal | Sous le minimum |
+| --- | --- | --- | --- |
+| Écart par engin | Chaque période entre deux pleins complets terminée dans la période du tableau de bord est comparée aux périodes précédentes **du même engin** (même site, carburant, compteur ; 12 au plus) : score robuste = (valeur − médiane) / (1,4826 × écart absolu médian) | 6 périodes antérieures | `INSUFFICIENT_DATA`, effectif affiché, aucun score |
+| Écart par site | Volume distribué sur les 7 jours précédant la fin de la période, comparé aux 12 semaines précédentes au plus (semaines complètes postérieures à la première sortie du site ; une semaine sans sortie compte pour 0) | 6 semaines | `INSUFFICIENT_DATA` |
+| Prévision par cuve | Moyenne journalière des sorties sur 28 jours. **Évaluation temporelle** : on l'apprend sur 28 jours passés et on la compare aux 7 jours suivants, en remontant semaine par semaine (4 essais au plus) ; aucun essai n'utilise de jour postérieur à sa semaine de test. Erreur = Σ \|prévu − réel\| / Σ réel sur les essais | 2 essais, soit 42 jours depuis le premier mouvement de la cuve | `INSUFFICIENT_DATA` (jours d'historique affichés) ; `NO_RECENT_CONSUMPTION` si aucune sortie sur 28 jours |
+| Réapprovisionnement | Voir ci-dessous | prévision `AVAILABLE` | `NOT_COMPUTED` |
+
+Seuils de travail (renvoyés dans `analysis.parameters`) : score robuste au-delà de ±3,5 (seuil usuel du « score z modifié » d'Iglewicz et Hoaglin) ; dispersion plancher de 5 % de la médiane, pour qu'un historique très régulier (écart absolu médian nul) ne signale pas le moindre écart ; erreur de prévision au-delà de 50 % signalée « prévision peu fiable » (`high_error`). **Aucun de ces seuils n'a été validé par un exploitant.**
+
+La prévision donne la consommation journalière moyenne et une fourchette « moyenne × (1 ± erreur mesurée en test) » ; si l'erreur n'est pas mesurable (aucune sortie pendant les semaines de test), la fourchette est de ±100 %. On en déduit le stock théorique à 7 jours (il peut être négatif : rupture estimée avant 7 jours) et la couverture en jours (stock disponible / consommation), avec la même fourchette. Le jour en cours n'entre pas dans le calcul ; les jours sont des jours UTC.
+
+### Suggestion de réapprovisionnement
+
+Calcul explicable, **jamais une commande** : rien n'est créé, approuvé ni envoyé à un fournisseur.
+
+1. Stock de sécurité = seuil bas de la cuve s'il est renseigné, sinon 0.
+2. Consommation pendant le délai = consommation haute de la fourchette × délai d'approvisionnement.
+3. Point de commande = stock de sécurité + consommation pendant le délai.
+4. Position de stock = stock disponible (solde moins demandes en attente) + reste à livrer des commandes approuvées de la cuve. Ce reste n'est compté que si la personne a `fuel.purchase.read` sur le site ; sinon `incoming_liters` vaut `null`.
+5. Position ≤ point de commande : `REORDER_SUGGESTED`, volume suggéré = capacité − stock attendu à la livraison (position − consommation moyenne × délai, au moins 0), jamais plus que la capacité, arrondi au litre inférieur. Sinon `NOT_NEEDED`, avec le nombre de jours avant d'atteindre le point de commande à la consommation moyenne.
+
+Le délai d'approvisionnement (`lead_time_days`, 1 à 60 jours, **3 jours par défaut : valeur de travail**) doit être remplacé par le délai réel du fournisseur ; il est saisissable dans la page.
+
+### Synthèses
+
+- Par engin (100 lignes au plus, écarts d'abord ; `vehicles_total` donne le nombre réel) : volume et nombre de ravitaillements approuvés dans la période, périodes évaluées / terminées dans la période, nombre d'écarts, détail de la dernière période (valeur, médiane, écart absolu médian, effectif, score).
+- Par site : volume distribué, engins ravitaillés, évalués, avec écart, à l'historique insuffisant (un engin ravitaillé sur plusieurs sites n'est compté évalué qu'une fois, sur son site d'affectation), nombre de cuves, stock disponible, contrôle hebdomadaire.
+- Par cuve : stock disponible, prévision, essais de test (dates, prévu, réel), couverture, suggestion.
+
+### Isolation et droits
+
+Toutes les lectures sont filtrées par société (RLS forcée) et par les sites de la permission `fuel.stock.read` ; un engin n'apparaît que s'il est affecté à un site autorisé (même règle que la fiche de consommation). Un `site_id` d'une autre société ou hors portée renvoie 404 ; un rôle sans lecture carburant reçoit 403. Tests : `backend/tests/test_fuel_analysis.py` (dont société étrangère, site hors portée, filtre de site) et `backend/tests_unit/test_fuel_analysis_rules.py`.
+
+### Limites
+
+- La consommation par engin dépend des pleins complets avec relevé de compteur ; sans eux, pas d'analyse. L'historique antérieur à cette saisie n'est pas reconstituable.
+- Le volume d'un site varie avec la production (tonnage, nombre d'engins actifs) : l'analyse ne normalise pas par l'activité. Un écart de site invite à regarder l'activité avant tout.
+- Les engins ne sont pas comparés entre eux (catégories et usages différents) : seulement à leur propre historique.
+- La prévision est une moyenne mobile : elle ne connaît ni le planning de production, ni la saisonnalité (saison des pluies), ni les arrêts programmés. Sa précision n'a été mesurée que sur des données fictives : **NON QUALIFIÉE** sur données réelles.
+- Le délai fournisseur, le stock de sécurité et les seuils statistiques sont des valeurs de travail à arbitrer par l'exploitant.

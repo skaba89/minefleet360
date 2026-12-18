@@ -11,6 +11,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.authz.dependencies import Authorized
 from app.core.errors import AppError
 from app.fleet.models import Vehicle
+from app.fuel.analysis import DEFAULT_LEAD_TIME_DAYS, fuel_analysis
 from app.fuel.models import (
     FuelIssue,
     FuelPumpAnomalyCase,
@@ -66,8 +67,14 @@ def fuel_dashboard(
     site_id: uuid.UUID | None,
     from_at: datetime | None,
     to_at: datetime | None,
+    analysis: bool = False,
+    lead_time_days: int = DEFAULT_LEAD_TIME_DAYS,
 ) -> dict[str, object]:
-    """Construit les KPI à partir du journal de stock et des dossiers d'anomalie persistés."""
+    """Construit les KPI à partir du journal de stock et des dossiers d'anomalie persistés.
+
+    `analysis` ajoute les analyses déterministes P9-13 (écarts, prévision, réapprovisionnement), plus
+    coûteuses : elles ne sont calculées que sur demande.
+    """
     start, end = _period(auth, from_at, to_at)
     _validate_site(auth, site_id)
     movement_scope = _site_condition(FuelStockMovement.site_id, auth, site_id)
@@ -316,4 +323,9 @@ def fuel_dashboard(
             for row in site_rows
         ],
         "daily_trend": daily_trend,
+        "analysis": (
+            fuel_analysis(auth, site_id=site_id, start=start, end=end, lead_time_days=lead_time_days)
+            if analysis
+            else None
+        ),
     }
