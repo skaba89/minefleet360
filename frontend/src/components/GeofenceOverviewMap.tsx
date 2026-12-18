@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 
-import { createMap } from "../lib/maplibre";
+import type { MapTheme } from "../lib/basemap";
+import { createMap, currentMapTheme, followTheme, overlayColor } from "../lib/maplibre";
+
+/** Couleur de remplissage par type de zone, dans le thème donné (P11-20 : variante sombre). */
+function zoneFill(theme: MapTheme): ExpressionSpecification {
+  return ["match", ["get", "kind"], "RESTRICTED", overlayColor("restrictedZone", theme), "SITE_BOUNDARY", overlayColor("siteZone", theme), overlayColor("otherZone", theme)];
+}
 
 export interface GeofenceMapZone {
   site_geofence_id: string;
@@ -60,7 +66,7 @@ export function GeofenceOverviewMap({ zones }: { zones: GeofenceMapZone[] }) {
             type: "fill",
             source: "visible-geofences",
             paint: {
-              "fill-color": ["match", ["get", "kind"], "RESTRICTED", "#c14444", "SITE_BOUNDARY", "#2d70ba", "#16856e"],
+              "fill-color": zoneFill(currentMapTheme()),
               "fill-opacity": 0.22,
             },
           });
@@ -68,8 +74,10 @@ export function GeofenceOverviewMap({ zones }: { zones: GeofenceMapZone[] }) {
             id: "visible-geofences-outline",
             type: "line",
             source: "visible-geofences",
-            paint: { "line-color": "#285a59", "line-width": 2 },
+            paint: { "line-color": overlayColor("zoneOutline"), "line-width": 2 },
           });
+          followTheme(map, "visible-geofences-fill", { "fill-color": zoneFill });
+          followTheme(map, "visible-geofences-outline", { "line-color": "zoneOutline" });
           map.on("click", "visible-geofences-fill", (event) => {
             const feature = event.features?.[0];
             if (!feature) return;

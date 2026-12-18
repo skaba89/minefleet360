@@ -86,6 +86,9 @@ const PAGES: readonly GalleryItem[] = [
   { role: "OPS_MANAGER", slug: "pieces", route: "/pieces", label: "Stocks / Pièces" },
   { role: "OPS_MANAGER", slug: "indicateurs", route: "/indicateurs", label: "Reporting / Indicateurs" },
   { role: "OPS_MANAGER", slug: "qualite-donnees", route: "/qualite-donnees", label: "Qualité des données" },
+  // P11-20 : routes ajoutées au routeur depuis la galerie P8-18 (lecture supervision.* d'OPS_MANAGER).
+  { role: "OPS_MANAGER", slug: "cockpits", route: "/cockpits", label: "Cockpits de direction" },
+  { role: "OPS_MANAGER", slug: "rapports", route: "/rapports", label: "Rapports périodiques" },
   { role: "OPS_MANAGER", slug: "pesees", route: "/pesees", label: "Pesées" },
   // P8-18 : routes du routeur absentes de la galerie P09-D.
   { role: "OPS_MANAGER", slug: "gps-zones", route: "/flotte-gps/zones", label: "Zones GPS" },
@@ -240,6 +243,8 @@ const PAGES: readonly GalleryItem[] = [
  * pour ne se reconnecter qu'au changement de compte.
  */
 const DARK_SLUGS = new Set([
+  // P11-20 : pages publiques (mesurées avant connexion, en tête de liste), cockpits, rapports, qualité des données.
+  "connexion", "mot-de-passe-oublie", "qualite-donnees", "cockpits", "rapports",
   "accueil", "tour-de-controle", "vehicules", "gps", "gps-zones", "atelier", "carburant", "hse", "indicateurs",
   "formulaire-mission", "etat-erreur-fiche", "smart-wheel-capteur-simule", "admin-utilisateurs", "fiche-ordre-travail",
 ]);
@@ -481,6 +486,11 @@ async function runGallery(page: Page, viewport: Viewport, items: readonly Galler
           if (item.role === "PLATFORM_ADMIN") {
             await expect.soft(page.locator(".site-picker"), `${item.route} : sélecteur de site sans effet`).toHaveCount(0);
           }
+        } else if (theme === "sombre") {
+          // P11-20 : préférence sombre posée sur <html> dès le démarrage, avant toute connexion.
+          await expect(page.locator("html")).toHaveAttribute("data-enterprise-theme", "dark");
+        } else {
+          await expect(page.locator("html")).not.toHaveAttribute("data-enterprise-theme", "dark");
         }
         if (item.detail) {
           // Fiche réelle : premier lien de la liste vers une fiche (aucun identifiant inventé).

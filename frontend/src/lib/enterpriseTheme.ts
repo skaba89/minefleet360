@@ -48,6 +48,22 @@ export function saveEnterpriseTheme(preference: EnterpriseTheme, storage: ThemeS
   }
 }
 
+/**
+ * Démarrage (main.tsx, avant le premier rendu) : thème sombre mémorisé (ou « Système » sur un système sombre)
+ * posé sur <html>, pour que l'écran de chargement et les pages publiques ne s'affichent pas en clair. Thème clair :
+ * aucun attribut (rendu inchangé). Le cadre authentifié (Layout) reprend ensuite la main sur l'attribut.
+ */
+export function applyStoredThemeToDocument(
+  root: HTMLElement = document.documentElement,
+  storage: ThemeStorage | null = defaultStorage(),
+  systemDark: boolean = typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-color-scheme: dark)").matches,
+): "light" | "dark" {
+  const resolved = resolveEnterpriseTheme(loadEnterpriseTheme(storage), systemDark);
+  if (resolved === "dark") root.dataset.enterpriseTheme = "dark";
+  return resolved;
+}
+
 /** Palette sombre de référence ; les jetons CSS de `[data-enterprise-theme=dark]` (styles.css) en dérivent. */
 export const DARK_ENTERPRISE_PALETTE = {
   background: "#0d1828",

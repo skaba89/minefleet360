@@ -204,3 +204,35 @@ it("P9-24 : au-delà de 900 px, la barre passe à la ligne plutôt que de couper
   expect(wide).toMatch(/\.shell \.topbar \{ flex-wrap:wrap;/);
   expect(wide).toMatch(/\.shell \.user a,\.shell \.user button \{ white-space:nowrap; \}/);
 });
+
+/** P11-20 : bloc de finalisation, de son titre à la fin de la feuille (compris dans le contrôle « sans couleur » P9-24). */
+const finalBlock = css.slice(css.indexOf("/* P11-20 — Finalisation du design premium"));
+
+it("P11-20 : pages publiques hors connexion toujours sur les jetons sombres mesurés, fond « nuit minière »", () => {
+  expect(finalBlock.length).toBeGreaterThan(500);
+  expect(css).toMatch(/\n\.login,\n\[data-enterprise-theme=dark\] \{/);
+  expect(finalBlock).toMatch(/\.login \{ color:var\(--text\); background:linear-gradient\(180deg,var\(--night-veil\),var\(--night-veil-deep\)\),var\(--night-base\) url\('\/assets\/login-mine\.webp'\)/);
+  // Texte de la carte : jetons sombres déjà mesurés ; titre sur la surface de la carte.
+  expect(darkContrast("--text", "--surface")).toBeGreaterThanOrEqual(4.5);
+  expect(darkContrast("--link", "--surface")).toBeGreaterThanOrEqual(4.5);
+  expect(darkContrast("--bad", "--bad-bg")).toBeGreaterThanOrEqual(4.5);
+  expect(darkContrast("--ok", "--ok-bg")).toBeGreaterThanOrEqual(4.5);
+});
+
+it("P11-20 : écran de chargement centré, aux jetons du thème, sans animation si l'utilisateur la refuse", () => {
+  expect(finalBlock).toMatch(/#root > p\.center\[role=status\] \{ min-height:100vh;[^}]*color:var\(--muted\); \}/);
+  expect(finalBlock).toMatch(/@media \(prefers-reduced-motion:no-preference\) \{\n  #root > p\.center\[role=status\]::before \{ animation:/);
+  expect(darkContrast("--muted", "--bg")).toBeGreaterThanOrEqual(4.5);
+  expect(contrast("--muted", "--bg")).toBeGreaterThanOrEqual(4.5);
+  // L'indicateur (contour non textuel) se distingue du fond dans les deux thèmes.
+  expect(contrast("--accent", "--bg")).toBeGreaterThanOrEqual(3);
+  expect(darkContrast("--accent", "--bg")).toBeGreaterThanOrEqual(3);
+});
+
+it("P11-20 : cibles tactiles de 44 px des cockpits et de la qualité des données ; définitions des rapports à la ligne", () => {
+  const touch = /@media \(pointer:coarse\) \{\n  \.metric-card details > summary([\s\S]*?)\n\}/.exec(finalBlock)?.[0] ?? "";
+  expect(touch).toMatch(/\.metric-card details > summary \{ min-height:44px;/);
+  expect(touch).toMatch(/\.metric-card a \{ display:inline-flex; align-items:center; min-height:44px; \}/);
+  expect(touch).toMatch(/\.quality-check a \{ min-height:44px; \}/);
+  expect(finalBlock).toMatch(/section\[data-section\] > \.table-scroll td:last-child \{ white-space:normal;/);
+});

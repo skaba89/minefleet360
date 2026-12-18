@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 
-import { createMap } from "../lib/maplibre";
+import { createMap, followTheme, overlayColor } from "../lib/maplibre";
 
 /** Les saisies restent au format latitude, longitude. La carte ne remplace pas la validation de l'API. */
 export function readPolygonDraft(text: string): [number, number][] {
@@ -82,14 +82,16 @@ export function GeofenceDrawMap({ value, onChange }: { value: string; onChange: 
             id: "geofence-fill",
             type: "fill",
             source: "geofence-fill",
-            paint: { "fill-color": "#1d8f7a", "fill-opacity": 0.23 },
+            paint: { "fill-color": overlayColor("drawFill"), "fill-opacity": 0.23 },
           });
+          followTheme(map, "geofence-fill", { "fill-color": "drawFill" });
           map.addLayer({
             id: "geofence-outline",
             type: "line",
             source: "geofence-outline",
-            paint: { "line-color": "#126a5a", "line-width": 3 },
+            paint: { "line-color": overlayColor("drawLine"), "line-width": 3 },
           });
+          followTheme(map, "geofence-outline", { "line-color": "drawLine" });
           setLoaded(true);
         });
         map.on("click", (event) => {

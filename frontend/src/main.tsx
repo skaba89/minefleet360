@@ -6,8 +6,12 @@ import { BrowserRouter } from "react-router";
 import { ApiError } from "./api/client";
 import { App } from "./App";
 import { AuthProvider } from "./auth/AuthContext";
+import { applyStoredThemeToDocument } from "./lib/enterpriseTheme";
 import { registerOfflineShell } from "./lib/pwa";
 import "./styles.css";
+
+// P11-20 : thème mémorisé appliqué avant le premier rendu (écran de chargement, pages publiques).
+applyStoredThemeToDocument();
 
 if (import.meta.env.PROD) {
   window.addEventListener("load", () => {

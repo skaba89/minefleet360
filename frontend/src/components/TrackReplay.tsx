@@ -2,7 +2,7 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { createMap, reducedMotion } from "../lib/maplibre";
+import { createMap, followTheme, overlayColor, reducedMotion } from "../lib/maplibre";
 import { compass, frameAt, replayable, segments, times, type ReplayFrame, type ReplayGap, type ReplayPoint } from "../lib/replay";
 import { formatDateTime } from "../lib/time";
 
@@ -73,9 +73,12 @@ export function TrackReplay({ track: received, timezone }: { track: ReplayTrack;
           map.addSource("trace", { type: "geojson", data: lines([]) });
           map.addSource("parcouru", { type: "geojson", data: lines([]) });
           map.addSource("arrets", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-          map.addLayer({ id: "trace", type: "line", source: "trace", paint: { "line-color": "#8a99ab", "line-width": 3 } });
-          map.addLayer({ id: "parcouru", type: "line", source: "parcouru", paint: { "line-color": "#0667df", "line-width": 4 } });
-          map.addLayer({ id: "arrets", type: "circle", source: "arrets", paint: { "circle-radius": 6, "circle-color": "#e5a126", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+          map.addLayer({ id: "trace", type: "line", source: "trace", paint: { "line-color": overlayColor("trace"), "line-width": 3 } });
+          followTheme(map, "trace", { "line-color": "trace" });
+          map.addLayer({ id: "parcouru", type: "line", source: "parcouru", paint: { "line-color": overlayColor("travelled"), "line-width": 4 } });
+          followTheme(map, "parcouru", { "line-color": "travelled" });
+          map.addLayer({ id: "arrets", type: "circle", source: "arrets", paint: { "circle-radius": 6, "circle-color": overlayColor("stop"), "circle-stroke-color": overlayColor("stopHalo"), "circle-stroke-width": 2 } });
+          followTheme(map, "arrets", { "circle-color": "stop", "circle-stroke-color": "stopHalo" });
           const element = document.createElement("div");
           element.classList.add("replay-marker");
           element.setAttribute("aria-hidden", "true");

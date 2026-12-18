@@ -266,3 +266,8 @@ La même spécification rejoue, après le thème clair, la liste `DARK_PAGES` (1
 hors ligne) aux 5 largeurs avec la préférence « Sombre » mémorisée (`minefleet-theme-v1`), mêmes contrôles bloquants.
 Captures `<écran>-sombre-<largeur>.png`, rapports `report-sombre-<largeur>.json`, dans le même `index.html` et le même
 artefact. Détail et contrastes : `PREMIUM_UI_AUDIT.md`, section « Thème sombre complet ».
+
+P11-20 : la liste claire gagne `/cockpits` et `/rapports` (68 écrans) ; `DARK_PAGES` passe à 20 écrans avec la
+connexion, le mot de passe oublié (mesurés avant connexion ; attribut sombre exigé sur `<html>` dès le démarrage),
+la qualité des données, les cockpits et les rapports. Total : 88 écrans × 5 largeurs = 440 captures. Détail :
+`PREMIUM_UI_AUDIT.md`, section « Finalisation du design premium (P11-20) ».

@@ -3,7 +3,7 @@ import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import type { GpsSignalState } from "../lib/gpsSignal";
-import { createMap, reducedMotion } from "../lib/maplibre";
+import { createMap, followTheme, overlayColor, reducedMotion } from "../lib/maplibre";
 import { CLUSTER_SIZE, layoutMarkers, type MarkerBox, type Rect } from "../lib/markerLayout";
 import { compass } from "../lib/replay";
 import { fleetIconHref, type FleetIconName } from "../lib/vehicleTypeIcon";
@@ -196,12 +196,17 @@ export function FleetMap({
         map.on("load", () => {
           toggleLabels();
           map.addSource("geofences", { type: "geojson", data: geofenceData([]) });
-          map.addLayer({ id: "geofences-fill", type: "fill", source: "geofences", paint: { "fill-color": "#2f6fb0", "fill-opacity": 0.08 } });
-          map.addLayer({ id: "geofences-line", type: "line", source: "geofences", paint: { "line-color": "#2f6fb0", "line-width": 1.5 } });
+          // P11-20 : couleurs des tracés selon le thème (MAP_OVERLAY_COLORS), réappliquées à chaque changement.
+          map.addLayer({ id: "geofences-fill", type: "fill", source: "geofences", paint: { "fill-color": overlayColor("fleetZone"), "fill-opacity": 0.08 } });
+          followTheme(map, "geofences-fill", { "fill-color": "fleetZone" });
+          map.addLayer({ id: "geofences-line", type: "line", source: "geofences", paint: { "line-color": overlayColor("fleetZone"), "line-width": 1.5 } });
+          followTheme(map, "geofences-line", { "line-color": "fleetZone" });
           // Sous les marqueurs (HTML, toujours au-dessus du canevas) : le trait sort de derrière le marqueur écarté.
           map.addSource("marker-leaders", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-          map.addLayer({ id: "marker-leaders-line", type: "line", source: "marker-leaders", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#132338", "line-width": 2 } });
-          map.addLayer({ id: "marker-leaders-point", type: "circle", source: "marker-leaders", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 4, "circle-color": "#132338", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+          map.addLayer({ id: "marker-leaders-line", type: "line", source: "marker-leaders", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": overlayColor("leader"), "line-width": 2 } });
+          followTheme(map, "marker-leaders-line", { "line-color": "leader" });
+          map.addLayer({ id: "marker-leaders-point", type: "circle", source: "marker-leaders", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 4, "circle-color": overlayColor("leader"), "circle-stroke-color": overlayColor("leaderHalo"), "circle-stroke-width": 2 } });
+          followTheme(map, "marker-leaders-point", { "circle-color": "leader", "circle-stroke-color": "leaderHalo" });
           if (!cancelled) setReady(true);
         });
         mapRef.current = map;
