@@ -14,6 +14,7 @@ import { accountOf, queueFuelIssue } from "../lib/hseOfflineSync";
 import { can } from "../lib/permissions";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
+import { FuelAnalysis } from "../components/FuelAnalysis";
 import { FuelDashboard } from "./FuelDashboard";
 import { OfflineIncidentQueue } from "./HseOffline";
 
@@ -359,6 +360,7 @@ export function FuelPage() {
         <Icon name="fuel" />
       </div>
       <FuelDashboard siteId={siteId} enabled={canRead} />
+      <FuelAnalysis siteId={siteId} enabled={canRead} />
       <div className="toolbar">
         {canManage && <button type="button" className="primary" onClick={() => setPanel("tank")}>Nouvelle cuve</button>}
         {canManagePumps && tankItems.length > 0 && <button type="button" onClick={() => setPanel("pump")}>Nouvelle pompe</button>}

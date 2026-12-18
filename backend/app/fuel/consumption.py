@@ -46,6 +46,8 @@ LONG_SHARE = Decimal("2")
 # Pleins complets relus avant la période examinée. La référence en demande 6 ; la marge couvre les pleins
 # sans progression du compteur et le décompte des écarts consécutifs.
 HISTORY_FULL_TANKS = 20
+# Consommations antérieures gardées sur chaque période pour l'analyse statistique (fuel/analysis.py).
+PREVIOUS_RATES_KEPT = 12
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class Interval:
     comparison_delta: Decimal | None
     fill_count: int
     unmetered_fill_count: int
+    # Consommations des périodes antérieures comparables (même site, carburant, compteur), au plus 12.
+    previous_rates: tuple[Decimal, ...] = ()
 
     @property
     def direction(self) -> ConsumptionDirection | None:
@@ -167,6 +171,7 @@ def intervals_of(issues: Iterable[Any], kind: MeterKind) -> Iterator[Interval]:
                 comparison_delta=Decimal(median(d for _, d in compared)) if enough else None,
                 fill_count=fills,
                 unmetered_fill_count=unmetered,
+                previous_rates=tuple(r for r, _ in prior[-PREVIOUS_RATES_KEPT:]),
             )
             prior.append((rate, delta))
         previous_full = issue
@@ -268,7 +273,7 @@ def consumption_review(
 
     flagged: list[dict[str, Any]] = []
     assessed, insufficient = 0, 0
-    rows = auth.db.execute(_recent_issues(auth, list(fleet), since)) if fleet else ()
+    rows = auth.db.execute(recent_approved_issues(auth, list(fleet), since)) if fleet else ()
     for vehicle_id, group in groupby(rows, key=lambda row: row.vehicle_id):
         issues = list(group)
         found, compared = False, False
@@ -423,7 +428,7 @@ def _review_output(gap: dict[str, Any], review: FuelConsumptionReview | None) ->
     }
 
 
-def _recent_issues(auth: Authorized, vehicle_ids: list[uuid.UUID], since: datetime) -> Select[Any]:
+def recent_approved_issues(auth: Authorized, vehicle_ids: list[uuid.UUID], since: datetime) -> Select[Any]:
     """Sorties approuvées depuis le 20e plein complet précédant `since` (toutes s'il y en a moins)."""
     ranked = (
         select(

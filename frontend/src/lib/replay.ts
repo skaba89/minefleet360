@@ -4,6 +4,9 @@
  * - Entre deux mesures consécutives, hors trou de signal : position **interpolée**, signalée comme telle
  *   (glissement visuel, jamais enregistré ni présenté comme mesuré).
  * - Pendant un trou de signal (ou après la dernière mesure) : le marqueur reste sur la dernière mesure.
+ * - Seules les positions retenues par le serveur (`quality` « OK ») sont relues, dans l'ordre de leur heure
+ *   d'enregistrement ; une position écartée (imprécise, doublon, hors ordre, saut incohérent) ou à l'horodatage
+ *   illisible n'est jamais tracée ni utilisée pour l'animation. Une horloge suspecte est signalée, jamais corrigée.
  */
 export interface ReplayPoint {
   latitude: number;
@@ -11,6 +14,10 @@ export interface ReplayPoint {
   recorded_at: string;
   speed_kmh: number | null;
   heading_deg?: number | null;
+  /** Qualité évaluée par le serveur ; absente = position retenue (anciennes réponses). */
+  quality?: string;
+  /** Écart enregistrement / réception au-delà de la tolérance, évalué à l'ingestion. */
+  clock_skew_suspect?: boolean | null;
 }
 
 export interface ReplayGap {
@@ -27,6 +34,30 @@ export interface ReplayFrame {
   recordedAt: string;
   speedKmh: number | null;
   headingDeg: number | null;
+  /** Horloge de l'équipement suspecte pour la dernière mesure affichée. */
+  clockSuspect: boolean;
+}
+
+/**
+ * Positions relues : retenues par le serveur, coordonnées et horodatage valides, triées par heure
+ * d'enregistrement (tri stable). Les positions écartées restent comptées à part, jamais déplacées.
+ */
+export function replayable<T extends ReplayPoint>(points: T[]): { points: T[]; excluded: number } {
+  const kept = points
+    .map((p, i) => ({ p, i, t: Date.parse(p.recorded_at) }))
+    .filter(
+      ({ p, t }) =>
+        (p.quality === undefined || p.quality === "OK") &&
+        Number.isFinite(t) &&
+        Number.isFinite(p.latitude) &&
+        Number.isFinite(p.longitude) &&
+        Math.abs(p.latitude) <= 90 &&
+        Math.abs(p.longitude) <= 180,
+    )
+    .sort((a, b) => a.t - b.t || a.i - b.i);
+  // Deux mesures au même instant : seule la première est relue (aucune moyenne, aucun choix de position).
+  const unique = kept.filter((entry, k) => k === 0 || entry.t !== kept[k - 1]!.t);
+  return { points: unique.map(({ p }) => p), excluded: points.length - unique.length };
 }
 
 export function times(points: ReplayPoint[]): number[] {
@@ -58,7 +89,7 @@ export function frameAt(points: ReplayPoint[], stamps: number[], gaps: ReplayGap
   if (points.length === 0) return null;
   const i = Math.max(0, lastAtOrBefore(stamps, at));
   const p = points[i]!;
-  const base = { index: i, recordedAt: p.recorded_at, speedKmh: p.speed_kmh, headingDeg: p.heading_deg ?? null };
+  const base = { index: i, recordedAt: p.recorded_at, speedKmh: p.speed_kmh, headingDeg: p.heading_deg ?? null, clockSuspect: p.clock_skew_suspect === true };
   const next = points[i + 1];
   if (!next || stamps[i]! >= at) {
     return { ...base, latitude: p.latitude, longitude: p.longitude, kind: next || at <= stamps[i]! ? "measured" : "gap" };

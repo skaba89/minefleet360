@@ -21,3 +21,6 @@ class GpsLatestPositionOut(BaseModel):
     received_at: datetime
     source: Literal["PHONE", "TRACKER"] = "TRACKER"
     source_active: bool = True
+    # Drapeau d'ingestion (écart enregistrement / réception au-delà de la tolérance) ; None = non évalué.
+    # Une position à l'horloge suspecte n'est jamais présentée comme actuelle (P9-15).
+    clock_skew_suspect: bool | None = None

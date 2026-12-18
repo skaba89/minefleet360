@@ -32,6 +32,11 @@ export const GEOFENCE_KIND: Record<string, string> = {
   RESTRICTED: "Zone interdite",
   OTHER: "Autre",
 };
+const STOP_REASON: Record<string, string> = {
+  OUTSIDE_OPERATIONAL_ZONES: "hors de toute zone d'exploitation",
+  RESTRICTED_ZONE: "en zone interdite",
+  LONG_STOP: "60 min ou plus (valeur de travail)",
+};
 const SIGNAL: Record<string, string> = { FRESH: "Signal récent", STALE: "Signal ancien", LOST: "Signal perdu", NONE: "Aucune position" };
 const SIGNAL_TONE: Record<string, "ok" | "warn" | "bad" | "neutral"> = { FRESH: "ok", STALE: "warn", LOST: "bad", NONE: "neutral" };
 
@@ -96,6 +101,9 @@ export function VehicleTrackPanel({ vehicleId, siteId }: { vehicleId: string; si
             <li>Distance mesurée : {track.distance_km.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} km</li>
             <li>{track.ignored_points} position(s) écartée(s) (imprécision supérieure à 100 m ou saut incohérent)</li>
             <li>{track.late_points} position(s) reçue(s) en retard</li>
+            {(track.clock_suspect_points ?? 0) > 0 && (
+              <li>{track.clock_suspect_points} position(s) à l'horloge suspecte (heure de mesure douteuse, non corrigée)</li>
+            )}
           </ul>
           <TrackReplay track={track} timezone={tz} />
           <h3>Entrées et sorties de zones</h3>
@@ -119,9 +127,48 @@ export function VehicleTrackPanel({ vehicleId, siteId }: { vehicleId: string; si
               {track.stops.map((s) => (
                 <li key={s.start}>
                   {formatDateTime(s.start, tz)} → {formatDateTime(s.end, tz)} ({s.minutes} min)
+                  {s.atypical && (
+                    <>
+                      {" "}
+                      <Badge tone="warn">Arrêt atypique</Badge> {(s.atypical_reasons ?? []).map((r) => label(STOP_REASON, r)).join(", ")}
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
+          )}
+          {track.stop_classification === "NO_OPERATIONAL_ZONE" && track.stops.length > 0 && (
+            <p className="muted small">Aucune zone d'exploitation active sur le site : un arrêt « hors zone » ne peut pas être jugé.</p>
+          )}
+          <h3>Temps passé dans les zones</h3>
+          {(track.zone_times ?? []).length === 0 ? (
+            <p className="muted">Aucune zone traversée d'après les positions retenues.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Zone</th>
+                  <th scope="col">Passages</th>
+                  <th scope="col">Temps mesuré</th>
+                  <th scope="col">Dont arrêts (attente)</th>
+                  <th scope="col">Sans signal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(track.zone_times ?? []).map((z) => (
+                  <tr key={z.site_geofence_id}>
+                    <td>
+                      {z.geofence_name} ({label(GEOFENCE_KIND, z.geofence_kind)})
+                      {(z.inside_at_window_start || z.inside_at_window_end) && <span className="muted"> · durée minorée par la période</span>}
+                    </td>
+                    <td>{z.visits}</td>
+                    <td>{z.measured_minutes} min</td>
+                    <td>{z.stopped_minutes} min</td>
+                    <td>{z.unmeasured_minutes > 0 ? `${z.unmeasured_minutes} min non comptées` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
           <h3>Interruptions de réception (&gt; 10 min)</h3>
           {track.gaps.length === 0 ? (

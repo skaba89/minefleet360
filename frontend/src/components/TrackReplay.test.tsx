@@ -161,3 +161,55 @@ it("annonce qu'il n'y a rien à relire avec moins de deux mesures", () => {
   render(<TrackReplay track={{ ...track, points: track.points.slice(0, 1) }} timezone="Africa/Conakry" />);
   expect(screen.getByText(/rien à relire/)).toBeTruthy();
 });
+
+it("P9-15 : trou de signal sans tracé ni marqueur inventé, même en lecture", async () => {
+  let now = 0;
+  vi.stubGlobal("performance", { now: () => now });
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  render(<TrackReplay track={track} timezone="Africa/Conakry" />);
+  await waitFor(() => expect(calls.positions.get(marker())).toEqual([-12, 10]));
+  fireEvent.click(screen.getByRole("button", { name: "Lecture" }));
+  await act(async () => {
+    now = 20_000; // 20 s × 60 = 20 min de trajet : au milieu du trou de signal
+    frames.shift()?.(now);
+  });
+  // Le marqueur reste sur la dernière mesure : aucune position glissée dans le trou.
+  expect(calls.positions.get(marker())).toEqual([-11.98, 10]);
+  expect(marker().className).toContain("replay-marker--gap");
+  expect(screen.getByText(/Signal interrompu/)).toBeTruthy();
+  const drawn = calls.setData.mock.calls.map((c) => JSON.stringify((c[0] as { geometry?: { coordinates: unknown } }).geometry?.coordinates));
+  // Aucune ligne ne relie les deux côtés du trou.
+  expect(drawn.some((d) => d?.includes("[-11.98,10],[-11.9,10.05]"))).toBe(false);
+});
+
+it("P9-15 : points reçus hors ordre relus dans l'ordre d'enregistrement", async () => {
+  const shuffled: ReplayTrack = { ...track, points: [track.points[2]!, track.points[0]!, track.points[3]!, track.points[1]!] };
+  render(<TrackReplay track={shuffled} timezone="Africa/Conakry" />);
+  // Le début de la relecture est la première mesure dans le temps, pas la première reçue.
+  await waitFor(() => expect(calls.positions.get(marker())).toEqual([-12, 10]));
+  const traced = calls.setData.mock.calls.map((c) => JSON.stringify((c[0] as { geometry?: { coordinates: unknown } }).geometry?.coordinates));
+  expect(traced).toContain(JSON.stringify([[[-12, 10], [-11.99, 10], [-11.98, 10]]]));
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "1000" } });
+  expect(calls.positions.get(marker())).toEqual([-11.9, 10.05]);
+});
+
+it("P9-15 : horloge suspecte signalée, positions douteuses comptées et jamais relues", async () => {
+  const doubtful: ReplayTrack = {
+    ...track,
+    points: [
+      { ...track.points[0]!, clock_skew_suspect: true },
+      { latitude: 10.5, longitude: -11.5, recorded_at: "2026-11-04T07:00:30.000Z", speed_kmh: 900, heading_deg: null, quality: "IMPLAUSIBLE_JUMP" },
+      ...track.points.slice(1),
+    ],
+  };
+  render(<TrackReplay track={doubtful} timezone="Africa/Conakry" />);
+  await waitFor(() => expect(calls.positions.get(marker())).toEqual([-12, 10]));
+  expect(screen.getByText(/horloge de l'équipement suspecte/)).toBeTruthy();
+  expect(screen.getByText(/1 position\(s\) douteuse\(s\) non relue\(s\)/)).toBeTruthy();
+  const drawn = calls.setData.mock.calls.map((c) => JSON.stringify(c[0]));
+  expect(drawn.some((d) => d.includes("-11.5"))).toBe(false);
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "1000" } });
+  expect(screen.queryByText(/horloge de l'équipement suspecte/)).toBeNull();
+});
