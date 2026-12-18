@@ -291,6 +291,15 @@ MENU_ENTRIES: list[dict[str, object]] = [
         "source": "Layout.tsx",
     },
     {
+        "path": "/rapports",
+        "label": "Rapports",
+        "domain": "Pilotage",
+        "permissions": ["supervision.report.read"],
+        "rule": "any",
+        "site_scoped": False,
+        "source": "Layout.tsx",
+    },
+    {
         "path": "/indicateurs",
         "label": "Indicateurs",
         "domain": "Pilotage",

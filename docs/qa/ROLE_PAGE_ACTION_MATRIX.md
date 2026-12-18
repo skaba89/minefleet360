@@ -59,6 +59,7 @@ Rôles optionnels : `AUDITOR`.
 | [Contrats & assurances](/juridique) | Juridique | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Coût complet](/couts) | Pilotage | — | — | ✓ | ✓ | — | — | — | ✓ | — | — | — | — | ✓ | ✓ |
 | [Cockpits](/cockpits) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
+| [Rapports](/rapports) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
 | [Indicateurs](/indicateurs) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Qualité des données](/qualite-donnees) | Pilotage | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✓ |
 | [Administration](/administration) | Administration | — | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ |
