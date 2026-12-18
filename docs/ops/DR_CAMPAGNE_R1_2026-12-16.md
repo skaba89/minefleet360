@@ -128,7 +128,27 @@ compartiment) reste ouvert : il demande une clé B2 autorisée à lire la config
 - **Exercice** : job CI `backup-restore`, à chaque PR, sur l'exécuteur GitHub (machine vierge distincte du VPS), avec
   une source **fictive** générée dans le job, un coffre **local** rclone et les images construites à la révision.
   Refus rejoués : projet existant, port pris, empreinte altérée, tête Alembic différente.
-- **Durées mesurées en CI** : voir le tableau ci-dessous (PR P9-27).
+- **Durées mesurées en CI** (PR #1067, exécution 50308101244 du 18 décembre 2026, 14:05 → 14:07 UTC, tête 0116) :
+
+  | Étape de `dr-rebuild-host.sh` | Durée |
+  |---|---|
+  | préconditions (projet, volumes, ports, empreinte) | 0,15 s |
+  | images (présence, révision, tête attendue) | 0,10 s |
+  | déchiffrement | 0,11 s |
+  | configuration (secrets neufs) | 0,10 s |
+  | base PostGIS neuve | 3,16 s |
+  | restauration `pg_restore` (dump fictif de 0,95 Mo) | 1,68 s |
+  | contrôles tables, tête Alembic, RLS, empreinte de contenu (142 tables) | 0,50 s |
+  | démarrage API et web | 5,30 s |
+  | `/health` et `/ready` | 4,09 s |
+  | page web et script versionné | 0,07 s |
+  | lecture métier authentifiée (`/me`, `/sites`, `/vehicles`) | 0,36 s |
+  | **total de la remise en service** | **15,6 s** |
+
+  Autour : source fictive 11 s, chiffrement et coffre local < 1 s, image web 24 s. Job `backup-restore` complet :
+  2 min 11 s (environ 1 min 20 avant ce lot) pour un délai de 15 min. Images construites dans le job, déjà présentes :
+  aucun téléchargement compté. Un essai jetable sur le VPS (projets `mfdr-essai-p927*`, source fictive, images
+  locales de `3965c691`, tête 0113, supprimés ensuite) a donné 27 s et les mêmes quatre refus.
 - **Non exercé** : aucune exécution sur le VPS contre la recette, la démo ou le coffre B2 réel ; aucune donnée de
   la recette restaurée ; pas de second hôte physique ; DNS, TLS, proxy et bascule du trafic restent manuels.
   La décision R1 (§6) est inchangée : la remise en service sur un hôte réel du propriétaire reste **à mesurer**.
