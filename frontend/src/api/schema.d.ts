@@ -4,6 +4,166 @@
  */
 
 export interface paths {
+    "/api/v1/analytics/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Availability
+         * @description Disponibilité par engin et jour local (fonction `app.mart_vehicle_availability_day`).
+         */
+        get: operations["read_availability_api_v1_analytics_availability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/availability/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Availability
+         * @description Même contenu que la lecture, sans identifiant technique ; export journalisé et borné.
+         */
+        get: operations["export_availability_api_v1_analytics_availability_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/fuel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Fuel
+         * @description Sorties de carburant par engin, site et jour local (vue `mart_vehicle_fuel_day`).
+         */
+        get: operations["read_fuel_api_v1_analytics_fuel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/fuel/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Fuel
+         * @description Même contenu que la lecture, sans identifiant technique ; export journalisé et borné.
+         */
+        get: operations["export_fuel_api_v1_analytics_fuel_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Maintenance
+         * @description OT clôturés par engin et jour local (vue `mart_vehicle_maintenance_day`).
+         */
+        get: operations["read_maintenance_api_v1_analytics_maintenance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/maintenance/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Maintenance
+         * @description Même contenu que la lecture, sans identifiant technique ; export journalisé et borné.
+         */
+        get: operations["export_maintenance_api_v1_analytics_maintenance_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/production": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Production
+         * @description Production pesée par site, jour local et matière (vue `mart_site_production_day`).
+         */
+        get: operations["read_production_api_v1_analytics_production_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/production/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Production
+         * @description Même contenu que la lecture, sans identifiant technique ; export journalisé et borné.
+         */
+        get: operations["export_production_api_v1_analytics_production_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-events": {
         parameters: {
             query?: never;
@@ -5587,6 +5747,68 @@ export interface components {
             /** Site Id */
             site_id: string | null;
         };
+        /** AvailabilityPage */
+        AvailabilityPage: {
+            /**
+             * Fact
+             * @enum {string}
+             */
+            fact: "production" | "fuel" | "maintenance" | "availability";
+            freshness: components["schemas"]["MartFreshness"];
+            /** Items */
+            items: components["schemas"]["AvailabilityRow"][];
+            /** Limits */
+            limits: string[];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            provenance: components["schemas"]["MartProvenance"];
+            /** Site Id */
+            site_id: string | null;
+            /** Total */
+            total: number;
+        };
+        /** AvailabilityRow */
+        AvailabilityRow: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Downtime Seconds */
+            downtime_seconds: string;
+            /** Failures */
+            failures: number;
+            /** Fleet Number */
+            fleet_number: string | null;
+            /** Rule Version */
+            rule_version: string;
+            /** Service Seconds */
+            service_seconds: string;
+            /** Site Code */
+            site_code: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
         /** BalanceOut */
         BalanceOut: {
             /** Low Stock Threshold */
@@ -7212,6 +7434,38 @@ export interface components {
              */
             vehicle_id: string;
         };
+        /** FuelPage */
+        FuelPage: {
+            /**
+             * Fact
+             * @enum {string}
+             */
+            fact: "production" | "fuel" | "maintenance" | "availability";
+            freshness: components["schemas"]["MartFreshness"];
+            /** Items */
+            items: components["schemas"]["FuelRow"][];
+            /** Limits */
+            limits: string[];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            provenance: components["schemas"]["MartProvenance"];
+            /** Site Id */
+            site_id: string | null;
+            /** Total */
+            total: number;
+        };
         /** FuelPumpMeterReadingOut */
         FuelPumpMeterReadingOut: {
             /** Cumulative Liters */
@@ -7515,6 +7769,44 @@ export interface components {
             stock_position_liters: string | null;
             /** Suggested Liters */
             suggested_liters: string | null;
+        };
+        /** FuelRow */
+        FuelRow: {
+            /** Approved Full Tank Issues */
+            approved_full_tank_issues: number;
+            /** Approved Issues */
+            approved_issues: number;
+            /** Approved Liters */
+            approved_liters: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Fleet Number */
+            fleet_number: string | null;
+            /** Issues Requested */
+            issues_requested: number;
+            /** Pending Issues */
+            pending_issues: number;
+            /** Pending Liters */
+            pending_liters: string;
+            /** Rejected Issues */
+            rejected_issues: number;
+            /** Rule Version */
+            rule_version: string;
+            /** Site Code */
+            site_code: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
         };
         /** FuelStockAlertOut */
         FuelStockAlertOut: {
@@ -9010,6 +9302,78 @@ export interface components {
             /** Workspace Code */
             workspace_code: string;
         };
+        /** MaintenancePage */
+        MaintenancePage: {
+            /**
+             * Fact
+             * @enum {string}
+             */
+            fact: "production" | "fuel" | "maintenance" | "availability";
+            freshness: components["schemas"]["MartFreshness"];
+            /** Items */
+            items: components["schemas"]["MaintenanceRow"][];
+            /** Limits */
+            limits: string[];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            provenance: components["schemas"]["MartProvenance"];
+            /** Site Id */
+            site_id: string | null;
+            /** Total */
+            total: number;
+        };
+        /** MaintenanceRow */
+        MaintenanceRow: {
+            /** Corrective Closed */
+            corrective_closed: number;
+            /** Corrective Repair Seconds */
+            corrective_repair_seconds: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Fleet Number */
+            fleet_number: string | null;
+            /** Labour Minutes */
+            labour_minutes: number;
+            /** Parts Cost Known */
+            parts_cost_known: string | null;
+            /** Parts Currency */
+            parts_currency: string | null;
+            /** Parts Issues Unvalued */
+            parts_issues_unvalued: number;
+            /** Parts Issues Valued */
+            parts_issues_valued: number;
+            /** Rule Version */
+            rule_version: string;
+            /** Site Code */
+            site_code: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+            /** Work Orders Closed */
+            work_orders_closed: number;
+        };
         /** ManufacturerCreate */
         ManufacturerCreate: {
             /** Name */
@@ -9029,6 +9393,40 @@ export interface components {
             manufacturer_id: string;
             /** Name */
             name: string;
+        };
+        /** MartFreshness */
+        MartFreshness: {
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /** Last Source At */
+            last_source_at: string | null;
+            /** Materialized */
+            materialized: boolean;
+        };
+        /** MartProvenance */
+        MartProvenance: {
+            /** Day Basis */
+            day_basis: string;
+            /** Grain */
+            grain: string;
+            /** Migration */
+            migration: string;
+            /** Reconciles With */
+            reconciles_with: string;
+            /** Rule Version */
+            rule_version: string;
+            /** Source */
+            source: string;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "VIEW" | "FUNCTION";
+            /** Source Tables */
+            source_tables: string[];
         };
         /** MaterialCreate */
         MaterialCreate: {
@@ -10848,6 +11246,78 @@ export interface components {
              * Format: uuid
              */
             work_order_id: string;
+        };
+        /** ProductionPage */
+        ProductionPage: {
+            /**
+             * Fact
+             * @enum {string}
+             */
+            fact: "production" | "fuel" | "maintenance" | "availability";
+            freshness: components["schemas"]["MartFreshness"];
+            /** Items */
+            items: components["schemas"]["ProductionRow"][];
+            /** Limits */
+            limits: string[];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            provenance: components["schemas"]["MartProvenance"];
+            /** Site Id */
+            site_id: string | null;
+            /** Total */
+            total: number;
+        };
+        /** ProductionRow */
+        ProductionRow: {
+            /** Cycle Seconds Total */
+            cycle_seconds_total: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Material Code */
+            material_code: string | null;
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Measured Net Kg */
+            measured_net_kg: number;
+            /** Measured Rotations */
+            measured_rotations: number;
+            /** Overload Tickets */
+            overload_tickets: number;
+            /** Pending Net Kg */
+            pending_net_kg: number;
+            /** Pending Rotations */
+            pending_rotations: number;
+            /** Rotations Completed */
+            rotations_completed: number;
+            /** Rule Version */
+            rule_version: string;
+            /** Site Code */
+            site_code: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /** Unweighed Rotations */
+            unweighed_rotations: number;
         };
         /** PumpAnomalyToleranceUpdate */
         PumpAnomalyToleranceUpdate: {
@@ -15103,6 +15573,334 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_availability_api_v1_analytics_availability_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_availability_api_v1_analytics_availability_export_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_fuel_api_v1_analytics_fuel_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_fuel_api_v1_analytics_fuel_export_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_maintenance_api_v1_analytics_maintenance_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenancePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_maintenance_api_v1_analytics_maintenance_export_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_production_api_v1_analytics_production_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Matière. */
+                material_id?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_production_api_v1_analytics_production_export_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Matière. */
+                material_id?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_events_api_v1_audit_events_get: {
         parameters: {
             query?: {
