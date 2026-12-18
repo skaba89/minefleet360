@@ -20,7 +20,7 @@ domains:
   qualite: Qualité des données
   objectifs: Objectifs par site
 retention:
-  - 'Positions GPS (`fleet_gps_position`) : 180 jours par défaut (`MF_GPS_RETENTION_DAYS`), seulement quand `minefleet purge-gps --apply` est exécutée.'
+  - 'Positions GPS (`fleet_gps_position`) et positions rejetées en quarantaine : aucune purge active. Durée non approuvée (180 jours de `MF_GPS_RETENTION_DAYS` = valeur de travail pour la simulation seulement). Purge réelle seulement par `minefleet purge-gps --apply --days N --approval <référence>`, refusée par la base sans approbation, tracée par société (0117).'
   - 'Positions GPS en quarantaine (`fleet_gps_quarantined_position`) et positions des alertes (`gps_alert`) : **aucune purge**. Elles survivent à la purge des positions.'
   - 'Comptes et conducteurs : une colonne `anonymized_at` existe, mais **aucune fonction ne l''alimente** : rien n''est anonymisé aujourd''hui.'
   - 'Journal d''ingestion machine (`ingestion_journal`) : **aucune purge**, ajout seul (trigger) ; ni coordonnées ni corps de message, seulement identifiants, horodatages, issue, motif et empreinte. Il survit à la purge des positions.'
