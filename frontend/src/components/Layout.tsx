@@ -25,7 +25,7 @@ function moduleDomain(path: string): string {
   if (/^\/(tour-de-controle|vehicules|flotte-gps|mon-suivi|conducteurs|affectations|missions|pesees|mine)(\/|$)/.test(path)) return "Exploitation & flotte";
   if (/^\/(atelier|maintenance|carburant|iot|pneus|pieces)(\/|$)/.test(path)) return "Maintenance & équipements";
   if (/^\/(hse|juridique)(\/|$)/.test(path)) return "Sécurité & conformité";
-  if (/^\/(cockpits|couts|indicateurs|qualite-donnees)(\/|$)/.test(path)) return "Performance & coûts";
+  if (/^\/(cockpits|rapports|couts|indicateurs|qualite-donnees)(\/|$)/.test(path)) return "Performance & coûts";
   return "Gestion de l'entreprise";
 }
 
@@ -123,6 +123,7 @@ export function Layout() {
     { to: "/juridique", text: "Contrats & assurances", show: can(me.grants, "legal.contract.read", siteId) || can(me.grants, "legal.insurance.read", siteId) },
     { to: "/couts", text: "Coût complet", show: can(me.grants, "cost.vehicle.read") },
     { to: "/cockpits", text: "Cockpits", show: can(me.grants, "supervision.cockpit.read") },
+    { to: "/rapports", text: "Rapports", show: can(me.grants, "supervision.report.read") },
     { to: "/indicateurs", text: "Indicateurs", show: can(me.grants, "dispatch.indicators.read") },
     { to: "/qualite-donnees", text: "Qualité des données", show: can(me.grants, "supervision.quality.read") },
     { to: "/administration", text: "Administration", show: canAdminister(me.grants) },
@@ -142,7 +143,7 @@ export function Layout() {
     if (to.startsWith("/carburant")) return "fuel";
     if (to.startsWith("/hse")) return "shield";
     if (to.startsWith("/pesees") || to.startsWith("/mine")) return "scale";
-    if (to.startsWith("/cockpits") || to.startsWith("/indicateurs") || to.startsWith("/couts")) return "chart";
+    if (to.startsWith("/cockpits") || to.startsWith("/rapports") || to.startsWith("/indicateurs") || to.startsWith("/couts")) return "chart";
     if (to.startsWith("/iot")) return "wheel";
     if (to.startsWith("/juridique") || to.startsWith("/factures")) return "document";
     if (to.startsWith("/abonnement")) return "card";
