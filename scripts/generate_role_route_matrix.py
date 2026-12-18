@@ -392,6 +392,8 @@ DETAIL_ROUTE_PERMISSIONS: dict[str, list[str]] = {
     "/pneus/:tyreId": ["maintenance.tyre.read"],
     # Sans entrée de menu (Layout.tsx hors du lot 17) : lien depuis le tableau de bord.
     "/objectifs-sites": ["site.objective.read"],
+    # Sans entrée de menu (Layout.tsx hors du lot P9-23) : tuile de l'accueil.
+    "/cockpits": ["supervision.cockpit.read"],
     "/mon-compte/securite": [],  # page personnelle : tout compte authentifié (aucune permission)
     "/mon-compte/sessions": ["identity.session.revoke_own"],  # révocation volontaire des sessions
     "*": [],  # 404 UI : toute session authentifiée (garde Protected)

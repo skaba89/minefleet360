@@ -24,6 +24,7 @@ from app.billing.router import (
 from app.billing.router import (
     router as billing_plans_router,
 )
+from app.cockpits.router import router as cockpits_router
 from app.control_tower.router import router as control_tower_router
 from app.core.clock import Clock, SystemClock
 from app.core.config import get_settings
@@ -217,6 +218,7 @@ def create_app(clock: Clock | None = None, email_sender: EmailSender | None = No
         hse_inspections_router,
         control_tower_router,
         site_objectives_router,
+        cockpits_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
     return app

@@ -177,6 +177,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cockpits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Cockpit
+         * @description Cartes du cockpit choisi, lues dans les modules d'origine, avec source et définition de chacune.
+         */
+        get: operations["read_cockpit_api_v1_cockpits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contract-tariffs": {
         parameters: {
             query?: never;
@@ -5722,6 +5742,42 @@ export interface components {
             /** To Month */
             to_month: string;
         };
+        /** CardOut */
+        CardOut: {
+            /** Code */
+            code: string;
+            /** Comparable */
+            comparable: boolean;
+            /** Definition */
+            definition: string;
+            /** Detail */
+            detail: string;
+            /** Digits */
+            digits: number;
+            /** Link */
+            link: string;
+            /** Module */
+            module: string;
+            objective?: components["schemas"]["IndicatorEvaluation"] | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "PERIOD" | "ROLLING" | "INSTANT" | "NONE";
+            /** Source */
+            source: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OK" | "PARTIAL" | "NO_DATA" | "METHOD_NOT_VALIDATED";
+            /** Title */
+            title: string;
+            /** Unit */
+            unit: string | null;
+            /** Value */
+            value: string | null;
+        };
         /** CategoryDocumentsIn */
         CategoryDocumentsIn: {
             /** Doc Types */
@@ -5755,6 +5811,48 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /** CockpitOut */
+        CockpitOut: {
+            /** Available */
+            available: components["schemas"]["CockpitSummary"][];
+            /** Cards */
+            cards: components["schemas"]["CardOut"][];
+            /** Cockpit */
+            cockpit: ("DIRECTION" | "FINANCE" | "OPERATIONS" | "MAINTENANCE" | "DISPATCH" | "HSE" | "FUEL") | null;
+            /** Hidden Cards */
+            hidden_cards: number;
+            /**
+             * Objectives
+             * @enum {string}
+             */
+            objectives: "AVAILABLE" | "SITE_REQUIRED" | "NOT_AUTHORIZED";
+            /** Period Days */
+            period_days: number;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /** Site Id */
+            site_id: string | null;
+            /** Title */
+            title: string | null;
+        };
+        /** CockpitSummary */
+        CockpitSummary: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "DIRECTION" | "FINANCE" | "OPERATIONS" | "MAINTENANCE" | "DISPATCH" | "HSE" | "FUEL";
+            /** Title */
+            title: string;
         };
         /** CompareItem */
         CompareItem: {
@@ -15144,6 +15242,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_cockpit_api_v1_cockpits_get: {
+        parameters: {
+            query?: {
+                /** @description Cockpit ; par défaut le premier proposé. */
+                cockpit?: ("DIRECTION" | "FINANCE" | "OPERATIONS" | "MAINTENANCE" | "DISPATCH" | "HSE" | "FUEL") | null;
+                site_id?: string | null;
+                /** @description Durée de la période : 7, 30 ou 90 jours. */
+                period_days?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CockpitOut"];
                 };
             };
             /** @description Validation Error */

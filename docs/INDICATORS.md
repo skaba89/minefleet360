@@ -47,6 +47,9 @@ La qualité des données contrôle l'état présent : elle n'est pas comparée i
 comparaison ([DATA_QUALITY.md](DATA_QUALITY.md)). Les mois, trimestres et années civils, de
 durées inégales, ne sont pas proposés. Les données sont arrêtées aux cinq dernières minutes rondes.
 
+**Cockpits par rôle** (P9-23) : mêmes routes, regroupées par rôle, avec source et définition par carte
+([COCKPITS.md](COCKPITS.md)).
+
 **Objectifs par site** (lot 17) : saisis par un responsable, jamais proposés ; avec un site choisi, chaque tuile donne
 la cible et l'écart, ou « Objectif non défini », sans jugement ([OBJECTIFS_SITES.md](OBJECTIFS_SITES.md)).
 

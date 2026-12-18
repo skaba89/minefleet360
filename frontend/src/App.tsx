@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { OfflineNotice } from "./components/Connectivity";
 import { AdminIndex, AdminLayout, AuditAdminPage, SitesAdminPage, UsersAdminPage } from "./pages/AdminPages";
 import { AssignmentsPage } from "./pages/AssignmentsPage";
+import { CockpitsPage } from "./pages/CockpitsPage";
 import { ControlTowerPage } from "./pages/ControlTowerPage";
 import { DataQualityPage } from "./pages/DataQualityPage";
 import { SiteObjectivesPage } from "./pages/SiteObjectivesPage";
@@ -85,6 +86,7 @@ export function App() {
           <Route path="plateforme/nouvelle-societe" element={<PlatformCreateTenantPage />} />
           <Route path="plateforme/etat" element={<PlatformHealthPage />} />
           <Route path="tour-de-controle" element={<ControlTowerPage />} />
+          <Route path="cockpits" element={<CockpitsPage />} />
           <Route path="vehicules" element={<VehiclesPage />} />
           <Route path="flotte-gps" element={<LiveFleetPage />} />
           <Route path="flotte-gps/zones" element={<GeofencesPage />} />
