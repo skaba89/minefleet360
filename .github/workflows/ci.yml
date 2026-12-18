@@ -272,8 +272,10 @@ jobs:
         env:
           MF_ENV: test
           MF_APP_PASSWORD: contract-check-only
-          MF_JWT_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: |
+          # Secret jetable tiré à chaque exécution (l'export du schéma n'émet aucun jeton) : aucune valeur fixe dans le dépôt.
+          MF_JWT_SECRET="$(openssl rand -hex 32)"
+          export MF_JWT_SECRET
           python -m pip install -e ../backend
           python ../scripts/export_openapi.py --output "${RUNNER_TEMP}/minefleet-openapi.json"
           npx openapi-typescript "${RUNNER_TEMP}/minefleet-openapi.json" -o src/api/schema.d.ts
