@@ -6,8 +6,8 @@ que les révisions du 17 novembre et du 14 décembre : seules comptent les preuv
 pour une capacité non exercée sur le terrain, le matériel, un audit indépendant ou une validation juridique ou
 commerciale.
 
-**Score officiel : 86/100, inchangé.** Le recalcul ci-dessous donne **89/100**. C'est une **proposition** : seul le
-propriétaire la rend officielle. Verdict inchangé dans tous les cas : **NO-GO commercial, GO conditionnel pilote
+**Score officiel : 89/100**, validé par le propriétaire le 18 décembre 2026 (« oui »), contre 86/100 depuis le
+17 novembre. Verdict inchangé dans tous les cas : **NO-GO commercial, GO conditionnel pilote
 fermé**.
 
 ## 1. Réconciliation des chantiers de la phase 9
@@ -23,7 +23,7 @@ fermé**.
 
 ## 2. Recalcul sur la grille imposée
 
-| Axe | Poids | Officiel (17-11) | Proposé | Preuve nouvelle depuis le 17 novembre |
+| Axe | Poids | Ancien (17-11) | Officiel (18-12) | Preuve nouvelle depuis le 17 novembre |
 |---|---:|---:|---:|---|
 | Sécurité et isolation | 20 | 17 | 17 | isolation croisée **sur la recette réelle** : 164 lectures, 0 fuite (`docs/audit/preuves/staging/RELEASE_STAGING_2026-12-16_0c144291.md`, ligne G) ; contrôles P9-25, vues `security_invoker` vérifiées (#1063). Toujours **aucun audit de sécurité indépendant** : pas de point, par cohérence avec le 17-11 |
 | Fiabilité et résilience | 20 | 15 | **16** | restauration depuis le **coffre externe réel** (Backblaze B2) le 16-12, clé récupérée et dump vérifié **hors hôte par le propriétaire**, 14 contrôles et 3 incidents conformes, RTO 23,2 s, RPO structurel 24 h (`docs/ops/DR_CAMPAGNE_R1_2026-12-16.md`) ; E3 et E4 corrigés ; remise en service sur hôte neuf exercée en CI (#1067, 15,6 s). Non compté : second hôte physique, E5 |
@@ -31,7 +31,7 @@ fermé**.
 | UX/UI et offline | 15 | 14 | 14 | thème sombre (25 paires ≥ 4,5:1), galerie 61 routes × 5 largeurs. **Essai iPhone non concluant le 18-12**, Android réel sur un seul appareil, défaut intermittent de session à la réouverture : pas de point |
 | Exploitation DevOps/SRE | 15 | 14 | **15** | alertes **éprouvées sur la recette** : incident simulé, `ALERT` puis `RECOVERED` reçus par le propriétaire (16-12, `RELEASE_STAGING_2026-12-16_0c144291.md` et campagne R1 §3 n° 13) ; 2 mises à jour de recette par images signées avec sauvegarde et contrôles (16-12, 18-12). Non compté : charge sur la recette, sondes P9-28 non activées, disque à 79 % |
 | Commercialisation SaaS | 10 | 8 | 8 | tarifs, contrat, SLA et revue juridique absents |
-| **Total** | **100** | **86** | **89** | proposition, non officielle |
+| **Total** | **100** | **86** | **89** | officiel depuis le 18-12 (validation du propriétaire) |
 
 ## 3. Objectifs 90, 95 et 99 : non atteints
 

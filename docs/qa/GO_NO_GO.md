@@ -64,8 +64,8 @@ Le statut pourra évoluer vers **GO pilote** à l'issue des preuves ci-dessus, e
 
 ## Score de maturité
 
-**Recalcul P9-30 du 18 décembre 2026 (base `main@7018ade6`) : 89/100 proposé, 86/100 officiel inchangé** tant que le
-propriétaire ne l'a pas validé. Points proposés, tous sur preuves datées : +1 fiabilité (restauration depuis le coffre
+**Révision P9-30 du 18 décembre 2026 (base `main@7018ade6`) : 89/100 officiel** (86 → 89), validé par le
+propriétaire le 18 décembre 2026. Points ajoutés, tous sur preuves datées : +1 fiabilité (restauration depuis le coffre
 B2 réel et clé vérifiée hors hôte, 16-12), +1 métier (cockpits, rapports réconciliés, analyses carburant et GPS,
 dispatching explicable, data marts), +1 exploitation (alertes reçues sur incident simulé en recette, 16-12). Aucun
 point pour la sécurité (pas d'audit indépendant), l'offline (iPhone non concluant, Android sur un seul appareil) ni le
