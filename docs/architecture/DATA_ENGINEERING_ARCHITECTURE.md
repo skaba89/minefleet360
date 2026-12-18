@@ -286,6 +286,7 @@ flowchart LR
 | Historique du site d'un engin | ABSENT | Aucune table trouvée. Conséquence documentée : coût et fiabilité suivent le **site actuel** de l'engin (`INDICATORS.md`, « Différences voulues »). Chemin de changement de site d'un engin : NON VÉRIFIÉ. |
 | Versionnement des référentiels (type SCD2) | ABSENT | `row_version` sert la concurrence optimiste, pas l'historique. Exceptions : révisions du réseau minier (`mining_route_revision`), tarifs et budgets en ajout seul. |
 | Purge GPS | PARTIEL | `minefleet purge-gps [--days N] [--apply]` (`app/cli.py::purge_gps`) appelle `app.purge_gps_positions` (0056). **Aucun timer** ne la lance (`infra/deploy/systemd/` : 5 timers, aucun pour la purge). La fonction supprime tous les tenants en une seule transaction, après `ALTER TABLE … NO FORCE ROW LEVEL SECURITY` (verrou exclusif sur la table pendant la purge) ; aucune écriture dans `audit_event` trouvée. Durée de 180 jours non approuvée. |
+| Purge GPS et quarantaine (P11-12) | PARTIEL | Migration `0117` : purge réelle seulement avec `--days` et `--approval` (référence vérifiée aussi en base, `MF003`), société par société, exceptions alerte GPS / incident HSE ouverts appliquées, trace `audit_event` par société et plateforme ; quarantaine purgeable (`DISCARDED` seulement, `--target quarantine`). Toujours **aucun timer** et **aucune durée approuvée**. Détail : `DATA_QUALITY.md`, « Conservation et purges ». |
 | Purge quarantaine, alertes, mesures TPMS, clés de rejeu | ABSENT | Voir `DATA_CATALOG.md`. Simulation en lecture seule disponible : `minefleet retention-simulate` (`app/governance/retention.py`, `tests/test_retention_simulation.py`). |
 | Partitions d'audit | PARTIEL | `minefleet audit ensure-partitions` (rôle propriétaire, réutilise `app.ensure_audit_partitions` de 0004) et `minefleet audit check-partitions` (lecture seule : partition par défaut vide, couverture ≥ M mois) ; unités `minefleet-audit-partitions.{service,timer}` mensuelles fournies **non activées** (`docs/ops/RUNBOOK_RESILIENCE.md` §8). Reste : activation sur serveur, procédure de redistribution de la partition par défaut (DB-03). |
 
@@ -565,7 +566,8 @@ l'émetteur. Procédure :
 
 ### 8.2 Les deux `xfail` de `tests/test_retention_simulation.py`
 
-Analyse seule : ils sont **gardés tels quels** (stricts), ce lot ne les retire pas.
+**Mise à jour P11-12** : les deux défauts sont corrigés par la migration `0117` et les deux `xfail` sont retirés
+(les tests passent) ; voir `DATA_QUALITY.md`, section « Conservation et purges ». Analyse d'origine (P9-08) :
 
 | Test | Cause | Recommandation |
 |---|---|---|
