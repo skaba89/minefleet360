@@ -113,11 +113,45 @@ passerelle pour la séance (activation soumise à l'accord du propriétaire).
 - Si `demo live-feed` s'arrête : les camions passent en « Signal ancien » après quelques minutes ; le relancer
   (aucun effet sur les données chargées). Une alerte ouverte se referme dès que le camion repasse sous la limite.
 
+## Parcours sans GPS physique (P9-04)
+
+Aucun traceur ni boîtier GPS réel n'est raccordé (registre FINAL99, P9-16 BLOQUÉ). Toutes les positions montrées
+viennent de `demo live-feed`, qui rejoue des trajets fictifs : le dire oralement dès l'étape 6.
+
+- Formulation à employer : « positions simulées pour la démonstration ; le raccordement de traceurs réels fait
+  l'objet d'une qualification à venir ». Ne jamais dire « en temps réel depuis les camions ».
+- Si `demo live-feed` ne peut pas être relancé : rester sur la dernière position connue (étape 24, message
+  « hors connexion : dernière position connue, non actualisée ») puis passer aux captures de répétition. Ne pas
+  saisir de position à la main.
+- Ne montrer ni vitesse ni alerte comme mesurée sur un engin réel ; la limite de 40 km/h est une valeur fictive.
+
+## Hors candidat : ne pas montrer le 22
+
+Le candidat reste `0c144291`. Les travaux fusionnés après lui sur `main` (phase 9, #1044 à #1058 : thème sombre
+complet, cockpits par rôle, classement du dispatching, analyses carburant, qualité des données industrielle,
+GPS intelligent, journal d'ingestion, correctif hors ligne iPhone) **ne sont pas dans l'instance de présentation**.
+Ils tournent seulement sur la recette (`3965c691` depuis le 18-12, sans les fusions plus récentes).
+
+- Ne pas annoncer ces fonctions comme disponibles dans la démonstration ; on peut les citer comme « en cours de
+  qualification ».
+- **Hors ligne sur iPhone : ne pas faire de démonstration.** L'essai physique du 17-18 décembre n'a pas abouti
+  (saisie restée sur l'appareil, puis aucune saisie reçue) ; la cause n'est pas établie (registre, P9-02).
+- Toute intégration d'un de ces travaux dans le candidat demande l'accord du propriétaire **avant le gel du 19**.
+
+## Calendrier de sécurisation
+
+| Date | Action | Condition |
+|---|---|---|
+| 19-12 | Gel du candidat `0c144291` | aucun changement ensuite sans défaut bloquant + accord |
+| 20-12 | Répétition 1 sur l'instance actuelle (`00d2534d`) : 24 étapes, chronométrées | relever tout écart dans ce guide |
+| 21-12 | Sauvegarde, mise à jour de l'instance vers `0c144291` (accord du 16-12), `demo verify` 41/41, répétition générale, captures de secours | si `demo verify` échoue : retour au repli `00d2534d` |
+| 22-12 | Présentation ; `demo live-feed` lancé 30 min avant | parcours sans IA, positions présentées comme simulées |
+
 ## Retour à un candidat stable
 
 1. Arrêter `demo live-feed`.
-2. Revenir au code candidat (ci-dessous), migrations `alembic upgrade head` (tête 0110, aucune migration dans ce
-   lot).
+2. Revenir au code candidat (ci-dessous), migrations `alembic upgrade head` (tête **0112** pour `0c144291`,
+   relevée dans le manifeste signé du 16 décembre ; la mention « 0110 » d'une version antérieure de ce guide était périmée).
 3. Recréer la base dédiée, `minefleet create-platform-admin`, `minefleet demo seed --profile small --seed 42`
    (4 à 8 minutes mesurées le 15 décembre), `minefleet seed-fictif`, `minefleet seed-fictif-galerie`, puis
    `minefleet demo verify` : 41/41 attendu.
