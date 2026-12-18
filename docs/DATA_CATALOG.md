@@ -2,7 +2,7 @@
 
 > Généré par `scripts/gen_data_catalog.py` (base et `docs/data_catalog.yaml`). Ne pas modifier.
 
-122 tables : 114 isolées par société (RLS forcée), 8 communes, 41 protégées contre la modification par un trigger.
+125 tables : 117 isolées par société (RLS forcée), 8 communes, 44 protégées contre la modification par un trigger.
 
 Ce classement est technique. Il ne vaut pas avis juridique : la revue par un juriste reste à faire.
 
@@ -12,6 +12,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 - Positions GPS en quarantaine (`fleet_gps_quarantined_position`) et positions des alertes (`gps_alert`) : **aucune purge**. Elles survivent à la purge des positions.
 - Comptes et conducteurs : une colonne `anonymized_at` existe, mais **aucune fonction ne l'alimente** : rien n'est anonymisé aujourd'hui.
 - Journal d'ingestion machine (`ingestion_journal`) : **aucune purge**, ajout seul (trigger) ; ni coordonnées ni corps de message, seulement identifiants, horodatages, issue, motif et empreinte. Il survit à la purge des positions.
+- Anomalies de qualité suivies (`data_quality_anomaly`, `data_quality_anomaly_event`) et réglages des seuils (`data_quality_threshold`) : **aucune purge**, ajout seul (trigger). Motifs et commentaires en texte libre.
 - Journal d'audit, adresses IP comprises : aucune purge ; la modification est bloquée par conception.
 - Autres tables : aucune purge automatique. Les durées restent à fixer avec un juriste.
 
@@ -43,6 +44,8 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 - `billing_invoice` : `void_reason`, `notes`
 - `contract_tariff` : `note`
 - `cost_budget` : `note`
+- `data_quality_anomaly_event` : `comment`
+- `data_quality_threshold` : `reason`
 - `driver` : `external_company_name`, `unavailability_reason`
 - `driver_license` : `status_note`
 - `driver_qualification` : `restrictions`
@@ -300,8 +303,11 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 
 | Table | Isolée | Modification bloquée par trigger | Liens vers une personne |
 |---|---|---|---|
+| `data_quality_anomaly` | oui | oui | `detected_by` |
+| `data_quality_anomaly_event` | oui | oui | `assignee_user_id`, `actor_user_id` |
 | `data_quality_result` | oui | oui | — |
 | `data_quality_run` | oui | oui | `requested_by` |
+| `data_quality_threshold` | oui | oui | `set_by` |
 | `ingestion_journal` | oui | oui | — |
 
 ### Objectifs par site

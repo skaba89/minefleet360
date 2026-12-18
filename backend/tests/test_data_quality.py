@@ -17,6 +17,13 @@ from tests.test_weighing import _weighbridge, _weighed
 
 URL = f"{API}/data-quality/report"
 ALL = {check.code for check in CHECKS}
+# Modules que l'administrateur de société ne lit pas : pesées, missions, affectations (ordre de CHECKS).
+NOT_READ_BY_ADMIN = [
+    "WEIGHING_ENTERED_MANUALLY",
+    "ROTATION_COMPLETED_WITHOUT_WEIGHING",
+    "MISSION_COMPLETED_WITHOUT_ROTATION",
+    "GPS_WITHOUT_ASSIGNMENT",
+]
 
 
 def _report(client: TestClient, headers: dict[str, str], **params: object) -> dict:  # type: ignore[type-arg]
@@ -64,8 +71,9 @@ def _reading(client: TestClient, headers: dict[str, str], vehicle: str, value: i
 def test_empty_company_is_reported_as_no_data_not_as_clear(client: TestClient, api: Api) -> None:
     report = _report(client, api.tenant().admin.headers)
     assert {check["status"] for check in report["checks"]} == {"NO_DATA"}
-    # L'administrateur ne lit pas les pesées : le contrôle est annoncé non exécuté, pas conforme.
-    assert report["not_authorized"] == ["WEIGHING_ENTERED_MANUALLY"]
+    # L'administrateur ne lit ni les pesées, ni les missions, ni les affectations : contrôles annoncés non
+    # exécutés, pas conformes.
+    assert report["not_authorized"] == NOT_READ_BY_ADMIN
     assert {check["code"] for check in report["checks"]} | set(report["not_authorized"]) == ALL
 
 

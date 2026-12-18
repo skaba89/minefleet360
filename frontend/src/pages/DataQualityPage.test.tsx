@@ -19,7 +19,7 @@ vi.mock("../api/client", async (original) => ({
 
 const check = (extra: Partial<QualityCheck>): QualityCheck => ({
   code: "VEHICLE_WITHOUT_RATED_PAYLOAD", domain: "FLEET", period_bound: false, examined: 10, to_review: 0,
-  status: "CLEAR", examples: [], ...extra,
+  status: "CLEAR", examples: [], parameters: [], ...extra,
 });
 const reply = (checks: QualityCheck[], not_authorized: QualityReport["not_authorized"] = []) =>
   vi.mocked(read).mockResolvedValue({

@@ -280,9 +280,11 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `billing.subscription.read` | 2a | `GET /tenant/subscription` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
 | `billing.invoice.manage` | 2a | `POST /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices`<br>`GET /platform/tenants/{tenant_id}/invoices/{invoice_id}`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/issue`<br>`POST /platform/tenants/{tenant_id}/invoices/{invoice_id}/void` | `PLATFORM_ADMIN` |
 | `billing.invoice.read` | 2a | `GET /tenant/invoices`<br>`GET /tenant/invoices/{invoice_id}` | `AUDITOR`, `DIRECTION`, `FINANCE`, `TENANT_ADMIN` |
-| `supervision.quality.read` | 2a | `GET /data-quality/report`<br>`GET /data-quality/summary`<br>`GET /data-quality/history`<br>`GET /data-quality/history/compare`<br>`GET /data-quality/history/trend` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `supervision.quality.read` | 2a | `GET /data-quality/report`<br>`GET /data-quality/summary`<br>`GET /data-quality/history`<br>`GET /data-quality/history/compare`<br>`GET /data-quality/history/trend`<br>`GET /data-quality/thresholds`<br>`GET /data-quality/anomalies`<br>`GET /data-quality/anomalies/{data_quality_anomaly_id}` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `supervision.quality.run` | 2a | `POST /data-quality/runs` | `OPS_MANAGER`, `TENANT_ADMIN` |
-| `supervision.quality.export` | 2a | `GET /data-quality/history/export` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `supervision.quality.export` | 2a | `GET /data-quality/history/export`<br>`GET /data-quality/anomalies/export` | `AUDITOR`, `DIRECTION`, `OPS_MANAGER`, `TENANT_ADMIN` |
+| `supervision.quality.manage` | 2a | `POST /data-quality/anomalies/scan`<br>`GET /data-quality/anomalies/{data_quality_anomaly_id}/assignees`<br>`POST /data-quality/anomalies/{data_quality_anomaly_id}/transitions`<br>`POST /data-quality/anomalies/{data_quality_anomaly_id}/assignments` | `OPS_MANAGER`, `TENANT_ADMIN` |
+| `supervision.quality.configure` | 2a | `POST /data-quality/thresholds` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `site.objective.read` | 2a | `GET /sites/{site_id}/objectives`<br>`GET /sites/{site_id}/objectives/evaluation` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `site.objective.manage` | 2a | `POST /sites/{site_id}/objectives` | `OPS_MANAGER`, `TENANT_ADMIN` |
 | `iot.registry.read` | 2a | `GET /iot/manufacturers`<br>`GET /iot/gateways`<br>`GET /iot/sensors`<br>`GET /iot/wheel-bindings`<br>`GET /iot/sensors/{sensor_id}/history`<br>`GET /iot/sensors/{sensor_id}/reviews`<br>`GET /iot/sensors/{sensor_id}/review-decisions`<br>`GET /iot/sensors/{sensor_id}/review-states` | `AUDITOR`, `DIRECTION`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
@@ -298,9 +300,9 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 83 | 178 |
-| `DIRECTION` | 50 | 134 |
-| `OPS_MANAGER` | 104 | 241 |
+| `TENANT_ADMIN` | 85 | 187 |
+| `DIRECTION` | 50 | 138 |
+| `OPS_MANAGER` | 106 | 250 |
 | `DISPATCHER` | 41 | 100 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
@@ -310,7 +312,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `FUEL_MANAGER` | 30 | 73 |
 | `HSE` | 41 | 106 |
 | `FINANCE` | 34 | 78 |
-| `AUDITOR` | 50 | 136 |
+| `AUDITOR` | 50 | 140 |
 
 ## 6. Anomalies détectées mécaniquement
 

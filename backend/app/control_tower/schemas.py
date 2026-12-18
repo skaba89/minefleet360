@@ -24,8 +24,11 @@ SignalSource = Literal[
     "DRIVER_LICENSE",
     "DRIVER_QUALIFICATION",
     "HSE_INSPECTION",
+    "DATA_QUALITY_ANOMALY",
 ]
-SignalCategory = Literal["GEOLOCATION", "WHEEL", "FUEL", "MAINTENANCE", "HSE", "DOCUMENT", "DRIVER"]
+SignalCategory = Literal[
+    "GEOLOCATION", "WHEEL", "FUEL", "MAINTENANCE", "HSE", "DOCUMENT", "DRIVER", "DATA_QUALITY"
+]
 # Aucune valeur « alarme certifiée » : rien dans la plateforme ne l'est aujourd'hui.
 SignalNature = Literal[
     "STATISTICAL_OBSERVATION",  # valeur calculée comparée à un seuil ou une tolérance

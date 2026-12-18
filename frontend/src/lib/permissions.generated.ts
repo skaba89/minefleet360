@@ -2025,6 +2025,14 @@ export const GRANTS = {
       "SITE"
     ]
   },
+  "supervision.quality.configure": {
+    "OPS_MANAGER": [
+      "TENANT"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
   "supervision.quality.export": {
     "AUDITOR": [
       "TENANT"
@@ -2032,6 +2040,15 @@ export const GRANTS = {
     "DIRECTION": [
       "TENANT"
     ],
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
+  "supervision.quality.manage": {
     "OPS_MANAGER": [
       "TENANT",
       "SITE"

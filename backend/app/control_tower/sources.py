@@ -15,6 +15,7 @@ from sqlalchemy import (
     ColumnElement,
     Date,
     DateTime,
+    Integer,
     Interval,
     Numeric,
     Select,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     cast,
     column,
     exists,
+    false,
     func,
     literal,
     null,
@@ -38,6 +40,7 @@ from sqlalchemy.orm import aliased
 from app.authz.dependencies import Authorized
 from app.authz.principal import PermissionScope, evaluate
 from app.control_tower.schemas import SignalCategory, SignalNature, SignalSource
+from app.data_quality.service import CHECKS as DATA_QUALITY_CHECKS
 from app.fleet.gps_alert_models import GpsAlert
 from app.fleet.gps_models import FleetGpsPosition, FleetGpsQuarantinedPosition
 from app.fleet.models import Vehicle, VehicleDocument
@@ -310,6 +313,70 @@ def _fuel_anomaly(auth: Authorized, scope: PermissionScope) -> Select[Any]:
             and_(FuelPump.tenant_id == case_row.tenant_id, FuelPump.fuel_pump_id == case_row.fuel_pump_id),
         )
         .where(case_row.tenant_id == auth.tenant_id, within(scope, case_row.site_id), status != "CLOSED")
+    )
+
+
+_DQ_ANOMALY = table(
+    "data_quality_anomaly",
+    column("data_quality_anomaly_id", _UUID),
+    column("tenant_id", _UUID),
+    column("site_id", _UUID),
+    column("check_code", String),
+    column("reference", String),
+    column("detected_at", DateTime(timezone=True)),
+)
+_DQ_EVENT = table(
+    "data_quality_anomaly_event",
+    column("tenant_id", _UUID),
+    column("data_quality_anomaly_id", _UUID),
+    column("seq", Integer),
+    column("status", String),
+    column("assignee_user_id", _UUID),
+)
+
+
+def _data_quality(auth: Authorized, scope: PermissionScope) -> Select[Any]:
+    """Anomalies de qualité suivies non closes (P9-08), avec la règle de lecture du module qualité : le
+    compte lit aussi le module du contrôle sur le site de l'anomalie (`data_quality.anomalies`)."""
+    anomaly, event = _DQ_ANOMALY, _DQ_EVENT
+    latest = (
+        select(event.c.seq, event.c.status, event.c.assignee_user_id)
+        .where(
+            event.c.tenant_id == anomaly.c.tenant_id,
+            event.c.data_quality_anomaly_id == anomaly.c.data_quality_anomaly_id,
+        )
+        .order_by(event.c.seq.desc())
+        .limit(1)
+        .lateral("latest")
+    )
+    readable = []
+    for check in DATA_QUALITY_CHECKS:
+        module = evaluate(auth.principal, check.permission)
+        if module is None:
+            continue
+        sites = within(module, anomaly.c.site_id)
+        readable.append(and_(anomaly.c.check_code == check.code, sites))
+    return (
+        _signal(
+            "DATA_QUALITY_ANOMALY",
+            signal_id=anomaly.c.data_quality_anomaly_id,
+            code=anomaly.c.check_code,
+            reference=anomaly.c.reference,
+            state=case((latest.c.status == "OPEN", "NEW"), else_="IN_PROGRESS"),
+            source_state=latest.c.status,
+            site_id=anomaly.c.site_id,
+            responsible_status=case((latest.c.assignee_user_id.is_(None), "UNASSIGNED"), else_="ASSIGNED"),
+            responsible_id=latest.c.assignee_user_id,
+            occurred_at=anomaly.c.detected_at,
+        )
+        .select_from(anomaly)
+        .join(latest, true())
+        .where(
+            anomaly.c.tenant_id == auth.tenant_id,
+            within(scope, anomaly.c.site_id),
+            latest.c.status.in_(("OPEN", "IN_PROGRESS")),
+            or_(false(), *readable),
+        )
     )
 
 
@@ -960,6 +1027,15 @@ SOURCES: tuple[SourceSpec, ...] = (
         "hse.inspection.read",
         "/hse/inspections/{id}",
         _hse_inspection,
+    ),
+    # Constat calculé par une règle déterministe sur les données (P9-08), pris en charge dans l'écran qualité.
+    SourceSpec(
+        "DATA_QUALITY_ANOMALY",
+        "DATA_QUALITY",
+        "STATISTICAL_OBSERVATION",
+        "supervision.quality.read",
+        "/qualite-donnees",
+        _data_quality,
     ),
 )
 BY_SOURCE: dict[str, SourceSpec] = {spec.source: spec for spec in SOURCES}

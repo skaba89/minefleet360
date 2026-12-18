@@ -26,7 +26,7 @@ from app.core.tenancy import set_tenant_context
 from app.data_quality import export, history, service
 from app.fleet.gps_models import FleetGpsPosition
 from tests.conftest import API, Api, TenantFixture
-from tests.test_data_quality import _vehicle
+from tests.test_data_quality import NOT_READ_BY_ADMIN, _vehicle
 from tests.test_iot_registry import rejected
 from tests.test_iot_review_decision_migration_0106 import _alembic_config
 
@@ -121,7 +121,9 @@ def test_empty_company_is_never_recorded_as_conforme(client: TestClient, api: Ap
     # L'administrateur ne lit pas les pesées : NON_AUTORISE, jamais mesuré ni conforme.
     weighing = results["WEIGHING_ENTERED_MANUALLY"]
     assert (weighing["state"], weighing["examined"], weighing["anomalies"]) == ("NON_AUTORISE", None, None)
-    others = [r for code, r in results.items() if code != "WEIGHING_ENTERED_MANUALLY"]
+    for code in NOT_READ_BY_ADMIN:
+        assert (results[code]["state"], results[code]["examined"]) == ("NON_AUTORISE", None)
+    others = [r for code, r in results.items() if code not in NOT_READ_BY_ADMIN]
     assert {(r["state"], r["examined"], r["anomalies"]) for r in others} == {("DONNEES_INSUFFISANTES", 0, 0)}
     assert all(r["version"] == 1 and r["data_source"] for r in others)
     assert "score" not in str(run).lower()

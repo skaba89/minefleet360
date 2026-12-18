@@ -110,6 +110,22 @@ SAMPLE_BODIES: dict[tuple[str, str], dict[str, object]] = {
     ("POST", "/fuel/anomaly-cases/{fuel_pump_anomaly_case_id}/assignments"): {
         "assignee_user_id": "00000000-0000-4000-8000-000000000013",
     },
+    # P9-08 : transitions sur une version périmée → 409 après l'autorisation, sans écriture.
+    ("POST", "/data-quality/anomalies/{data_quality_anomaly_id}/transitions"): {
+        "action": "START",
+        "version": 99,
+    },
+    ("POST", "/data-quality/anomalies/{data_quality_anomaly_id}/assignments"): {
+        "assignee_user_id": "00000000-0000-4000-8000-000000000014",
+        "version": 99,
+    },
+    ("POST", "/data-quality/anomalies/scan"): {"site_id": "00000000-0000-4000-8000-000000000015"},
+    ("POST", "/data-quality/thresholds"): {
+        "check_code": "GPS_WITHOUT_ASSIGNMENT",
+        "parameter_code": "tolerance_minutes",
+        "value": None,
+        "reason": "Tour RBAC sans effet",
+    },
     ("POST", "/vehicles/{vehicle_id}/gps/tracker"): {"device_id": "gps-test"},
     ("POST", "/drivers/{driver_id}/gps-account"): {"user_account_id": None},
     ("POST", "/me/gps/shares/{share_id}/positions"): {
@@ -568,6 +584,17 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         json={"start_reading_id": readings[0], "end_reading_id": readings[1]},
     )
     assert anomaly.status_code == 201, anomaly.text
+    # P9-08 : anomalie de qualité suivie sur S1 (PARC-001 n'a pas de charge utile), lue par tous les rôles
+    # de `supervision.quality.read` puisque son contrôle relève de `fleet.vehicle.read`.
+    scanned = client.post(
+        f"{API}/data-quality/anomalies/scan", headers=a.admin.headers, json={"site_id": str(a.sites["S1"])}
+    )
+    assert scanned.status_code == 200, scanned.text
+    dq_anomaly = client.get(
+        f"{API}/data-quality/anomalies",
+        headers=a.admin.headers,
+        params={"check_code": "VEHICLE_WITHOUT_RATED_PAYLOAD", "site_id": str(a.sites["S1"])},
+    ).json()["items"][0]["anomaly_id"]
     hse = next(p for p in personas if p.role == "HSE" and p.scope == "TENANT")
     incident = client.post(
         f"{API}/hse/incidents",
@@ -796,6 +823,7 @@ def world(api: Api, client: TestClient) -> Iterator[World]:
         "fuel_tank_id": uuid.UUID(fuel_tank.json()["fuel_tank_id"]),
         "fuel_pump_id": uuid.UUID(fuel_pump.json()["fuel_pump_id"]),
         "fuel_pump_anomaly_case_id": uuid.UUID(anomaly.json()["fuel_pump_anomaly_case_id"]),
+        "data_quality_anomaly_id": uuid.UUID(dq_anomaly),
         # Lot 1 SaaS : un plan de la plateforme, cible du GET /platform/saas-plans/{plan_id}.
         "plan_id": uuid.UUID(plan.json()["plan_id"]),
         # Cycle documentaire juridique : le contrat de la société A (liste des justificatifs).
@@ -1347,6 +1375,7 @@ WORLD_OBJECT_KEYS = frozenset(
         "fuel_tank_id",
         "fuel_pump_id",
         "fuel_pump_anomaly_case_id",
+        "data_quality_anomaly_id",
         "plan_id",
         "contract_id",
         "revision_id",

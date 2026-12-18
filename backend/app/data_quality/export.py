@@ -17,8 +17,8 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized
-from app.data_quality import history
-from app.data_quality.schemas import CheckCode, HistoryRow
+from app.data_quality import anomalies, history
+from app.data_quality.schemas import AnomalyStatus, CheckCode, HistoryRow, QualityAnomalyOut
 from app.data_quality.summary import LABELS
 
 MAX_ROWS = 5000
@@ -65,8 +65,8 @@ def cell(value: object) -> str:
     return '"' + raw.replace('"', '""') + '"'
 
 
-def to_csv(rows: list[list[object]]) -> str:
-    lines: list[list[object]] = [list(HEADER), *rows]
+def to_csv(rows: list[list[object]], header: list[str] | None = None) -> str:
+    lines: list[list[object]] = [list(header or HEADER), *rows]
     return "\ufeff" + "".join(";".join(cell(v) for v in line) + "\r\n" for line in lines)
 
 
@@ -144,3 +144,88 @@ def export(
         after={"rows": len(rows), "total": total, "truncated": truncated, "format": "csv", **filters},
     )
     return to_csv([_line(row, sites) for row in rows]), len(rows), truncated
+
+
+# --- Anomalies suivies (FINAL99 P9-08) ----------------------------------------------------------------
+# Pas de XLSX : aucune bibliothèque de tableur n'est dépendance du projet (décision « dépendance XLSX »
+# laissée
+# au propriétaire, docs/DATA_QUALITY.md). Ni nom ni compte : « Affectée » dit seulement oui ou non.
+
+ANOMALY_HEADER = [
+    "Anomalie",
+    "Périmètre",
+    "Contrôle",
+    "Libellé",
+    "Version de règle",
+    "Domaine",
+    "Référence",
+    "Donnée concernée",
+    "État",
+    "Affectée",
+    "Détectée le (UTC)",
+    "Dernier changement (UTC)",
+    "Début de période examinée (UTC)",
+    "Fin de période examinée (UTC)",
+    "Tables lues",
+    "Paramètres appliqués",
+]
+
+
+ORIGIN = {"VALEUR_DE_TRAVAIL": "valeur de travail", "SOCIETE": "société"}
+
+
+def _parameters(row: QualityAnomalyOut) -> str:
+    return " ; ".join(f"{p.code} = {p.value:g} {p.unit} ({ORIGIN[p.origin]})" for p in row.lineage.parameters)
+
+
+def _anomaly_line(row: QualityAnomalyOut, sites: dict[uuid.UUID, str]) -> list[object]:
+    return [
+        row.anomaly_id,
+        f"Site {sites.get(row.site_id, row.site_id)}",
+        row.lineage.check_code,
+        LABELS[row.lineage.check_code],
+        row.lineage.check_version,
+        row.lineage.domain,
+        row.reference,
+        row.entity_id,
+        row.status,
+        row.assignee is not None,
+        _iso(row.detected_at),
+        _iso(row.updated_at),
+        _iso(row.lineage.period_start),
+        _iso(row.lineage.period_end),
+        row.lineage.data_source,
+        _parameters(row),
+    ]
+
+
+def export_anomalies(
+    auth: Authorized,
+    *,
+    site_id: uuid.UUID | None,
+    check_code: CheckCode | None,
+    statuses: list[AnomalyStatus] | None,
+) -> tuple[str, int, bool]:
+    rows, total = anomalies.anomaly_rows(
+        auth, site_id=site_id, check_code=check_code, statuses=statuses, mine=False, limit=MAX_ROWS, offset=0
+    )
+    truncated = total > len(rows)
+    sites = _site_codes(auth, {row.site_id for row in rows})
+    record(
+        auth.db,
+        tenant_id=auth.tenant_id,
+        actor_user_id=auth.user_id,
+        action="data_quality.anomaly.export",
+        entity_type="data_quality_anomaly",
+        site_id=site_id,
+        after={
+            "rows": len(rows),
+            "total": total,
+            "truncated": truncated,
+            "format": "csv",
+            "site_id": str(site_id) if site_id else None,
+            "check_code": check_code,
+            "statuses": statuses,
+        },
+    )
+    return to_csv([_anomaly_line(row, sites) for row in rows], ANOMALY_HEADER), len(rows), truncated

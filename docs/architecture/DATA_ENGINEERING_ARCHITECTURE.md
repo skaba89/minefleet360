@@ -254,13 +254,14 @@ flowchart LR
 | Stock carburant | PRÉSENT (métier) | Inventaire physique : écart entre solde attendu et compté, mouvement correctif en ajout seul (`FUEL_INVENTORY.md`). Index de pompe contre sorties approuvées : dossiers d'anomalie (`fuel/anomalies.py`). |
 | Consommation | PRÉSENT (métier) | Examen de flotte `GET /fuel/consumption-review`, classement en ajout seul (`fuel_consumption_review`, 0109). |
 | Compteurs pour le préventif | PARTIEL | Contrat de provenance `maintenance/preventive_meter_reconciliation.py` : aucun cumul brut n'est promu sans approbation ; la vérification documentaire reste externe. |
-| Rotations terminées sans pesée, mission sans GPS, capteur muet | ABSENT | Pas de contrôle croisé entre domaines, hormis `WEIGHING_ENTERED_MANUALLY` et `GPS_CLOCK_SUSPECT` dans la qualité. |
+| Contrôles croisés entre domaines | PRÉSENT (P9-08) | Rotation terminée sans pesée, mission terminée sans rotation, carburant sur engin hors service, GPS hors affectation, traceur aux refus répétés (lu dans `ingestion_journal`) : `DATA_QUALITY.md`. |
+| Mission sans GPS, capteur TPMS muet, traceur actif sans position | ABSENT | Candidats de la tranche 3 non réalisés (§8). |
 
 ### 3.4 Lignage
 
 | Élément | État | Détail |
 |---|---|---|
-| Lignage des contrôles qualité | PRÉSENT | `data_quality_result.check_version` et `data_source` (tables lues), exportés. |
+| Lignage des contrôles qualité | PRÉSENT | `data_quality_result.check_version`, `data_source` (tables lues) et, depuis P9-08, `parameters` (valeurs appliquées et origine), exportés. Chaque anomalie suivie porte aussi règle en clair, version, tables, paramètres et période (`lineage`). |
 | Lignage des indicateurs | PARTIEL | Documentaire (`INDICATORS.md`, colonne « Code ») et vérifié par `test_indicator_consistency.py` ; aucune métadonnée de lignage stockée ni renvoyée par l'API. |
 | Provenance d'une ligne | PARTIEL | GPS : `source` (`TRACKER`/`PHONE`), `device_id`, `phone_share_id`. TPMS : `source_kind`. Pesée : `source` (`WEIGHBRIDGE`/`MANUAL_DEGRADED`) — saisie humaine dans les deux cas. Version de contrat et liaison/passerelle émettrice : dans `ingestion_journal` pour les flux machine (P9-05). |
 | Outil de lignage | ABSENT | Aucun, et aucun n'est recommandé (§5). |
@@ -535,3 +536,41 @@ l'émetteur. Procédure :
 3. Journal du GPS téléphone différé quand il sera activé (le statut par point existe déjà).
 4. Décision de conservation du journal, puis purge par lots et par société (tranche 4).
 5. Couche brute (tranche 6) : seule elle permettrait un rejeu côté serveur.
+
+## 8. Contrôles croisés et anomalies suivies (P9-08)
+
+### 8.1 Ce qui est fait (tranche 3, en partie)
+
+- Cinq contrôles croisés ajoutés à `app/data_quality/service.py`, dans le cadre existant (états, masquage par
+  module, historique, export) : voir `DATA_QUALITY.md`.
+- **Réconciliation avec le journal d'ingestion** (§7.5, point 2) : `GPS_TRACKER_REJECTIONS` lit `ingestion_journal`
+  (flux `GPS_TRACKER`) par traceur et par site sur la période et signale une part de refus et de quarantaine
+  supérieure au paramètre.
+- Paramètres de détection par société (`data_quality_threshold`, ajout seul), tous **valeurs de travail**.
+- Anomalies suivies : `data_quality_anomaly` et `data_quality_anomaly_event` (ajout seul), cycle, responsable,
+  lignage, export CSV, signal de la tour de contrôle.
+- Migration 0114 : RLS forcée et trigger d'ajout seul sur les trois tables ; aller-retour testé.
+- Aucun nouvel outil, aucune dépendance (ni dbt, ni file de messages, ni orchestrateur).
+
+### 8.2 Les deux `xfail` de `tests/test_retention_simulation.py`
+
+Analyse seule : ils sont **gardés tels quels** (stricts), ce lot ne les retire pas.
+
+| Test | Cause | Recommandation |
+|---|---|---|
+| `test_defect_gps_purge_function_writes_an_audit_trace` | `app.purge_gps_positions` (fonction propriétaire, toutes sociétés) supprime des positions sans écrire dans `audit_event` : une purge n'est pas tracée en base. La commande `minefleet purge-gps` affiche seulement le nombre de lignes sur la sortie standard, sans trace durable. | Garder. Le correctif est une migration qui fait écrire à la fonction un événement d'audit par société (nombre de lignes, borne), livrée avec la tranche 4 (purge planifiée). Le `xfail` strict passera alors en échec et devra être retiré dans la même PR : c'est son rôle. |
+| `test_defect_gps_quarantine_has_a_purge_path` | Aucune fonction ni route ne supprime `fleet_gps_quarantined_position` : la quarantaine n'est jamais purgée et survit à la purge des positions. | Garder. Le correctif dépend d'une **décision juridique** de durée de conservation (catalogue des données) ; le coder avant serait inventer une durée. |
+
+Ces deux `xfail` documentent des défauts réels et connus ; les supprimer masquerait le défaut, les transformer en
+`skip` empêcherait de voir leur correction.
+
+### 8.3 Suite proposée
+
+1. Contrôles candidats restants : traceur actif sans position sur la période ; capteur TPMS enregistré sans mesure ;
+   passerelle TPMS aux refus répétés (même modèle que `GPS_TRACKER_REJECTIONS`, flux `TPMS`) ; positions en
+   quarantaine en attente ; mission terminée sans position GPS.
+2. Ouverture planifiée des anomalies (commande d'exploitation), après mesure du coût sur des volumes réels.
+3. Route `GET /ingestion/reconciliation` et écran (§7.5, point 1).
+4. Notification des anomalies : nécessite un canal de notification non lié aux alertes GPS.
+5. Décisions du propriétaire : dépendance XLSX ; validation ou réglage des quatre valeurs de travail ; durée de
+   conservation des anomalies et réglages.

@@ -336,7 +336,11 @@ def test_summary_is_computed_without_gateway(client: TestClient, api: Api) -> No
     body = client.get(URL, headers=t.admin.headers).json()
     assert (body["source"], body["fallback"], body["model"]) == ("RULES", "DISABLED", None)
     assert "Engins sans charge utile renseignée : 1 à revoir sur 1." in body["text"]
-    assert "Contrôles non exécutés faute de droit : pesées saisies à la main." in body["text"]
+    # L'administrateur ne lit ni pesées, ni missions, ni affectations (contrôles croisés P9-08).
+    assert (
+        "Contrôles non exécutés faute de droit : pesées saisies à la main, rotations terminées sans pesée "
+        "valide, missions terminées sans rotation terminée, engins avec des positions GPS hors affectation."
+    ) in body["text"]
     driver = api.user(t, "DRIVER", "SITE", "S1")
     assert client.get(URL, headers=driver.headers).status_code == 403
 

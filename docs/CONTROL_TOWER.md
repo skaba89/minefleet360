@@ -25,6 +25,7 @@ signal renvoie.
 | `DRIVER_LICENSE` | `workforce.driver_license.read` | Échéance | permis échu d'un conducteur en poste, non renouvelé dans sa catégorie | aucune | non suivi | sans objet (matricule du conducteur) |
 | `DRIVER_QUALIFICATION` | `workforce.driver_qualification.read` | Échéance | habilitation échue d'un conducteur en poste, non reconduite | aucune | non suivi | sans objet (matricule du conducteur) |
 | `HSE_INSPECTION` | `hse.inspection.read` | État déclaré | inspection en échec critique **restée sans suite** (voir ci-dessous) | aucune | aucun désigné | si l'inspection porte sur un engin |
+| `DATA_QUALITY_ANOMALY` | `supervision.quality.read` **et** la lecture du module du contrôle | Observation statistique | anomalie de qualité suivie `OPEN` ou `IN_PROGRESS` (P9-08, `DATA_QUALITY.md`) | aucune | responsable désigné ; `UNASSIGNED` avant | non rattaché (la référence nomme la donnée) |
 
 **Conducteurs** : la tour n'affiche que le matricule, jamais le nom ni le numéro de permis. Le renouvellement suit la
 règle de l'écran des échéances du module Conducteurs : seule l'échéance la plus lointaine d'une même lignée compte ; une

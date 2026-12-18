@@ -196,6 +196,42 @@ def _insert(t: TenantFixture, *rows: Any) -> None:
         db.commit()
 
 
+def _dq_anomaly(t: TenantFixture, site: str, actor: Account, vehicle: str) -> str:
+    """Anomalie de qualité suivie (P9-08), ouverte comme le ferait un passage : un seul signal par site."""
+    anomaly_id = uuid.uuid4()
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        db.execute(
+            text(
+                "INSERT INTO data_quality_anomaly (data_quality_anomaly_id, tenant_id, site_id, check_code, "
+                "check_version, domain, data_source, entity_id, reference, parameters, period_start, "
+                "period_end, "
+                "detected_at, detected_by) VALUES (:id, :t, :s, 'VEHICLE_WITHOUT_RATED_PAYLOAD', 1, 'FLEET', "
+                "'vehicle', :v, :ref, '{}', :start, :now, :now, :actor)"
+            ),
+            {
+                "id": anomaly_id,
+                "t": t.tenant_id,
+                "s": t.sites[site],
+                "v": vehicle,
+                "ref": f"QUALITE-{site}",
+                "start": NOW - timedelta(days=30),
+                "now": NOW - timedelta(minutes=1),
+                "actor": actor.user_id,
+            },
+        )
+        db.execute(
+            text(
+                "INSERT INTO data_quality_anomaly_event (tenant_id, data_quality_anomaly_id, seq, "
+                "event_type, "
+                "status, actor_user_id, occurred_at) VALUES (:t, :id, 1, 'DETECTED', 'OPEN', :actor, :now)"
+            ),
+            {"t": t.tenant_id, "id": anomaly_id, "actor": actor.user_id, "now": NOW - timedelta(minutes=1)},
+        )
+        db.commit()
+    return str(anomaly_id)
+
+
 def _due(t: TenantFixture, vehicle: str, **extra: Any) -> str:
     plan = MaintenancePlan(
         maintenance_plan_id=uuid.uuid4(),
@@ -459,6 +495,7 @@ def _signals(client: TestClient, t: TenantFixture, ops: Account, site: str) -> t
         "WORK_ORDER": order,
         "VEHICLE_IMMOBILIZED": stopped,
         "HSE_INCIDENT": incident,
+        "DATA_QUALITY_ANOMALY": _dq_anomaly(t, site, ops, vehicle),
     }
     return signals, vehicle
 
@@ -572,6 +609,8 @@ ROLE_SOURCES = {
         "VEHICLE_IMMOBILIZED",
         "VEHICLE_DOCUMENT",
         "GPS_QUARANTINE",
+        # P9-08 : anomalie suivie d'un contrôle de flotte (fleet.vehicle.read).
+        "DATA_QUALITY_ANOMALY",
     },
     ("DIRECTION", "TENANT"): ALL - {"GPS_QUARANTINE", "DRIVER_LICENSE"},
     ("AUDITOR", "TENANT"): ALL - {"GPS_QUARANTINE"},
@@ -758,7 +797,7 @@ def test_pagination_is_stable_complete_and_totals_survive_empty_pages(
 ) -> None:
     full = [(i["source"], i["signal_id"]) for i in _get(client, tower.ops.headers)["items"]]
     walked = []
-    for number in range(1, 2 * len(ALL) // 3 + 1):
+    for number in range(1, -(-2 * len(ALL) // 3) + 1):
         page = _get(client, tower.ops.headers, page=number, page_size=3)
         assert page["total"] == 2 * len(ALL)
         walked += [(i["source"], i["signal_id"]) for i in page["items"]]
