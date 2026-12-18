@@ -89,7 +89,7 @@ export function ReportsPage() {
   if (!allowed) return <AccessDenied />;
   const data = result.data;
   return (
-    <section className="report">
+    <section>
       <div className="page-head">
         <div>
           <h1>Rapports périodiques</h1>
