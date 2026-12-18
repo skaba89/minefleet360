@@ -210,7 +210,7 @@ en fin de `frontend/src/styles.css` (bloc « P9-24 »), **jetons uniquement** (a
 `styles.test.ts`) : même règle en thème clair et sombre, contrastes des jetons inchangés.
 
 Référence « avant » : artefact `ui-gallery-captures` de main, exécution 50164845561 (`3965c691`).
-« Après » : exécution 50251174840 (`76a57b9f`, PR #1051), puis l'exécution de la tête finale (section « Résultats CI »
+« Après » : exécutions 50251174840 (`76a57b9f`) et 50255529843 (`176378ef`), PR #1051 (section « Résultats CI P9-24 »
 ci-dessous). Captures relues à l'œil, avant et après, aux mêmes cadrages.
 
 | Défaut | Avant (capture) | Correction | Après (capture) |
@@ -238,6 +238,14 @@ des sites créés par les parcours E2E aux noms de longueur variable, la liste �
 « passer à la ligne plutôt que couper » (P8-18, 901–1180 px) s'applique désormais à toute largeur au-delà de 900 px,
 liens du compte sans césure ; au-delà de 1180 px, une barre qui tient garde sa disposition sur une ligne, et le
 compte passé à la ligne est aligné à droite.
+
+### Résultats CI P9-24
+
+Exécution 50255529843 (tête `176378ef`), artefact `ui-gallery-captures` relu, 405 écrans mesurés : 0 débordement,
+0 écart axe, 0 erreur de console, 0 texte coupé, 0 commande de moins de 44 px aux formats tactiles ; nouveaux
+contrôles de galerie (en-tête à 390 px, initiale seule, sélecteur de site en console plateforme) passés. Barre du haut
+relue à 1440 px (`dialogue-deconnexion-hors-ligne-sombre-1440` : une ligne, liens entiers ; `accueil-1440`) et à
+1920 px (`accueil-1920` : disposition inchangée). Les 9 contrôles de la PR sont verts.
 
 ### Tests ajoutés
 
