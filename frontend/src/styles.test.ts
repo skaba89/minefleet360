@@ -197,3 +197,10 @@ it("P9-24 : un tableau qui tient dans son cadre reprend la pleine largeur ; l'in
   expect(css).toMatch(/@media \(max-width:1180px\) \{[^\n]*\.user-name \{ display:none; \}/);
   expect(residualBlock).toMatch(/@media \(max-width:1180px\) \{ \.shell \.user-avatar \{ display:none; \} \}/);
 });
+
+it("P9-24 : au-delà de 900 px, la barre passe à la ligne plutôt que de couper les liens du compte", () => {
+  const wide = /@media \(min-width:901px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  expect(wide).toMatch(/\.shell \{ grid-template-rows:minmax\(66px,auto\) minmax\(0,1fr\); \}/);
+  expect(wide).toMatch(/\.shell \.topbar \{ flex-wrap:wrap;/);
+  expect(wide).toMatch(/\.shell \.user a,\.shell \.user button \{ white-space:nowrap; \}/);
+});

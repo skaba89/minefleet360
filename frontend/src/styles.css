@@ -310,14 +310,20 @@ td.wrap { white-space:normal; min-width:16rem; }td.wrap p { margin:0 0 .3rem; }
 .secret-once { padding:.9rem 1rem; margin:1rem 0; border:2px solid #b45309; border-radius:7px; background:#fffbeb; }.secret-once code { overflow-wrap:anywhere; user-select:all; }.secret-once .filters { border:0; padding:0; margin:0; background:transparent; }
 /* P8-18 (audit 5 largeurs) : de 901 à 1180 px, la barre supérieure débordait de 3 px et coupait « Se déconnecter »
    (galerie à 1024 px) ; elle passe à la ligne au lieu de déborder, liens du compte sur une seule ligne. */
-@media (min-width:901px) and (max-width:1180px) {
+/* P9-24 : étendu au-delà de 1180 px. À 1440 px, un nom de société long et des sites aux noms longs remplissaient
+   la ligne : « Mes sessions » et « Se déconnecter » se coupaient sur deux lignes (galerie, fenêtre de déconnexion).
+   Le compte passe désormais à la ligne d'un bloc ; une barre qui tient reste sur une ligne de 66 px. */
+@media (min-width:901px) {
   /* P8-18 thème sombre (galerie à 1024 px) : la 2e ligne de la barre débordait de sa rangée fixe de 66 px et
      « Se déconnecter » était recouvert par le contenu (clic intercepté). La rangée grandit avec la barre. */
   .shell { grid-template-rows:minmax(66px,auto) minmax(0,1fr); }
   .shell .topbar { flex-wrap:wrap; row-gap:.5rem; }
-  .shell .user { margin-left:auto; }
   .shell .user a,.shell .user button { white-space:nowrap; }
 }
+@media (min-width:901px) and (max-width:1180px) { .shell .user { margin-left:auto; } }
+/* Au-delà, une barre sur une ligne garde sa disposition (marge automatique de l'espace) ; seul le compte passé à la
+   ligne est aligné à droite. */
+@media (min-width:1181px) { .shell .topbar { justify-content:flex-end; } }
 /* P8-18 : tablettes tactiles (768 px) : pagination et boutons-liens des tableaux à 30 et 18 px de haut ; 44 px
    comme au format téléphone. */
 @media (pointer:coarse) and (min-width:701px) {

@@ -53,14 +53,14 @@ Captures relues à l'œil : `mes-saisies-1024`, `plateforme-societes-1024`, `acc
 | 3 | listes paginées (`/vehicules`, `/conducteurs`, `/hse`, `/pieces`, `/iot`, `/tour-de-controle`, administration, plateforme) | 768 | Boutons « Précédent » / « Suivant » à 30 px de haut sur tablette tactile (44 px seulement sous 700 px) | moyenne (cible tactile) | `vehicules-768.png`, rapport `report-768.json` | oui : `styles.css`, 44 px en `pointer:coarse` au-delà de 700 px |
 | 4 | `/administration/journal` | 768 | Bouton-lien « Voir » à 18 px de haut | moyenne (cible tactile) | `admin-journal-768.png` | oui : même règle `pointer:coarse` (`button.link`) |
 | 5 | `/connexion`, `/mot-de-passe-oublie`, `/activation`, `/reinitialisation` | toutes | Erreur de console « 401 » au chargement : l'application tente de restaurer la session (`/api/v1/auth/refresh`) sans cookie | faible (bruit console, pas d'effet visible) | rapports | non : comportement d'authentification hors périmètre ; seule cette réponse est tolérée par la galerie sur ces 4 écrans |
-| 6 | toutes les routes authentifiées | 901–1180 | Les tableaux passent en `display:block` (défilement interne) et ne remplissent plus la largeur de la carte : bande blanche à droite des tableaux courts | faible (esthétique) | `plateforme-societes-1024.png` | non : la correction demande un conteneur de défilement autour de chaque tableau (balisage de nombreux écrans) |
-| 7 | toutes les routes authentifiées | 390 | En-tête mobile haut d'environ 210 px CSS (site, thème, liens du compte) : le titre de page commence vers la moitié de l'écran | moyenne (ergonomie) | `objectifs-sites-390.png`, `gps-zones-390.png` | non : relève de `Layout.tsx`, hors périmètre de ce lot |
-| 8 | `/` | 1440, 1920 | Tuile « Équipements IoT » pleine largeur au-dessus du titre « Tableau de bord » : ressemble à une carte vide, doublon du bloc IoT plus bas | faible | `accueil-1920.png` | non : choix de contenu de la page d'accueil, à arbitrer |
-| 9 | toutes | 1920 | Contenu sans largeur maximale : bandeau et lignes de texte de plus de 1 600 px | faible | `hse-checklists-1920.png`, `accueil-1920.png` | non : décision de mise en page globale |
-| 10 | `/mine` | toutes | État « aucun site choisi » en texte orange, pas dans le cadre en pointillés des autres états vides | faible (cohérence) | `revue-miniere-390.png` | non |
-| 11 | `/plateforme/*` | toutes | Sélecteur « Site : Tous mes sites » affiché au compte plateforme, sans objet | faible | `plateforme-etat-390.png` | non : `Layout.tsx` |
+| 6 | toutes les routes authentifiées | 901–1180 | Les tableaux passent en `display:block` (défilement interne) et ne remplissent plus la largeur de la carte : bande blanche à droite des tableaux courts | faible (esthétique) | `plateforme-societes-1024.png` | oui (P9-24) : classe `table-fits` posée par `lib/scrollable.ts` sur un tableau qui tient, affichage tableau pleine largeur |
+| 7 | toutes les routes authentifiées | 390 | En-tête mobile haut d'environ 210 px CSS (site, thème, liens du compte) : le titre de page commence vers la moitié de l'écran | moyenne (ergonomie) | `objectifs-sites-390.png`, `gps-zones-390.png` | oui (P9-24) : trois rangées au lieu de quatre, voir section P9-24 |
+| 8 | `/` | 1440, 1920 | Tuile « Équipements IoT » pleine largeur au-dessus du titre « Tableau de bord » : ressemble à une carte vide, doublon du bloc IoT plus bas | faible | `accueil-1920.png` | en partie (P9-24) : tuile de lien compacte avec chevron ; le doublon avec le bloc IoT reste à arbitrer |
+| 9 | toutes | 1920 | Contenu sans largeur maximale : bandeau et lignes de texte de plus de 1 600 px | faible | `hse-checklists-1920.png`, `accueil-1920.png` | oui (P9-24) : contenu borné à 1560 px et centré au-delà de 1700 px, descriptions à 130 caractères |
+| 10 | `/mine` | toutes | État « aucun site choisi » en texte orange, pas dans le cadre en pointillés des autres états vides | faible (cohérence) | `revue-miniere-390.png` | oui (P9-24) : classe `empty-state` |
+| 11 | `/plateforme/*` | toutes | Sélecteur « Site : Tous mes sites » affiché au compte plateforme, sans objet | faible | `plateforme-etat-390.png` | oui (P9-24) : masqué sans lecture des sites (`organization.site.read`) |
 | 12 | filtres de date (`/administration/journal`, autres) | toutes | Champs date au format du navigateur (« mm/dd/yyyy » sur le Chromium de la CI) | faible | `admin-journal-768.png` | non : dépend de la langue du navigateur, pas de l'application |
-| 13 | champs et listes déroulantes | 768 | 36 px de haut sur tablette tactile (conforme WCAG 2.5.8, sous les 44 px recommandés) | faible | `report-768.json` (`smallTargets`) | non : changement de densité global des formulaires |
+| 13 | champs et listes déroulantes | 768 | 36 px de haut sur tablette tactile (conforme WCAG 2.5.8, sous les 44 px recommandés) | faible | `report-768.json` (`smallTargets`) | oui (P9-24) : 44 px sur écran tactile (`pointer:coarse`) au-delà de 700 px |
 
 Aucun écart axe, aucune page sans h1, aucun débordement hors du n° 1, aucun texte coupé (hors textes réservés aux
 lecteurs d'écran) sur les 330 captures de l'exécution n° 1.
@@ -202,3 +202,64 @@ Captures relues : tableau de bord 1440 et clair 1024 (barre sur deux lignes, « 
 - Les pages publiques (connexion, mot de passe oublié, activation) ne suivent pas la préférence.
 - Contraste des bordures décoratives des cartes (`#40556d` / surface : 2,0) : non requis par WCAG 1.4.11 (la carte
   n'est pas une commande) ; les contours de champs sont, eux, à 5,88.
+
+## Corrections résiduelles (lot P9-24)
+
+Présentation et accessibilité seulement : aucun texte métier, aucun comportement, aucun droit modifié. Nouveaux styles
+en fin de `frontend/src/styles.css` (bloc « P9-24 »), **jetons uniquement** (aucune couleur écrite en dur, contrôlé par
+`styles.test.ts`) : même règle en thème clair et sombre, contrastes des jetons inchangés.
+
+Référence « avant » : artefact `ui-gallery-captures` de main, exécution 50164845561 (`3965c691`).
+« Après » : exécution 50251174840 (`76a57b9f`, PR #1051), puis l'exécution de la tête finale (section « Résultats CI »
+ci-dessous). Captures relues à l'œil, avant et après, aux mêmes cadrages.
+
+| Défaut | Avant (capture) | Correction | Après (capture) |
+|---|---|---|---|
+| En-tête mobile trop haut (n° 7) | `accueil-390` : 4 rangées (menu ; site ; thème ; compte), environ 210 px CSS, titre vers la moitié de l'écran | jusqu'à 900 px : 3 rangées (menu et état ; site **et** thème ; compte), retour à la ligne forcé par `.topbar::before`, marges au lieu d'écart de rangée | `accueil-390`, `revue-miniere-390`, `vehicules-sombre-768` : environ 155 px ; contrôle de galerie ≤ 170 px à 390 px |
+| Carré sombre près de « Sécurité » (901–1180 px) | `accueil-1024`, `plateforme-societes-1024` | c'était le masque d'expurgation de la galerie posé sur l'**initiale** du compte, affichée seule quand le nom est masqué (≤ 1180 px). L'initiale est masquée sur la même plage que le nom | `accueil-1024`, `plateforme-societes-1024` : plus de carré ; contrôle de galerie « pas d'initiale sans le nom » |
+| Tableaux à 768 et 1024 px (n° 6, et fond d'en-tête de la section sombre) | `plateforme-societes-1024` : bande blanche à droite ; `vehicules-sombre-768` : fond d'en-tête et séparateurs arrêtés à la dernière colonne | `lib/scrollable.ts` (`fitTables`, déjà appelé par le cadre) mesure chaque tableau en affichage bloc ; s'il tient, classe `table-fits` → affichage tableau pleine largeur ; sinon défilement interne inchangé (classe retirée à chaque mesure, donc dès qu'il ne tient plus) | `plateforme-societes-1024`, `vehicules-sombre-768` : tableaux pleine largeur, en-tête jusqu'au bord |
+| Mise en page à 1920 px (n° 9) | `accueil-1920`, `vehicules-1920` : contenu de 1 640 px de large | au-delà de 1700 px, contenu borné à 1 560 px et centré ; descriptions d'en-tête et de carte limitées à 130 caractères au-delà de 1440 px | `accueil-1920` : marges latérales, cartes moins étirées |
+| Tuile « Équipements IoT » (n° 8) | `accueil-390`, `accueil-1024` : carte pleine largeur avec un seul mot, lue comme un bloc vide | tuile de lien compacte (grille `auto-fill`), couleur de lien, chevron dessiné en CSS (aucun texte ajouté) | `accueil-390`, `accueil-1024`, `accueil-1920` |
+| État vide de `/mine` (n° 10) | `revue-miniere-390` : texte orange | même cadre pointillé que les autres états vides (`empty-state`), texte inchangé | `revue-miniere-390` |
+| Sélecteur de site en console plateforme (n° 11) | `plateforme-etat-390`, `plateforme-societes-1024` | masqué quand le compte ne lit pas les sites (`organization.site.read`) : la liste n'est alors jamais chargée et le sélecteur ne proposait que « Tous mes sites ». Un site déjà choisi le garde affiché. Concerne la console plateforme (et le rôle conducteur, sans lecture des sites) ; aucun droit modifié | `plateforme-societes-1024` ; test `Layout.test.tsx`, contrôle de galerie sur les écrans plateforme |
+| Cibles tactiles (n° 13) | rapports `report-768.json` : 213 commandes de moins de 44 px (clair), 78 (sombre) | sur écran tactile au-delà de 700 px : champs, listes, boutons à 44 px ; menu, cloche, liens du compte et liens du menu à 44 px sur tout écran tactile ; bouton menu et cloche à 44 px jusqu'à 900 px | 0 commande de moins de 44 px à 768 px, clair et sombre |
+| Case « Je comprends… » de la fenêtre de déconnexion | `dialogue-deconnexion-hors-ligne-sombre-390/1440` : grand carré isolé au-dessus du texte ; fenêtre très large à 1440 px | case de 22 px sur la ligne de son texte (zone cliquable de 44 px de haut), fenêtre limitée à 44 rem, actions alignées avec un écart | `dialogue-deconnexion-hors-ligne-sombre-390/1440` |
+
+Relevés des rapports, avant → après (405 écrans mesurés, 66 en clair et 15 en sombre × 5 largeurs) : débordements
+0 → 0, écarts axe 0 → 0, erreurs de console 0 → 0, textes coupés 0 → 0, commandes de moins de 44 px aux formats
+tactiles 291 → 0.
+
+### Défaut révélé par la première exécution après correction, et corrigé
+
+`dialogue-deconnexion-hors-ligne-sombre-1440` (après, exécution 50251174840) : « Mes sessions » et « Se déconnecter »
+coupés sur deux lignes. Cause : au-delà de 1180 px, la barre ne passait pas à la ligne ; avec un nom de société long et
+des sites créés par les parcours E2E aux noms de longueur variable, la liste « Site » s'élargit et la ligne est pleine
+(défaut préexistant, dépendant des données : il n'apparaissait pas dans l'exécution de main). Correction : la règle
+« passer à la ligne plutôt que couper » (P8-18, 901–1180 px) s'applique désormais à toute largeur au-delà de 900 px,
+liens du compte sans césure ; au-delà de 1180 px, une barre qui tient garde sa disposition sur une ligne, et le
+compte passé à la ligne est aligné à droite.
+
+### Tests ajoutés
+
+- `frontend/src/styles.test.ts` : aucune couleur écrite en dur dans le bloc P9-24 ; en-tête en trois rangées
+  (ordre et retour à la ligne) ; cibles de 44 px ; tableaux `table-fits` ; initiale masquée sur la plage du nom ;
+  barre qui passe à la ligne au-delà de 900 px.
+- `frontend/src/lib/scrollable.test.ts` : classe `table-fits` posée quand le tableau tient, retirée dès qu'il déborde
+  (défilement et arrêt clavier rétablis).
+- `frontend/src/components/Layout.test.tsx` : sélecteur de site absent pour un compte plateforme, présent pour un
+  compte qui lit les sites.
+- `frontend/e2e/ui-gallery.spec.ts` (contrôles bloquants relevés sans interrompre la galerie) : hauteur de la barre du
+  haut ≤ 170 px à 390 px, pas d'initiale visible sans le nom, pas de sélecteur de site sur les écrans plateforme.
+
+### Défauts restants
+
+- **Doublon IoT de l'accueil** : la tuile « Équipements IoT » et le bloc « Équipements IoT » du tableau de bord
+  (affiché sans site choisi) mènent au même module. Supprimer l'un change le contenu : à arbitrer par le propriétaire.
+- **Carte GPS** : panneau clair dans la page sombre (limite du fond de carte, inchangée).
+- **Champs date** au format du navigateur (n° 12) et **401 au chargement des pages publiques** (n° 5) : hors présentation.
+- **Masques de la galerie** : le nom du compte reste un rectangle sombre aux grandes largeurs (expurgation voulue,
+  pas un défaut de l'application) ; barre latérale collante coupée dans les captures pleine page (effet de capture).
+- **Tableaux** : un tableau mesuré pendant un changement de contenu non signalé au DOM (police chargée plus tard)
+  garde sa disposition jusqu'à la mesure suivante (redimensionnement ou changement de contenu).
+- Le format 1440 px n'a qu'une marge réduite pour la barre du haut avec un nom de société long : elle passe désormais
+  sur deux lignes au lieu de couper les liens (hauteur de 66 px dépassée dans ce cas).
