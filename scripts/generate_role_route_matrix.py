@@ -403,6 +403,8 @@ DETAIL_ROUTE_PERMISSIONS: dict[str, list[str]] = {
     "/objectifs-sites": ["site.objective.read"],
     # Sans entrée de menu (Layout.tsx hors du lot P9-23) : tuile de l'accueil.
     "/cockpits": ["supervision.cockpit.read"],
+    # Sans entrée de menu (Layout.tsx hors du lot P9-21) : lien depuis la page des cockpits.
+    "/rapports": ["supervision.report.read"],
     "/mon-compte/securite": [],  # page personnelle : tout compte authentifié (aucune permission)
     "/mon-compte/sessions": ["identity.session.revoke_own"],  # révocation volontaire des sessions
     "*": [],  # 404 UI : toute session authentifiée (garde Protected)

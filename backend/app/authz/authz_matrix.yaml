@@ -1870,6 +1870,43 @@ permissions:
       FINANCE: [TENANT, SITE]
       AUDITOR: [TENANT]
 
+  # Rapports périodiques (FINAL99 P9-21, docs/REPORTS.md), lecture seule et export CSV. Ces permissions n'ouvrent
+  # AUCUNE donnée : chaque élément exige la permission de lecture de sa source sur le site choisi, chaque rapport
+  # l'un des rôles de son public. Grants = union exacte des publics (vérifié par tests/test_reports.py).
+  supervision.report.read:
+    tranche: 2a
+    kind: read
+    site_bound: true
+    routes:
+      - { method: GET, path: /reports, shape: collection, success: 200 }
+    grants:
+      DIRECTION: [TENANT]
+      OPS_MANAGER: [TENANT, SITE]
+      DISPATCHER: [SITE]
+      WORKSHOP_CHIEF: [TENANT, SITE]
+      FUEL_MANAGER: [SITE]
+      HSE: [TENANT, SITE]
+      FINANCE: [TENANT, SITE]
+      AUDITOR: [TENANT]
+
+  # Export CSV d'un rapport : même contenu que la lecture, sans nom ni identifiant de personne, journalisé.
+  supervision.report.export:
+    tranche: 2a
+    kind: export
+    site_bound: true
+    routes:
+      - { method: GET, path: /reports/export, shape: collection, success: 200 }
+    audit: { action: report.export }
+    grants:
+      DIRECTION: [TENANT]
+      OPS_MANAGER: [TENANT, SITE]
+      DISPATCHER: [SITE]
+      WORKSHOP_CHIEF: [TENANT, SITE]
+      FUEL_MANAGER: [SITE]
+      HSE: [TENANT, SITE]
+      FINANCE: [TENANT, SITE]
+      AUDITOR: [TENANT]
+
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.
   - { method: POST, path: /gps/telemetry }
