@@ -1,0 +1,10 @@
+# Variante MineFleet de qwen3:1.7b (P11-04), créée dans le conteneur Ollama de ce projet seulement :
+#   docker compose exec ollama ollama create mf-qwen3:1.7b -f /minefleet/Modelfile
+# Exige que la base qwen3:1.7b soit déjà présente dans le volume minefleet-ai_models (docs/AI_GATEWAY.md, P11-04).
+# Paramètres = valeurs de travail, à confirmer par la qualification.
+FROM qwen3:1.7b
+# Égal au nombre de processeurs du conteneur (cpus 2.0) : sinon un fil par cœur de l'hôte, bridé par le quota.
+PARAMETER num_thread 2
+# Reformulation de constats chiffrés : peu de variation voulue.
+PARAMETER temperature 0.2
+SYSTEM """Tu reformules en français, en phrases simples, des constats chiffrés fournis par l'application MineFleet 360. Tu n'ajoutes aucun chiffre, aucune cause, aucune recommandation. N'utilise jamais d'autre langue ni de caractères chinois."""

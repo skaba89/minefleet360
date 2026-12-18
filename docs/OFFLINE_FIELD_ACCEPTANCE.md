@@ -282,3 +282,124 @@ attendait alors un retour du réseau qui n'arrivait jamais.
 navigateur se croit hors ligne alors que le serveur répond » (Chromium, Android et WebKit émulés, `navigator.onLine`
 forcé à faux). **Aucun de ces tests ne vaut preuve sur l'iPhone réel** : l'essai physique (étapes 5 à 12) reste à
 refaire après déploiement de la correction en recette, avec lecture du diagnostic.
+
+## P11-02 — Saisie iPhone ni reçue ni « en attente » après reconnexion (18-12-2026)
+
+**Constat sur appareil réel** (iPhone, iOS 27.0.1, application installée) : après reconnexion, le serveur n'a reçu
+aucun incident ni inspection, et aucun badge « en attente » n'est apparu. Deux déconnexions volontaires ont eu lieu le
+matin. Le journal des tentatives (P9-02) était tenu en mémoire de l'onglet : après fermeture de l'application, rien ne
+permettait de dire si la saisie avait été enregistrée, purgée ou jamais créée.
+
+**L'incident physique n'est PAS déclaré résolu.** La cause exacte sur l'iPhone n'est pas prouvée ; les causes
+ci-dessous sont des défauts réels du code, prouvés par des tests, qui expliquent chacun le symptôme observé.
+
+### Causes établies (prouvées par test, classées par plausibilité pour l'incident)
+
+1. **Saisie « en ligne » gardée en mémoire seulement jusqu'à la réponse** (cause la plus probable). Quand l'application
+   se croit en ligne (`navigator.onLine` vrai, ou serveur joint depuis la dernière coupure connue : P9-02), le
+   formulaire envoyait directement ; la saisie n'entrait dans la file qu'APRÈS une coupure constatée. Sur iPhone, une
+   requête sur réseau faible peut rester pendante ; si l'application est alors suspendue ou fermée, la saisie
+   disparaît : ni serveur, ni badge. Exactement le symptôme. Reproduit par Vitest (envoi jamais résolu) et par le
+   parcours terrain « application fermée pendant un envoi en ligne resté pendant ».
+2. **Coupure pendant le renouvellement de session traitée comme une session perdue.** Après un 401 (jeton d'accès
+   expiré pendant la veille), le client renouvelait la session ; si ce renouvellement échouait FAUTE DE RÉSEAU, il
+   déclarait quand même la session perdue : retour à l'écran de connexion, purge d'expiration, et la saisie du
+   formulaire, encore en mémoire, était perdue. Reproduit par Vitest.
+3. **Déconnexion volontaire** : elle efface, après avertissement chiffré (P8-09), la file de ce compte. Si une saisie
+   était en attente lors d'une des deux déconnexions du matin, elle a été effacée comme annoncé. Non vérifiable a
+   posteriori (aucune trace persistante avant P11-02) ; désormais journalisé.
+
+### Échecs CI analysés
+
+- **Android `hse-offline.spec.ts:161`** (run 50285931764, `ce3c353e`, 3 essais sur 3, vert sur toutes les autres
+  exécutions) : la page rouverte présente **le cookie de la connexion, jamais renouvelé d'après la trace**, et reçoit
+  401, environ 0,8 s après la connexion. Selon `auth_service.refresh()`, un cookie courant n'est refusé que si la
+  session est révoquée/expirée, ou si ce cookie a DÉJÀ été échangé (rotation faite, réponse perdue : 401 sans
+  révocation pendant la grâce). Hypothèse classée n° 1 : un rafraîchissement parti pendant le rechargement « hors
+  ligne » est arrivé au serveur sans que sa réponse (nouveau cookie) soit reçue — l'émulation hors ligne de Playwright
+  ne s'applique pas de façon atomique au service worker. Non prouvée : le diagnostic serveur de #1065 (motifs de
+  révocation, nombre de 401 sur `/auth/refresh`) la tranchera à la prochaine occurrence. Ce cas « rotation faite,
+  réponse perdue » est réaliste sur mobile ; il mène à une reconnexion, que les corrections ci-dessous rendent sans
+  perte.
+- **demo-journeys S9** (`saisies-demo.spec.ts:390`, run 50309866189, `42333af0`) : **cause prouvée par la trace, sans
+  lien avec le hors ligne ni la session**. `GET /sites` a mis 702 ms ; le clic « Enregistrer la déclaration » est
+  tombé 430 ms avant son arrivée. Le site obligatoire était vide : le navigateur a bloqué l'envoi sans message visible
+  (aucun `POST`, aucune entrée de file), puis le site s'est rempli seul. Défaut d'ergonomie réel (clic muet sur réseau
+  lent), corrigé par le coordinateur dans une PR séparée (branche `fix/hse-declaration-site-charge`), hors de ce lot.
+
+### Corrections
+
+- `lib/hseOfflineSync.ts` — `submitThroughOutbox` : la déclaration d'incident et l'inspection HSE faites en ligne sont
+  enregistrées dans la file IndexedDB **avant** l'envoi, avec la clé d'idempotence de l'envoi, puis envoyées sous le
+  verrou d'envoi du compte. Accusé reçu : la trace locale est retirée. Coupure, erreur serveur, session à renouveler :
+  la saisie reste « en attente » et repart seule, sans doublon (même clé). Refus définitif (validation, droit) : elle
+  est retirée et l'erreur s'affiche dans le formulaire encore ouvert. Stockage local indisponible : envoi direct seul
+  (comportement antérieur). `IDEMPOTENCY_IN_PROGRESS` (rejeu pendant que le serveur traite encore la même clé) est
+  désormais rejouable au lieu d'être marqué « refusé ».
+- `api/client.ts` : un renouvellement qui échoue faute de réseau rend une erreur réseau (statut 0) — la saisie va dans
+  la file — sans déclarer la session perdue ni lancer la purge d'expiration. Un refus réel du serveur termine toujours
+  la session. Le rafraîchissement est **sérialisé entre onglets** (Web Locks `minefleet-auth-refresh`, attente bornée à
+  30 s, puis traité comme une coupure) : deux onglets ne présentent plus le même cookie en même temps.
+- **Serveur inchangé** : la période de grâce (30 s, refus sans révocation) et la révocation `REFRESH_REUSE` au-delà
+  restent telles quelles (ADR-003) ; un test de non-régression le vérifie.
+- Diagnostic sans contenu : « Journal de l'appareil (conservé après redémarrage) » dans le bloc « Diagnostic de
+  synchronisation » de « Mes saisies ». Par compte (clé `minefleet-sync-journal-v1:<compte>`, 30 événements) : saisie
+  enregistrée sur l'appareil, reçue par le serveur, envoi interrompu (code), refus (code), session renouvelée / refusée
+  / injoignable, retour à la connexion, nombre de saisies conservées à l'expiration, nombre de saisies effacées à la
+  déconnexion volontaire. Jamais de titre, description, lieu, jeton, cookie ni identifiant de personne affiché.
+
+### Ce que la CI prouve, et ce qu'elle ne prouve pas
+
+- Backend (`tests/test_refresh_concurrency.py`) : deux rafraîchissements simultanés avec le même cookie → un 200, un
+  401, session non révoquée, cookie gagnant utilisable ; cookie périmé hors grâce → révocation `REFRESH_REUSE`.
+- Vitest : verrou de rafraîchissement entre deux onglets (le second présente le cookie déjà renouvelé) ; coupure
+  pendant le renouvellement → statut 0 sans perte de session ; refus réel → session terminée ; saisie présente dans la
+  file pendant un envoi jamais terminé, puis rejouée une fois avec la même clé ; file conservée après 401 et purge
+  d'expiration, puis envoyée ; refus définitif retiré ; verrou occupé → saisie gardée.
+- Parcours terrain (Chromium et Android émulés) : application fermée pendant un envoi en ligne resté pendant → la
+  saisie est dans IndexedDB, puis reçue une seule fois après réouverture.
+- **Rien de cela ne prouve le comportement de l'iPhone réel** (suspension par iOS, `navigator.onLine`, stockage de
+  l'application installée). Un test WebKit vert ne suffit pas.
+
+### Protocole d'essai physique iPhone (à refaire par le propriétaire après déploiement en recette)
+
+Préparer : iPhone de l'essai, application installée depuis l'écran d'accueil sur la recette portant la correction,
+compte fictif DISPATCHER. Noter l'heure de chaque étape. Ne PAS se déconnecter pendant l'essai.
+
+1. Ouvrir l'application en ligne, se connecter, ouvrir « Mes saisies » → « Diagnostic de synchronisation ».
+   *Capture 1* : « Saisies non envoyées : 0 » et le journal de l'appareil.
+2. **Saisie hors ligne** : mode avion, ouvrir « Sécurité (HSE) », déclarer un incident « Essai P11-02 A <heure> ».
+   Attendu : bouton « Enregistrer sur l'appareil » OU « Enregistrer la déclaration » ; dans les deux cas, la saisie
+   apparaît « En attente de synchronisation ». *Capture 2*.
+3. Revenir à « Mes saisies » (toujours en mode avion). *Capture 3* : « Saisies non envoyées : 1 », journal avec
+   « saisie enregistrée sur l'appareil ».
+4. Fermer l'application (balayage vers le haut), verrouiller 2 minutes, couper le mode avion, rouvrir l'application
+   sur l'accueil (pas sur HSE). Attendre 1 minute. *Capture 4* : l'incident « Essai P11-02 A » est visible sur le
+   serveur (registre HSE, ou depuis un poste de travail).
+5. **Réseau faible / envoi interrompu** : déclarer « Essai P11-02 B <heure> » en ligne, et passer en mode avion
+   immédiatement après avoir touché « Enregistrer la déclaration », puis fermer l'application aussitôt.
+6. Rouvrir l'application toujours en mode avion → « Mes saisies ». *Capture 5* : « Saisies non envoyées : 1 » (état
+   `syncing` ou `pending`), journal « saisie enregistrée sur l'appareil » (et éventuellement « envoi interrompu »).
+7. Couper le mode avion, laisser l'application au premier plan 1 minute. *Capture 6* : « Essai P11-02 B » reçu
+   **une seule fois** sur le serveur ; « Saisies non envoyées : 0 ».
+8. **Session expirée** (facultatif, avec le coordinateur) : saisie hors ligne « Essai P11-02 C », puis révoquer la
+   session depuis un poste (« Mes sessions » → fermer les autres sessions), rétablir le réseau, rouvrir. Attendu :
+   écran de connexion ; après connexion du même compte, « Essai P11-02 C » part seule. *Capture 7* : journal avec
+   « session refusée », « expiration de session : 1 saisie(s) non envoyée(s) conservée(s) », puis l'incident reçu.
+9. Si une étape échoue : NE PAS se déconnecter (la déconnexion efface la file), faire une capture du bloc
+   « Diagnostic de synchronisation » déplié en entier (journal de l'appareil compris) et transmettre l'heure de
+   l'étape ; aucune donnée réelle dans les saisies d'essai.
+
+Critère de clôture : étapes 2 à 7 conformes, sans doublon, avec les captures 1 à 6. Tant que cet essai n'est pas
+fait, l'incident du 18-12 reste **ouvert**.
+
+### Limites
+
+- Les autres saisies terrain envoyées en ligne (relevé de compteur, panne, carburant, pesée, étape de mission) gardent
+  l'ancien schéma « file seulement après coupure » : même risque résiduel, à traiter dans un lot suivant si l'essai
+  iPhone confirme la cause n° 1.
+- Une rotation de cookie faite par le serveur dont la réponse est perdue (application suspendue pendant le
+  rafraîchissement) conduit toujours à une reconnexion (ADR-003 non affaibli) ; la file est conservée et part après
+  reconnexion du même compte.
+- Sans Web Locks (iOS antérieur à 15.4), le rafraîchissement n'est pas sérialisé entre onglets et la file n'est pas
+  synchronisée (refus fermé existant).

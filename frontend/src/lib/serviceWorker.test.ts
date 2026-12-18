@@ -232,6 +232,11 @@ describe("service worker : données authentifiées jamais mises en cache", () =>
     ["/api/v1/evidence/abc/content", "GET", "image"],
     ["/api/v1/hse/incidents", "POST", ""],
     ["/api/v1/auth/logout", "POST", ""],
+    // Surfaces des phases 9 et 11 (P11-21) : rapports, cockpits, API analytique, synthèse IA.
+    ["/api/v1/reports/export?report=DIRECTION", "GET", ""],
+    ["/api/v1/cockpits?period_days=30", "GET", ""],
+    ["/api/v1/analytics/fuel/export?from=2026-12-01&to=2026-12-07", "GET", ""],
+    ["/api/v1/data-quality/summary", "GET", ""],
   ])("%s (%s) n'est ni servi ni conservé par le worker", async (path, method, destination) => {
     const worker = await installed();
     worker.network.routes[path.split("?")[0]!] = ok(JSON.stringify({ secret: "compte-a" }), "application/json");

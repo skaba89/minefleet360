@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 
 import type { Account } from "../lib/hseOfflineSync";
 import { listForAccount, type OutboxEntry } from "../lib/offline-outbox";
-import { onSyncAttempt, recentSyncAttempts, type SyncAttemptRecord } from "../lib/offlineSyncDiagnostics";
+import {
+  onJournalChange,
+  onSyncAttempt,
+  readJournal,
+  recentSyncAttempts,
+  type JournalRecord,
+  type SyncAttemptRecord,
+} from "../lib/offlineSyncDiagnostics";
 import { isOnline } from "../lib/connectivity";
 import { lastServerResponseAt, onServerReachabilityChange, serverRecentlyReachable } from "../lib/serverReachability";
 import { formatDateTime } from "../lib/time";
@@ -51,6 +58,20 @@ function snapshot(): Snapshot {
 }
 
 const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString() : null);
+/** Libellés du journal de l'appareil : le détail n'est qu'un code ou un nombre. */
+const JOURNAL: Record<JournalRecord["event"], (detail?: string) => string> = {
+  "session-renouvelee": () => "session renouvelée",
+  "session-refusee": () => "session refusée par le serveur (reconnexion demandée)",
+  "session-reseau": () => "renouvellement de session impossible faute de réseau (session conservée)",
+  "session-perdue": () => "session terminée : retour à l'écran de connexion",
+  "saisie-enregistree": (d) => `saisie enregistrée sur l'appareil${d ? ` (${d})` : ""}`,
+  "envoi-direct": () => "saisie reçue par le serveur",
+  "envoi-direct-en-attente": (d) => `envoi interrompu, saisie gardée en attente${d ? ` · code ${d}` : ""}`,
+  "envoi-direct-refuse": (d) => `saisie refusée par le serveur${d ? ` · code ${d}` : ""}`,
+  "purge-expiration": (d) => `expiration de session : ${d ?? "?"} saisie(s) non envoyée(s) conservée(s)`,
+  "purge-deconnexion": (d) => `déconnexion volontaire : ${d ?? "?"} saisie(s) non envoyée(s) effacée(s)`,
+};
+
 const yesNo = (value: boolean | null) => (value === null ? "inconnu" : value ? "oui" : "non");
 
 /**
@@ -62,12 +83,14 @@ export function SyncDiagnostics({ account, timeZone }: { account: Account; timeZ
   const [state, setState] = useState(snapshot);
   const [attempts, setAttempts] = useState(recentSyncAttempts);
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
+  const [journal, setJournal] = useState(() => readJournal(userId));
 
   useEffect(() => {
     let active = true;
     const refresh = () => {
       setState(snapshot());
       setAttempts(recentSyncAttempts());
+      setJournal(readJournal(userId));
       listForAccount({ tenantId, userId }).then(
         (list) => active && setEntries(list.filter((e) => e.status !== "synchronized")),
         () => active && setEntries([]),
@@ -77,7 +100,9 @@ export function SyncDiagnostics({ account, timeZone }: { account: Account; timeZ
     const timer = window.setInterval(refresh, 5_000);
     const stopAttempts = onSyncAttempt(refresh);
     const stopReach = onServerReachabilityChange(refresh);
+    const stopJournal = onJournalChange(refresh);
     return () => {
+      stopJournal();
       active = false;
       window.clearInterval(timer);
       stopAttempts();
@@ -121,6 +146,18 @@ export function SyncDiagnostics({ account, timeZone }: { account: Account; timeZ
           {attempts.map((attempt, index) => (
             <li key={`${attempt.at}-${index}`}>
               {formatDateTime(iso(attempt.at), timeZone)} · {TRIGGER[attempt.trigger]} · {OUTCOME[attempt.outcome]} · {attempt.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3>Journal de l'appareil (conservé après redémarrage)</h3>
+      {journal.length === 0 ? (
+        <p className="muted">Aucun événement enregistré pour ce compte sur cet appareil.</p>
+      ) : (
+        <ul aria-label="Journal de l'appareil">
+          {journal.map((record, index) => (
+            <li key={`${record.at}-${index}`}>
+              {formatDateTime(iso(record.at), timeZone)} · {JOURNAL[record.event]?.(record.detail) ?? record.event}
             </li>
           ))}
         </ul>

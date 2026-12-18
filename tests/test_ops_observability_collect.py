@@ -1,6 +1,7 @@
-"""Collecteur du relevé d'observabilité P9-28 (infra/deploy/collect-observability.py) avec un faux `docker` :
-aucune base, aucun conteneur réel. Vérifie la lecture seule demandée à psql, l'écriture atomique 0640 et
-qu'un échec ou une réponse mal formée ne remplace jamais le relevé précédent."""
+"""Collecteur du relevé d'observabilité P9-28/P11-23 (infra/deploy/collect-observability.py) avec un faux
+`docker` : aucune base, aucun conteneur réel. Vérifie la lecture seule sous le rôle mf_monitor (jamais le
+super-utilisateur), le mot de passe transmis par l'environnement et jamais en argument, l'écriture atomique 0640
+et qu'un échec ou une réponse mal formée ne remplace jamais le relevé précédent."""
 
 import json
 import os
@@ -33,17 +34,16 @@ SNAPSHOT = {
     "audit_partitions": {"covered_months": 11, "scan_months": 36, "default_bytes": 0},
 }
 
-# Faux docker : consigne arguments et script reçus, répond selon la requête (détection ou relevé).
+PASSWORD = "mot-de-passe-fictif-de-test"
+
+# Faux docker : consigne arguments, mot de passe reçu par l'environnement et script, répond le relevé.
 FAKE = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_LOG"
+printf 'PGPASSWORD=%s\\n' "${PGPASSWORD:-}" >> "$FAKE_ENV_LOG"
 script="$(cat)"
 printf '%s\\n=====\\n' "$script" >> "$FAKE_LOG"
 [[ "${FAKE_FAIL:-}" == "1" ]] && exit 2
-if [[ "$script" == *pg_partitioned_table* && "$script" != *generated_at* ]]; then
-  printf '%s\\n' "$FAKE_FEATURES"
-else
-  printf '%s\\n' "$FAKE_SNAPSHOT"
-fi
+printf '%s\\n' "$FAKE_SNAPSHOT"
 """
 
 
@@ -59,16 +59,21 @@ class CollectorTests(unittest.TestCase):
         self.out = self.root / "state" / "snapshot.json"
         self.out.parent.mkdir()
         self.log = self.root / "docker.log"
+        self.env_log = self.root / "docker-env.log"
+        self.secret = self.root / "secret" / "mf_monitor"
+        self.secret.parent.mkdir()
+        self.secret.write_text(PASSWORD + "\n")
+        self.secret.chmod(0o600)
 
     def collect(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
         base = {k: v for k, v in os.environ.items() if not k.startswith("MF_OBS_")}
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "--out", str(self.out), *args],
+            [sys.executable, str(SCRIPT), "--out", str(self.out), "--password-file", str(self.secret), *args],
             env={
                 **base,
                 "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
                 "FAKE_LOG": str(self.log),
-                "FAKE_FEATURES": json.dumps(FEATURES),
+                "FAKE_ENV_LOG": str(self.env_log),
                 "FAKE_SNAPSHOT": json.dumps(SNAPSHOT),
                 **env,
             },
@@ -83,25 +88,50 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(json.loads(self.out.read_text()), SNAPSHOT)
         self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o640)
         log = self.log.read_text()
-        self.assertIn("exec -i minefleet-db-1 psql -U postgres -d minefleet -XqAt", log)
+        self.assertIn(
+            "exec -i -e PGPASSWORD -e PGCONNECT_TIMEOUT minefleet-db-1 psql -h minefleet-db -U mf_monitor"
+            " -d minefleet -XqAt",
+            log,
+        )
+        self.assertNotIn("postgres", log.replace("minefleet", ""))  # jamais le super-utilisateur
+        # Mot de passe : reçu par l'environnement, jamais dans les arguments ni dans les sorties.
+        self.assertEqual(self.env_log.read_text(), f"PGPASSWORD={PASSWORD}\n")
+        self.assertNotIn(PASSWORD, log)
+        self.assertNotIn(PASSWORD, run.stdout + run.stderr)
         scripts = [s for s in log.split("=====") if "BEGIN" in s]
-        self.assertEqual(len(scripts), 2)
-        for script in scripts:
-            self.assertIn("READ ONLY", script)
-            self.assertIn("statement_timeout", script)
-            self.assertIn("ROLLBACK;", script)
-            for forbidden in ("INSERT", "UPDATE ", "DELETE", "CREATE", "DROP", "TRUNCATE", "COMMIT"):
-                self.assertNotIn(forbidden, script)
-        # Table absente (normalisation) jamais nommée dans la requête du relevé.
-        self.assertNotIn("FROM normalization_watermark", scripts[1])
-        self.assertIn("FROM ingestion_journal", scripts[1])
+        self.assertEqual(len(scripts), 1)
+        script = scripts[0]
+        self.assertIn("READ ONLY", script)
+        self.assertIn("statement_timeout", script)
+        self.assertIn("ROLLBACK;", script)
+        self.assertIn("SELECT monitor.snapshot();", script)
+        for forbidden in ("INSERT", "UPDATE ", "DELETE", "CREATE", "DROP", "TRUNCATE", "COMMIT", "FROM "):
+            self.assertNotIn(forbidden, script)
 
     def test_conteneur_et_base_configurables_et_valides(self) -> None:
-        run = self.collect("--container", "mf-autre-db", "--database", "minefleet_x")
+        run = self.collect("--container", "mf-autre-db", "--database", "minefleet_x", "--db-host", "db")
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("exec -i mf-autre-db psql -U postgres -d minefleet_x", self.log.read_text())
+        self.assertIn("mf-autre-db psql -h db -U mf_monitor -d minefleet_x", self.log.read_text())
         self.assertEqual(self.collect("--container", "db; rm -rf /").returncode, 2)
         self.assertEqual(self.collect("--database", "-c select").returncode, 2)
+        self.assertEqual(self.collect("--db-host", "-c select").returncode, 2)
+
+    def test_fichier_de_mot_de_passe_refuse_sans_rien_lire(self) -> None:
+        self.secret.chmod(0o640)
+        run = self.collect()
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("groupe ou aux autres", run.stderr)
+        self.secret.chmod(0o600)
+        for content in ("", "\n", "a\nb\n", " espace\n"):
+            self.secret.write_text(content)
+            self.assertEqual(self.collect().returncode, 2, repr(content))
+        link = self.root / "secret" / "lien"
+        self.secret.write_text(PASSWORD)
+        link.symlink_to(self.secret)
+        self.assertEqual(self.collect("--password-file", str(link)).returncode, 2)
+        self.assertEqual(self.collect("--password-file", str(self.root / "absent")).returncode, 2)
+        self.assertFalse(self.log.exists(), "aucune connexion sans mot de passe valide")
+        self.assertFalse(self.out.exists())
 
     def test_echec_conserve_le_releve_precedent(self) -> None:
         self.out.write_text('{"precedent": true}')
@@ -110,7 +140,7 @@ class CollectorTests(unittest.TestCase):
             {"FAKE_SNAPSHOT": "pas du json"},
             {"FAKE_SNAPSHOT": json.dumps({**SNAPSHOT, "schema": 9})},
             {"FAKE_SNAPSHOT": json.dumps({**SNAPSHOT, "tenants": [{"x": 1}]})},
-            {"FAKE_FEATURES": json.dumps({"ingestion_journal": True})},
+            {"FAKE_SNAPSHOT": json.dumps({**SNAPSHOT, "features": {"ingestion_journal": True}})},
         ):
             run = self.collect(**env)
             self.assertEqual(run.returncode, 3, env)
@@ -141,6 +171,7 @@ class CollectorTests(unittest.TestCase):
         run = self.collect("--plan")
         self.assertEqual(run.returncode, 0)
         self.assertIn("READ ONLY", run.stdout)
+        self.assertIn("SELECT monitor.snapshot();", run.stdout)
         self.assertFalse(self.log.exists())
 
 
@@ -149,7 +180,14 @@ class CollectorUnitTests(unittest.TestCase):
 
     def test_unite_de_collecte(self) -> None:
         service = (DEPLOY / "systemd" / "minefleet-observability-collect.service").read_text()
-        self.assertIn("collect-observability.py --out /var/lib/minefleet-observability/snapshot.json", service)
+        self.assertIn(
+            "collect-observability.py --out /var/lib/minefleet-observability/snapshot.json", service
+        )
+        # Mot de passe de mf_monitor par LoadCredential (copie privée), jamais en clair dans l'unité.
+        self.assertIn("LoadCredential=mf_monitor:/etc/minefleet/observability-db.secret", service)
+        self.assertIn("--password-file %d/mf_monitor", service)
+        self.assertNotIn("PGPASSWORD=", service)
+        self.assertNotIn("-U postgres", service)
         self.assertIn("Group=minefleet-monitor", service)
         self.assertIn("StateDirectoryMode=0750", service)
         self.assertIn("ProtectSystem=strict", service)

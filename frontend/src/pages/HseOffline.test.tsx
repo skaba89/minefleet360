@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 
 import { ApiError, call, read } from "../api/client";
 import { queueIncident, queueInspection, syncAccount } from "../lib/hseOfflineSync";
-import { listForAccount, removeEntry, type OutboxEntry } from "../lib/offline-outbox";
+import { listForAccount, removeEntry, updateEntry, type OutboxEntry } from "../lib/offline-outbox";
 import { MyEntriesPage, OfflineFieldPage } from "./HseOffline";
 import { HsePage } from "./HsePages";
 
@@ -50,6 +50,7 @@ vi.mock("../lib/offline-outbox", async (original) => ({
   ...(await original<typeof import("../lib/offline-outbox")>()),
   listForAccount: vi.fn(),
   removeEntry: vi.fn(),
+  updateEntry: vi.fn(),
 }));
 
 function setOnline(value: boolean) {
@@ -97,7 +98,18 @@ it("hors ligne, la déclaration est placée dans la file locale sans appel serve
   client.clear();
 });
 
+
+/** P11-02 : la saisie est enregistrée AVANT l'envoi ; la file renvoie l'entrée créée avec la clé de l'envoi. */
+function queueReturnsEntry() {
+  vi.mocked(queueIncident).mockImplementation(async (...args: unknown[]) => ({
+    operationId: args[3] as string, tenantId: "espace-fictif", userId: "user-1", siteId: "site-1",
+    endpoint: "/hse/incidents", payload: {}, createdAt: "2026-12-18T07:00:00Z",
+    status: "pending", attempts: 0,
+  }) as never);
+}
+
 it("une réponse perdue en ligne bascule dans la file avec la même clé d'idempotence", async () => {
+  queueReturnsEntry();
   vi.mocked(call).mockRejectedValue(
     new ApiError(0, { code: "NETWORK_ERROR", message_fr: "Connexion impossible", details: null, request_id: null }),
   );
@@ -108,10 +120,14 @@ it("une réponse perdue en ligne bascule dans la file avec la même clé d'idemp
   const key = (vi.mocked(call).mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey;
   expect(key).toMatch(/^[0-9a-f-]{36}$/);
   expect(vi.mocked(queueIncident).mock.calls[0]![3]).toBe(key);
+  // Enregistrée avant l'envoi, laissée en attente après la coupure (P11-02).
+  expect(vi.mocked(queueIncident).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(call).mock.invocationCallOrder[0]!);
+  expect(vi.mocked(updateEntry).mock.calls.at(-1)![0]).toMatchObject({ operationId: key, status: "pending", errorCode: "NETWORK_ERROR" });
   client.clear();
 });
 
 it("un refus serveur n'est pas mis en file", async () => {
+  queueReturnsEntry();
   vi.mocked(call).mockRejectedValue(
     new ApiError(422, { code: "REFERENCE_NOT_FOUND", message_fr: "Une ressource référencée est introuvable.", details: null, request_id: null }),
   );
@@ -119,7 +135,10 @@ it("un refus serveur n'est pas mis en file", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Déclarer un incident" }));
   fillAndSubmit("Enregistrer la déclaration");
   expect(await screen.findByText("Une ressource référencée est introuvable.")).toBeTruthy();
-  expect(queueIncident).not.toHaveBeenCalled();
+  // P11-02 : enregistrée avant l'envoi, puis retirée dès le refus : rien ne reste dans la file.
+  const key = (vi.mocked(call).mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey;
+  expect(vi.mocked(updateEntry).mock.calls.at(-1)![0]).toMatchObject({ operationId: key, status: "rejected" });
+  expect(removeEntry).toHaveBeenCalledWith({ tenantId: "espace-fictif", userId: "user-1" }, key);
   client.clear();
 });
 

@@ -148,3 +148,96 @@ résolue ou écartée. Le mécanisme de notification existant (`notification_out
 - `FUEL_ISSUED_TO_OUT_OF_SERVICE_VEHICLE` : une sortie antérieure à tout historique de statut de l'engin n'est pas examinée.
 - `GPS_TRACKER_REJECTIONS` ne voit que les refus journalisés : les refus avant authentification et pour débit ne le sont pas (voir l'architecture des données, §7.4).
 - Retour arrière de la migration 0114 : supprime anomalies, réglages et résultats d'historique des cinq nouveaux contrôles ; permis seulement en local, test ou CI.
+
+## Conservation et purges (FINAL99 P11-12)
+
+Gouvernance de la conservation : défauts de purge corrigés (migration `0117`), purge réelle verrouillée,
+couverture des partitions d'audit qualifiée. **Aucune durée de conservation n'est approuvée** ; aucune purge
+n'est planifiée ni exécutée automatiquement. Dossier de décision : `docs/audit/LEDGER_BRUT_RETENTION_OPTIONS.md`.
+
+### Tests `xfail` et `skip` de la base de référence (CI de `7018ade6`)
+
+| Test | Cause exacte | Masque-t-il un défaut ? | Décision |
+|---|---|---|---|
+| `test_retention_simulation.py::test_defect_gps_purge_function_writes_an_audit_trace` (xfail strict) | `app.purge_gps_positions` (0056) supprimait des positions de **toutes** les sociétés sans écrire dans `audit_event` | **Oui** (défaut réel) | Corrigé par `0117` ; le test passe réellement, `xfail` retiré |
+| `test_retention_simulation.py::test_defect_gps_quarantine_has_a_purge_path` (xfail strict) | Aucun chemin de suppression de `fleet_gps_quarantined_position` (ni fonction propriétaire, ni `DELETE` applicatif) | **Oui** (défaut réel : la quarantaine ne pouvait jamais être purgée) | Corrigé par `0117` (`app.purge_gps_quarantined_positions`) ; `xfail` retiré |
+| `e2e-demo/demo-gallery.spec.ts` × 3 (390, 768, 1440 px), contrôle `demo-journeys` | `test.skip` tant que `MF_DEMO_GALLERY` ≠ `1` : galerie de captures produite à la demande, pas un test de comportement | Non : les parcours de démonstration sont couverts par les autres spécifications du même contrôle | Conservé (outil de capture, aucune assertion métier masquée) |
+
+Le contrôle `backend` n'a **aucun** test sauté (`9878 passed, 2 xfailed`). Autres `skip` conditionnels du dépôt,
+non exécutés en sauté dans la CI de référence : `test_ops_resilience.py` (base non amorcée par `00_bootstrap.sh`),
+`test_authz_matrix.py` (permission absente de tout rôle de la société B), `e2e-demo/direct-url-access.spec.ts`
+(compte plateforme non fourni), `e2e/ui-gallery.spec.ts` (galerie sur demande) ; et 6 `skipped 'rclone required'`
+dans `ops-monitoring` (unittest, outil absent du poste d'exécution). Aucun n'a été ajouté.
+
+### Défauts corrigés (migration `0117`)
+
+1. **Purge GPS sans trace** : chaque exécution réelle écrit un événement `gps.retention.purge` (acteur `SYSTEM`,
+   issue `SUCCESS`) **par société touchée** (borne, lignes supprimées, lignes préservées, référence
+   d'approbation) et un récapitulatif dans le contexte plateforme, même quand rien n'est supprimé.
+2. **Quarantaine jamais purgeable** : `app.purge_gps_quarantined_positions` supprime seulement les positions
+   **rejetées motivées** (`DISCARDED`) reçues avant la borne ; une position `PENDING` (jamais revue) est
+   conservée. Trace `gps.quarantine.retention.purge`.
+3. **Exceptions annoncées par la simulation mais ignorées par la purge** : les positions d'un engin portant une
+   alerte GPS ouverte ou un incident HSE `REPORTED`/`INVESTIGATING` sont désormais préservées ; la simulation de
+   la fonction (`p_dry_run = true`) annonce exactement ce que la purge réelle supprime (prouvé par test).
+4. **Orphelins** : aucune clé étrangère entrante sur les deux tables ; `gps_position_normalized` suit la position
+   (`ON DELETE CASCADE`, 0115) — vérifié après purge (aucune ligne dérivée orpheline). Limite connue : le
+   pointeur `prev_retained_position_id` (sans clé étrangère, par conception) d'une ligne normalisée conservée
+   peut désigner une position purgée ; la normalisation est un dérivé recalculable.
+
+Accès : fonctions `SECURITY DEFINER` du propriétaire, `EXECUTE` retiré à `PUBLIC` (jamais `mf_app`). Le
+propriétaire n'ayant pas `BYPASSRLS`, `0117` lui donne des politiques bornées à `app.current_tenant_id()` :
+lecture de `gps_alert` et `hse_incident`, insertion dans `audit_event` limitée aux deux actions de purge
+(acteur `SYSTEM`, sans utilisateur). La fonction pose le contexte de chaque société tour à tour puis restaure
+celui de l'appelant et la RLS forcée des tables purgées.
+
+### Aucune purge destructive active
+
+| Garde-fou | Où | Preuve |
+|---|---|---|
+| Simulation par défaut (`purge-gps` sans `--apply` ne supprime rien) | `app/cli.py::purge_gps` | `test_retention_purge.py::test_cli_simulates_by_default_and_refuses_real_purge_without_approved_duration` |
+| `--apply` refusé sans durée explicite `--days` : `MF_GPS_RETENTION_DAYS` (180 j) n'est qu'une **valeur de travail** de simulation | `app/cli.py` | même test |
+| `--apply` refusé sans `--approval <référence de la décision>` (format de référence, pas de texte libre) | `app/cli.py` **et** en base (`app.retention_approval_ref()`, SQLSTATE `MF003`, avant toute suppression) | `test_real_purge_is_refused_without_approval_reference`, `test_gps_advanced.py::test_retention_purge_is_owner_only` |
+| 7 jours d'historique minimum | en base (`MF002`) et CLI | tests existants et nouveaux |
+| Journal d'audit de chaque purge réelle (par société et plateforme) | `0117` | `test_gps_purge_preserves_exceptions_audits_each_tenant_and_restores_rls`, `test_quarantine_purge_only_removes_old_discarded_rows_and_is_audited`, `test_cli_real_purge_writes_platform_audit_trace` |
+| Aucune minuterie, tâche, script ni workflow n'appelle une purge | `infra/`, `scripts/`, `.github/` | `test_no_purge_is_scheduled_or_automated` |
+| `mf_app` ne peut ni exécuter les purges ni supprimer, ni forger une trace pour une autre société | droits et RLS | `test_application_role_can_neither_purge_nor_delete`, `test_owner_retention_policies_are_tenant_bound` |
+
+### Couverture des partitions du journal d'audit
+
+Déjà couvert (`test_audit_partitions.py`, P8-04/P9-09) : création à l'identique de 0004 (propriétaire, RLS
+forcée, aucun droit `mf_app`), idempotence sans modification des partitions existantes, mois manquant recréé,
+refus du rôle applicatif et des horizons hors bornes, rapport de couverture, détection d'une ligne dans la
+partition par défaut. Ajouté par P11-12 :
+
+- partition au bon nom mais aux **bornes fausses** : signalée par `check-partitions`, que `ensure-partitions` ne
+  répare pas (elle ne touche jamais une partition existante) — à traiter à la main selon le runbook ;
+- les traces de purge tombent dans la partition du mois, la partition par défaut reste vide.
+
+La minuterie `minefleet-audit-partitions` reste **non activée** (décision d'exploitation, `RUNBOOK_RESILIENCE.md`).
+Horizon actuel : 12 mois créés par la migration 0004 à l'installation de la base ; sans activation de la
+minuterie (ou exécution manuelle mensuelle), la couverture décroît d'un mois chaque mois ;
+`minefleet audit check-partitions` (et la sonde `audit-partitions` si elle est activée) le signale.
+
+### Règles de conservation proposées (à valider par juriste)
+
+Aucune durée n'est inventée : la colonne « durée » reste à fixer. Base légale de référence identifiée, articles
+non cités : loi L/2016/037/AN (cybersécurité et protection des données personnelles), à confirmer par un juriste
+guinéen avec le projet de loi examiné par le CNT (dossier de décision §1).
+
+| Donnée | Table | Finalité à préserver | Base légale (à valider) | Durée proposée | Mécanisme prêt |
+|---|---|---|---|---|---|
+| Positions GPS brutes | `fleet_gps_position` | reconstitution d'incident, preuve d'intégrité | intérêt légitime de sécurité ou consentement (Q1) | **à valider par juriste** | `purge-gps --days N --apply --approval <réf>` |
+| Positions en quarantaine rejetées | `fleet_gps_quarantined_position` (`DISCARDED`) | trace du refus contractuel | idem | **à valider par juriste** | `purge-gps --target quarantine …` |
+| Positions des alertes | `gps_alert` | historique de sécurité | idem + obligations HSE | **à valider par juriste** | anonymisation conçue, non implémentée |
+| Mesures IoT | `iot_wheel_measurement` | preuve des revues IoT | intérêt légitime (maintenance) | **à valider par juriste** | aucune purge |
+| Journal d'audit | `audit_event` | traçabilité des accès et décisions | obligation de sécurité | **à valider par juriste + sécurité** | aucune purge (ajout seul) |
+| Comptes, sessions, conducteurs | `user_account`, `auth_session`, `driver` | historique et références d'audit | contrat de travail, intérêt légitime | **à valider par juriste** | anonymisation conçue, non implémentée |
+| Textes libres | `hse_incident`, `mission`, `work_order` | déclarations HSE, litiges | obligations HSE | **à valider par juriste + HSE** | aucune |
+| Documents | `vehicle_document`, `legal_contract_document`, `driver_license` | preuve contractuelle et de conformité | obligation contractuelle | **à valider par juriste** | aucune (fichier objet à part) |
+| Journal d'ingestion | `ingestion_journal` | réconciliation, preuve de rejeu | intérêt légitime | **à valider par juriste** | aucune |
+
+Décisions attendues du propriétaire : durées et bases légales ci-dessus ; activation (ou non) de la minuterie des
+partitions d'audit ; fenêtre de protection autour d'une alerte ou d'un incident (aujourd'hui : tout l'historique
+de l'engin tant que l'alerte ou l'incident est ouvert) ; suspension légale (non modélisée) à vérifier hors
+application avant toute purge réelle.

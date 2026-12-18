@@ -1,0 +1,7 @@
+{
+ "_doc": "Registre de la passerelle dédiée MineFleet (P11-04). Un seul modèle, variante locale de qwen3:1.7b (Modelfile voisin). memory_mib = 1 800 : pic mesuré par la démo Gestion Scolaire le 2026-12-15 pour la même base (ollama ps 1,6 Go ; conteneur 1,7 Gio), NON REMESURÉ pour MineFleet : valeur de travail, à remplacer par le pic mesuré à l'étape de qualification.",
+ "models": [
+  {"name": "mf-qwen3:1.7b", "engine": "ollama", "tasks": ["chat"], "licence": "Apache-2.0",
+   "memory_mib": 1800, "enabled": true, "fallback": null, "default_for": ["chat"]}
+ ]
+}

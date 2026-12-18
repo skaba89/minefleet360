@@ -177,6 +177,45 @@ test("saisie hors ligne envoyée seule quand l'application est rouverte en ligne
   await expect.poll(() => incidentsTitled(request, title), { timeout: 45_000 }).toBe(1);
 });
 
+// P11-02 (essai iPhone du 18-12-2026 : ni incident sur le serveur, ni saisie « en attente » sur l'appareil). Avant la
+// correction, une déclaration envoyée « en ligne » n'existait qu'en mémoire jusqu'à la réponse : application fermée ou
+// suspendue pendant un envoi resté pendant (réseau faible), elle disparaissait. Elle est désormais enregistrée sur
+// l'appareil AVANT l'envoi et repart seule à la réouverture, une seule fois. Interception de requête : exclu sous
+// WebKit comme les autres parcours « réponse perdue » (voir playwright.field.config.ts).
+test("réponse perdue : application fermée pendant un envoi en ligne resté pendant, la saisie repart à la réouverture", async ({ page, context, request }) => {
+  const title = `Envoi pendant ${Date.now()}`;
+  await uiLogin(page, dispatcher());
+  await openHse(page);
+  await waitForServiceWorker(page);
+  let held = false;
+  await page.route("**/api/v1/hse/incidents", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    held = true;
+    await new Promise<void>(() => undefined); // la requête n'atteint jamais le serveur
+  });
+  await declare(page, title, "Enregistrer la déclaration");
+  await expect.poll(() => held).toBe(true);
+  // La saisie est déjà dans la file de l'appareil pendant l'envoi.
+  await expect.poll(() => page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open("minefleet-field-outbox-v1");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const count = open.result.transaction("operations").objectStore("operations").count();
+      count.onsuccess = () => {
+        open.result.close();
+        resolve(count.result);
+      };
+    };
+  }))).toBe(1);
+  expect(await incidentsTitled(request, title)).toBe(0);
+  await page.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await expect(reopened.getByRole("button", { name: "Se déconnecter" })).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => incidentsTitled(request, title), { timeout: 45_000 }).toBe(1);
+});
+
 // Hypothèse de l'essai iPhone réel du 17-12-2026 : application installée iOS rouverte avec le réseau, mais
 // `navigator.onLine` resté faux. Le réseau est réellement disponible ici ; seul l'état annoncé par le navigateur ment.
 // Avant la correction P9-02, la saisie restait en attente indéfiniment. Cette émulation ne prouve pas la correction

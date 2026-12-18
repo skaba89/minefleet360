@@ -1,0 +1,125 @@
+# Passerelle IA DSIG dédiée à MineFleet 360 (P11-04) — PRÊTE À DÉMARRER, NON DÉMARRÉE.
+#
+# Ne rien lancer sans l'accord écrit du propriétaire : plan pas à pas dans docs/AI_GATEWAY.md, section P11-04.
+# Ce projet Compose ne touche ni à la démo Gestion Scolaire (gsp-demo-ia-*), ni à Kora, ni à ia-essai :
+# ses conteneurs, réseaux et volume portent tous le préfixe « minefleet-ai ».
+#
+#   cd infra/ai-gateway && cp .env.example .env   # puis compléter .env (aucun secret dedans : seulement des chemins)
+#   docker compose --env-file .env config --quiet  # validation sans démarrage
+#
+# Réseaux :
+#   minefleet-ai-moteur : passerelle <-> Ollama uniquement (interne, sans sortie Internet).
+#   minefleet-ai-api    : passerelle <-> API MineFleet uniquement (interne) ; l'API le rejoint par
+#                         infra/deploy/docker-compose.ai-gateway.yml. Ollama n'y est pas : il reste injoignable
+#                         depuis l'API, qui ne parle qu'à la passerelle, avec sa clé.
+# Aucun port publié sur l'hôte, aucun accès au réseau « edge » du proxy commun.
+name: minefleet-ai
+
+services:
+  ollama:
+    # Image désignée par le propriétaire, par condensat (ex. l'image CPU déjà présente « ollama-cpu:0.40.22 »).
+    # Jamais tirée automatiquement : pull_policy never.
+    image: ${MF_AI_OLLAMA_IMAGE:?image Ollama à désigner par le propriétaire}
+    pull_policy: never
+    # Pas de redémarrage automatique pendant la qualification : après un redémarrage du serveur, le modèle ne
+    # doit pas se recharger tout seul à côté des démonstrations. Passer à unless-stopped seulement sur décision.
+    restart: ${MF_AI_RESTART:-no}
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "2048"
+      # File du moteur courte : la file d'attente utile est celle de la passerelle (INFERENCE_MAX_WAITERS).
+      OLLAMA_MAX_QUEUE: "2"
+      # Cache des invites plafonné : sans plafond, le moteur de la démo GSP a été tué (OOM du 2026-12-17).
+      LLAMA_ARG_CACHE_RAM: "256"
+      # Valeur de travail : le modèle quitte la mémoire 2 min après la dernière réponse.
+      OLLAMA_KEEP_ALIVE: ${MF_AI_OLLAMA_KEEP_ALIVE:-2m}
+    volumes:
+      - models:/root/.ollama
+      - ./Modelfile:/minefleet/Modelfile:ro
+    # 2 560 Mio : plafond de la démo GSP pour la même base qwen3:1.7b (pic mesuré 1,7 Gio le 2026-12-15).
+    # À remesurer pour MineFleet (étape 7 du plan).
+    mem_limit: ${MF_AI_OLLAMA_MEM_LIMIT:-2560m}
+    memswap_limit: ${MF_AI_OLLAMA_MEM_LIMIT:-2560m}
+    cpus: ${MF_AI_OLLAMA_CPUS:-2.0}
+    # Priorité processeur basse : sous contention, les API (MineFleet comprise) passent avant l'inférence.
+    cpu_shares: 128
+    networks:
+      moteur:
+        aliases: [ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  gateway:
+    # Image de la passerelle désignée par DSIG et le propriétaire (révision et condensat consignés).
+    image: ${MF_AI_GATEWAY_IMAGE:?image de la passerelle à désigner par DSIG et le propriétaire}
+    pull_policy: never
+    restart: ${MF_AI_RESTART:-no}
+    # Propriétaire du fichier de clés (0600) : la passerelle le lit sans être root.
+    user: "${MF_AI_UID:?UID du propriétaire du fichier de clés}:${MF_AI_GID:?GID du propriétaire du fichier de clés}"
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      AI_MODEL: mf-qwen3:1.7b
+      AI_ALLOWED_MODELS: mf-qwen3:1.7b
+      MODELS_FILE: /run/dsig/models.json
+      DSIG_KEYS_FILE: /run/dsig/keys.json
+      AI_NUM_THREAD: "2"
+      AI_NUM_CTX: "2048"
+      # Chaîne des délais (valeurs de travail) : attente en file 10 s + génération 45 s = 55 s, sous le délai
+      # MineFleet de 60 s (MF_AI_GATEWAY_TIMEOUT_SECONDS, plafonné à 60 par config.py). Ainsi la passerelle
+      # abandonne avant MineFleet et une inférence n'est pas calculée pour un appelant déjà parti.
+      AI_TIMEOUT_S: ${MF_AI_ENGINE_TIMEOUT_S:-45}
+      INFERENCE_MAX_WAIT_S: ${MF_AI_MAX_WAIT_S:-10}
+      INFERENCE_MAX_WAITERS: ${MF_AI_MAX_WAITERS:-2}
+      # Une clé MineFleet = un appel toutes les 5 s au plus pour tout MineFleet (valeur par défaut de la passerelle).
+      RATE_MIN_INTERVAL_S: ${MF_AI_RATE_MIN_INTERVAL_S:-5}
+      AI_MAX_TOKENS_CAP: "256"
+      # Réserve mémoire de l'hôte avant tout chargement du modèle. La passerelle de `main` refuse moins de 3 072 ;
+      # charger le modèle exige alors MemAvailable >= 3 072 + 1 800 Mio (voir docs/AI_GATEWAY.md, P11-04).
+      HOST_RESERVE_MIB: ${MF_AI_HOST_RESERVE_MIB:-3072}
+      SEQUENTIAL_MODELS: "1"
+      # Quotas de la passerelle : exigent Valkey (un conteneur de plus) ; coupés tant que DSIG n'a pas décidé.
+      QUOTAS_ENABLED: "false"
+      EXPOSE_OPENAPI: "false"
+    volumes:
+      # Fichier de clés hors dépôt, créé par DSIG avec scripts/keys.py (jamais commité, jamais affiché).
+      - ${MF_AI_KEYS_FILE:?chemin absolu du fichier de clés hors dépôt}:/run/dsig/keys.json:ro
+      - ./models.json:/run/dsig/models.json:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    cpu_shares: 128
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      moteur: {}
+      api:
+        # Nom sans point : accepté en HTTP par MineFleet (hôte de conteneur) ; MF_AI_GATEWAY_URL=http://minefleet-ai-gateway:8000
+        aliases: [minefleet-ai-gateway]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  moteur:
+    name: minefleet-ai-moteur
+    internal: true
+  api:
+    name: minefleet-ai-api
+    internal: true
+
+volumes:
+  models:
+    name: minefleet-ai_models

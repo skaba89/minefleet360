@@ -377,7 +377,7 @@ user_objects="$(psql_admin -d minefleet -c "SELECT count(*) FROM pg_class c JOIN
 [[ "$user_objects" == "0" ]] || die "la base neuve contient déjà $user_objects objets : arrêt"
 psql_admin -d postgres -c "DROP DATABASE minefleet" -c "CREATE DATABASE minefleet OWNER mf_owner" >/dev/null
 psql_admin -d minefleet -c "REVOKE ALL ON DATABASE minefleet FROM PUBLIC" \
-  -c "GRANT CONNECT ON DATABASE minefleet TO mf_app" >/dev/null
+  -c "GRANT CONNECT ON DATABASE minefleet TO mf_app, mf_monitor" >/dev/null
 step_done
 
 # ---------------------------------------------------------------- 6. restauration
