@@ -286,8 +286,8 @@ POLICY_EXCEPTIONS: dict[tuple[str, str], str] = {
     ("tenant", "tenant_insert"): "création d'un tenant client par le seul contexte plateforme (D-07)",
     ("tenant", "tenant_update"): "suspension/réactivation par le contexte plateforme (D-07)",
     ("tenant", "monitor_owner_tenant_list"): (
-        "P11-23 : liste des sociétés en contexte plateforme pour mf_owner seul (propriétaire de la table),"
-        " utilisée par monitor.snapshot() ; jamais attribuée à mf_app ni à PUBLIC"
+        "P11-23 : liste des sociétés pour mf_owner seul (propriétaire de la table), sous le marqueur"
+        " app.monitor_snapshot posé et retiré par monitor.snapshot() ; jamais attribuée à mf_app ni à PUBLIC"
     ),
 }
 

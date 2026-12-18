@@ -197,6 +197,22 @@ def test_contexte_de_l_appelant_retabli(owner: Engine) -> None:
         conn.rollback()
 
 
+def test_liste_des_societes_reservee_au_releve(owner: Engine, api: Api) -> None:
+    """Le contexte plateforme seul ne donne au propriétaire aucune société de plus (iot-entitlement, 0082)."""
+    api.tenant()
+    with owner.connect() as conn:
+        conn.execute(text("SELECT set_config('app.tenant_id', app.platform_tenant_id()::text, true)"))
+        before = conn.scalar(text("SELECT count(*) FROM tenant"))
+        assert before == 0
+        conn.execute(text(f"SET LOCAL ROLE {obs.MONITOR_ROLE}"))
+        conn.execute(text(obs.SNAPSHOT_QUERY)).scalar_one()
+        conn.execute(text("RESET ROLE"))
+        # Marqueur retiré en sortie : toujours aucune société visible hors du relevé.
+        assert conn.scalar(text("SELECT current_setting('app.monitor_snapshot', true)")) == ""
+        assert conn.scalar(text("SELECT count(*) FROM tenant")) == 0
+        conn.rollback()
+
+
 def test_couverture_identique_a_check_partitions(owner: Engine) -> None:
     from app.audit.partitions import check_partitions
 

@@ -19,12 +19,12 @@ La fonction appartient à mf_owner, soumis à la RLS forcée. Pour qu'elle voie 
 BYPASSRLS ni désactivation de la RLS (verrou ACCESS EXCLUSIVE, interdit en lecture seule), quatre politiques
 SELECT sont ajoutées POUR mf_owner SEULEMENT :
 
-- `tenant.monitor_owner_tenant_list` : liste des sociétés en contexte plateforme (même règle que
-  `tenant_select` de mf_app) ;
+- `tenant.monitor_owner_tenant_list` : liste des sociétés, seulement sous le marqueur de transaction
+  `app.monitor_snapshot = 'on'`, posé par la fonction le temps de cette lecture puis retiré ;
 - `monitor_owner_read` sur fleet_gps_position, ingestion_journal, normalization_watermark :
   `tenant_id = app.current_tenant_id()` (une société à la fois).
 
-La fonction pose elle-même le contexte (plateforme pour la liste, puis chaque société) et rétablit celui de
+La fonction pose elle-même le contexte (marqueur pour la liste, puis chaque société) et rétablit celui de
 l'appelant en sortie. mf_owner étant propriétaire
 de ces tables (il peut déjà en lever la RLS), ces politiques ne lui donnent aucun pouvoir nouveau ; mf_app
 n'en reçoit aucune.
@@ -44,7 +44,11 @@ UPGRADE = r"""
 CREATE SCHEMA monitor AUTHORIZATION mf_owner;
 REVOKE ALL ON SCHEMA monitor FROM PUBLIC;
 
-CREATE POLICY monitor_owner_tenant_list ON tenant FOR SELECT TO mf_owner USING (app.is_platform_context());
+-- Liste des sociétés : seulement pendant monitor.snapshot(), qui pose le marqueur app.monitor_snapshot le temps
+-- de la lecture. Le contexte plateforme seul ne suffit pas : d'autres lectures du propriétaire en contexte
+-- plateforme (iot-entitlement, 0082) ne doivent pas voir plus qu'avant.
+CREATE POLICY monitor_owner_tenant_list ON tenant FOR SELECT TO mf_owner
+  USING (current_setting('app.monitor_snapshot', true) = 'on');
 CREATE POLICY monitor_owner_read ON fleet_gps_position FOR SELECT TO mf_owner
   USING (tenant_id = app.current_tenant_id());
 CREATE POLICY monitor_owner_read ON ingestion_journal FOR SELECT TO mf_owner
@@ -61,6 +65,7 @@ CREATE FUNCTION monitor.snapshot() RETURNS text
 AS $fn$
 DECLARE
   caller_context text := coalesce(current_setting('app.tenant_id', true), '');
+  caller_marker text := coalesce(current_setting('app.monitor_snapshot', true), '');
   fmt constant text := 'YYYY-MM-DD"T"HH24:MI:SS"Z"';
   scan constant integer := 36;  -- mois examinés après le mois courant (MAX_MONTHS_AHEAD)
   has_journal boolean := to_regclass('public.ingestion_journal') IS NOT NULL;
@@ -77,12 +82,13 @@ DECLARE
   normalization json;
   audit json;
 BEGIN
-  -- Liste des sociétés (hors société technique de la plateforme), lue en contexte plateforme puis figée.
-  PERFORM set_config('app.tenant_id', app.platform_tenant_id()::text, true);
+  -- Liste des sociétés (hors société technique de la plateforme), lue sous le marqueur puis figée.
+  PERFORM set_config('app.monitor_snapshot', 'on', true);
   SELECT array_agg(t.tenant_id ORDER BY t.code), array_agg(t.code::text ORDER BY t.code),
          array_agg(t.is_demo ORDER BY t.code), array_agg(t.status::text ORDER BY t.code)
     INTO ids, codes, demos, statuses
     FROM public.tenant t WHERE t.tenant_id <> app.platform_tenant_id();
+  PERFORM set_config('app.monitor_snapshot', caller_marker, true);
 
   FOR i IN 1 .. coalesce(array_length(ids, 1), 0) LOOP
     PERFORM set_config('app.tenant_id', ids[i]::text, true);
