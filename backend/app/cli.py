@@ -569,7 +569,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "audit":
         return audit_cli.run(args)
-    if args.command == "ingestion-reconcile":
+    if args.command in ingestion_cli.COMMANDS:
         return ingestion_cli.run(args)
     if args.command == "iot-entitlement":
         return change_iot_entitlement(args.tenant_id, args.enable, args.reason, args.apply)

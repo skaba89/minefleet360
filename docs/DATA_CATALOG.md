@@ -2,7 +2,7 @@
 
 > Généré par `scripts/gen_data_catalog.py` (base et `docs/data_catalog.yaml`). Ne pas modifier.
 
-125 tables : 117 isolées par société (RLS forcée), 8 communes, 44 protégées contre la modification par un trigger.
+128 tables : 120 isolées par société (RLS forcée), 8 communes, 44 protégées contre la modification par un trigger.
 
 Ce classement est technique. Il ne vaut pas avis juridique : la revue par un juriste reste à faire.
 
@@ -13,6 +13,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 - Comptes et conducteurs : une colonne `anonymized_at` existe, mais **aucune fonction ne l'alimente** : rien n'est anonymisé aujourd'hui.
 - Journal d'ingestion machine (`ingestion_journal`) : **aucune purge**, ajout seul (trigger) ; ni coordonnées ni corps de message, seulement identifiants, horodatages, issue, motif et empreinte. Il survit à la purge des positions.
 - Anomalies de qualité suivies (`data_quality_anomaly`, `data_quality_anomaly_event`) et réglages des seuils (`data_quality_threshold`) : **aucune purge**, ajout seul (trigger). Motifs et commentaires en texte libre.
+- Lignes normalisées (`gps_position_normalized`, `weighing_ticket_normalized`) : données dérivées, recalculables, sans coordonnées ; supprimées en cascade avec leur ligne source (purge GPS comprise). Curseurs (`normalization_watermark`) : une ligne par société et par flux, mise à jour en place.
 - Journal d'audit, adresses IP comprises : aucune purge ; la modification est bloquée par conception.
 - Autres tables : aucune purge automatique. Les durées restent à fixer avec un juriste.
 
@@ -95,6 +96,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 - `fleet_gps_position` : `latitude`, `longitude`
 - `fleet_gps_quarantined_position` : `latitude`, `longitude`
 - `gps_alert` : `latitude`, `longitude`
+- `gps_position_normalized` : `segment_m`
 
 ## Colonnes : secret ou empreinte de secret
 
@@ -176,6 +178,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 | `fleet_gps_position` | oui | oui | — |
 | `fleet_gps_quarantined_position` | oui | non | `discarded_by` |
 | `gps_alert` | oui | non | `acknowledged_by` |
+| `gps_position_normalized` | oui | non | — |
 | `site_geofence` | oui | non | `created_by`, `updated_by` |
 | `site_gps_policy` | oui | non | `updated_by` |
 
@@ -188,6 +191,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 | `rotation` | oui | non | `driver_id` |
 | `weighing_ticket` | oui | oui | `recorded_by` |
 | `weighing_ticket_decision` | oui | oui | `decided_by` |
+| `weighing_ticket_normalized` | oui | non | — |
 
 ### Réseau minier
 
@@ -309,6 +313,7 @@ Ce classement est technique. Il ne vaut pas avis juridique : la revue par un jur
 | `data_quality_run` | oui | oui | `requested_by` |
 | `data_quality_threshold` | oui | oui | `set_by` |
 | `ingestion_journal` | oui | oui | — |
+| `normalization_watermark` | oui | non | — |
 
 ### Objectifs par site
 
