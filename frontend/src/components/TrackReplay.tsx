@@ -3,7 +3,7 @@ import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { createMap, reducedMotion } from "../lib/maplibre";
-import { compass, frameAt, segments, times, type ReplayFrame, type ReplayGap, type ReplayPoint } from "../lib/replay";
+import { compass, frameAt, replayable, segments, times, type ReplayFrame, type ReplayGap, type ReplayPoint } from "../lib/replay";
 import { formatDateTime } from "../lib/time";
 
 export interface ReplayTrack {
@@ -34,7 +34,10 @@ function setReplayStateClass(element: HTMLElement, kind: string) {
 }
 
 /** Relecture d'un trajet mesuré sur la carte : lecture, pause, vitesse, curseur ; arrêts et trous visibles. */
-export function TrackReplay({ track, timezone }: { track: ReplayTrack; timezone: string }) {
+export function TrackReplay({ track: received, timezone }: { track: ReplayTrack; timezone: string }) {
+  // Positions écartées, illisibles ou hors ordre : jamais relues ; la relecture suit l'heure d'enregistrement.
+  const { points: replayPoints, excluded } = useMemo(() => replayable(received.points), [received.points]);
+  const track = useMemo(() => ({ ...received, points: replayPoints }), [received, replayPoints]);
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<{ marker: Marker; element: HTMLDivElement } | null>(null);
@@ -193,6 +196,12 @@ export function TrackReplay({ track, timezone }: { track: ReplayTrack; timezone:
           <span role="status">{KIND_LABEL[frame.kind]}</span> · dernière mesure {formatDateTime(frame.recordedAt, timezone)}
           {frame.speedKmh != null ? ` · ${frame.speedKmh.toFixed(1)} km/h` : " · vitesse inconnue"}
           {heading != null ? ` · cap ${Math.round(heading)}° (${compass(heading)})` : ""}
+          {frame.clockSuspect ? " · horloge de l'équipement suspecte : heure de mesure douteuse" : ""}
+        </p>
+      )}
+      {excluded > 0 && (
+        <p className="muted small">
+          {excluded} position(s) douteuse(s) non relue(s) (imprécise, en double, hors ordre, saut incohérent ou heure illisible).
         </p>
       )}
       <p className="muted small">

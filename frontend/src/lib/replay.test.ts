@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compass, frameAt, lastAtOrBefore, segments, times, type ReplayPoint } from "./replay";
+import { compass, frameAt, lastAtOrBefore, replayable, segments, times, type ReplayPoint } from "./replay";
 
 const p = (minute: number, lat: number, lon: number, extra: Partial<ReplayPoint> = {}): ReplayPoint => ({
   latitude: lat, longitude: lon, recorded_at: new Date(Date.UTC(2026, 10, 4, 8, minute)).toISOString(), speed_kmh: 30, ...extra,
@@ -41,5 +41,35 @@ describe("relecture d'un trajet mesuré", () => {
 
   it("nomme le cap en 8 directions", () => {
     expect([0, 44, 90, 180, 225, 359, 360].map(compass)).toEqual(["N", "NE", "E", "S", "SO", "N", "N"]);
+  });
+
+  it("P9-15 : remet dans l'ordre d'enregistrement sans déplacer aucune position", () => {
+    const shuffled = [points[2]!, points[0]!, points[3]!, points[1]!];
+    const { points: ordered, excluded } = replayable(shuffled);
+    expect(ordered).toEqual(points);
+    expect(excluded).toBe(0);
+    expect(ordered[1]).toBe(points[1]); // mêmes objets : coordonnées et heures intactes
+  });
+
+  it("P9-15 : ne relit ni position écartée, ni doublon d'horodatage, ni heure ou coordonnée illisible", () => {
+    const { points: kept, excluded } = replayable([
+      p(0, 10, -12),
+      p(1, 10, -11.99, { quality: "IMPLAUSIBLE_JUMP" }),
+      p(2, 10, -11.98, { quality: "IMPRECISE" }),
+      p(3, 10, -11.97),
+      p(3, 10.0001, -11.97), // même instant, autre équipement : la première seule est relue
+      { ...p(4, 10, -11.96), recorded_at: "pas une date" },
+      p(5, Number.NaN, -11.95),
+      p(6, 10, -11.94, { quality: "OK" }),
+    ]);
+    expect(kept.map((k) => k.longitude)).toEqual([-12, -11.97, -11.94]);
+    expect(excluded).toBe(5);
+  });
+
+  it("P9-15 : signale l'horloge suspecte de la mesure affichée, sans corriger son heure", () => {
+    const suspect = [p(0, 10, -12), p(1, 10, -11.99, { clock_skew_suspect: true }), p(2, 10, -11.98)];
+    const s = times(suspect);
+    expect(frameAt(suspect, s, [], at(1), false)).toMatchObject({ clockSuspect: true, recordedAt: suspect[1]!.recorded_at });
+    expect(frameAt(suspect, s, [], at(2), false)).toMatchObject({ clockSuspect: false });
   });
 });

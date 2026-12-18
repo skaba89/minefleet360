@@ -55,6 +55,36 @@ it("exige une finalité puis affiche zones, arrêts, interruptions et tracé", a
   client.clear();
 });
 
+it("P9-15 : signale les arrêts atypiques, l'horloge suspecte et le temps par zone sans rien estimer", async () => {
+  vi.mocked(call).mockResolvedValue({
+    data: {
+      ...track,
+      clock_suspect_points: 1,
+      stop_classification: "AVAILABLE",
+      stops: [
+        { ...track.stops[0], geofence_ids: ["g1"], atypical: false, atypical_reasons: [] },
+        { start: "2026-11-02T04:20:00Z", end: "2026-11-02T05:30:00Z", minutes: 70, latitude: 9.52, longitude: -13.7, geofence_ids: [], atypical: true, atypical_reasons: ["OUTSIDE_OPERATIONAL_ZONES", "LONG_STOP"] },
+      ],
+      zone_times: [
+        { site_geofence_id: "g1", geofence_name: "Fosse nord", geofence_kind: "LOADING_AREA", visits: 1, measured_minutes: 22, unmeasured_minutes: 40, stopped_minutes: 20, inside_at_window_start: false, inside_at_window_end: true },
+      ],
+    },
+    etag: null,
+  } as never);
+  const client = show();
+  fireEvent.change(screen.getByLabelText("Finalité"), { target: { value: "OPERATIONS_REVIEW" } });
+  fireEvent.click(screen.getByRole("button", { name: "Afficher le trajet" }));
+  expect(await screen.findByText(/1 position\(s\) à l'horloge suspecte/)).toBeTruthy();
+  expect(screen.getAllByText("Arrêt atypique")).toHaveLength(1);
+  expect(screen.getByText(/hors de toute zone d'exploitation, 60 min ou plus \(valeur de travail\)/)).toBeTruthy();
+  const row = screen.getByRole("row", { name: /Fosse nord/ });
+  expect(row.textContent).toMatch(/22 min/);
+  expect(row.textContent).toMatch(/20 min/);
+  expect(row.textContent).toMatch(/40 min non comptées/);
+  expect(row.textContent).toMatch(/durée minorée par la période/);
+  client.clear();
+});
+
 it("n'affiche rien sans le droit d'historique", () => {
   grants = [{ role_code: "DISPATCHER", scope_type: "SITE", site_id: "s1" }];
   const client = show();

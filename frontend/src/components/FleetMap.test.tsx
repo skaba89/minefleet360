@@ -430,3 +430,32 @@ it("P8-07 : un engin isolé continue de glisser vers sa nouvelle mesure", async 
   expect(calls.positions.get(marker)).toEqual([-12.9, 10.1]);
   expect(frames.length).toBeGreaterThan(0);
 });
+
+it("P9-15 (#1033) : un groupe contenant une dernière position connue est marqué comme tel, sinon non", async () => {
+  const many = (staleIndex: number | null) =>
+    Array.from({ length: 10 }, (_, i) =>
+      truck({
+        id: `v${i}`, label: `CAM-${String(i).padStart(2, "0")}`, longitude: -12.9 + i * 0.000001,
+        ...(i === staleIndex ? { state: "offline" as const, stateLabel: "Signal ancien ou invalide" } : {}),
+      }),
+    );
+  const { rerender } = render(<FleetMap vehicles={many(null)} selectedId={null} onSelect={vi.fn()} />);
+  const cluster = await screen.findByRole("button", { name: /^10 engins proches/ });
+  expect(cluster.classList.contains("fleet-cluster--stale")).toBe(false);
+  rerender(<FleetMap vehicles={many(4)} selectedId={null} onSelect={vi.fn()} />);
+  expect(cluster.classList.contains("fleet-cluster--stale")).toBe(true);
+  expect(cluster.getAttribute("aria-label")).toMatch(/dont 1 en dernière position connue \(signal ancien\)/);
+  // La classe MapLibre de position absolue survit au changement d'état du groupe.
+  expect(cluster.classList.contains("maplibregl-marker")).toBe(true);
+});
+
+it("P9-15 (#1033) : la liste d'un groupe se ferme quand plus aucun de ses engins n'est transmis", async () => {
+  const many = Array.from({ length: 10 }, (_, i) => truck({ id: `v${i}`, label: `CAM-${String(i).padStart(2, "0")}`, longitude: -12.9 + i * 0.000001 }));
+  const { rerender } = render(<FleetMap vehicles={many} selectedId={null} onSelect={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^10 engins proches/ }));
+  expect(screen.getByRole("region", { name: /10 engins proches/ })).toBeTruthy();
+  // Positions devenues invalides : aucune position de remplacement, la liste disparaît.
+  rerender(<FleetMap vehicles={many.map((v) => ({ ...v, latitude: Number.NaN }))} selectedId={null} onSelect={vi.fn()} />);
+  await waitFor(() => expect(screen.queryByRole("region", { name: /engins proches/ })).toBeNull());
+  expect(screen.queryByRole("button", { name: /engins proches/ })).toBeNull();
+});

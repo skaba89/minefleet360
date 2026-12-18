@@ -4,6 +4,8 @@ export interface GpsSignalPoint {
   recorded_at: string;
   received_at: string;
   speed_kmh?: number | null;
+  /** Drapeau d'ingestion : écart enregistrement / réception au-delà de la tolérance (null = non évalué). */
+  clock_skew_suspect?: boolean | null;
 }
 
 export type GpsSignalState = "moving" | "stopped" | "offline" | "unknown";
@@ -23,6 +25,7 @@ export function gpsSignalState(point: GpsSignalPoint, now: number): GpsSignalSta
   const received = Date.parse(point.received_at);
   if (
     point.source_active === false ||
+    point.clock_skew_suspect === true ||
     !Number.isFinite(now) ||
     !Number.isFinite(recorded) ||
     !Number.isFinite(received) ||

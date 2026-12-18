@@ -14,6 +14,13 @@ describe("fraîcheur des relevés GPS", () => {
     expect(gpsSignalState({ ...recent, recorded_at: "2026-10-29T10:00:00Z" }, NOW)).toBe("offline");
   });
 
+  it("P9-15 : une horloge suspecte à l'ingestion n'est jamais présentée comme position actuelle", () => {
+    expect(gpsSignalState({ ...recent, clock_skew_suspect: true }, NOW)).toBe("offline");
+    expect(gpsSignalState({ ...recent, clock_skew_suspect: false }, NOW)).toBe("moving");
+    // Non évalué (positions antérieures au drapeau) : la règle de fraîcheur seule s'applique.
+    expect(gpsSignalState({ ...recent, clock_skew_suspect: null }, NOW)).toBe("moving");
+  });
+
   it("fait vieillir le point même si aucun nouveau point n'arrive", () => {
     expect(gpsSignalState(recent, NOW)).toBe("moving");
     expect(gpsSignalState(recent, NOW + 120_001)).toBe("offline");

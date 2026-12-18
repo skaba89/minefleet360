@@ -7388,6 +7388,8 @@ export interface components {
         GpsLatestPositionOut: {
             /** Accuracy M */
             accuracy_m: number | null;
+            /** Clock Skew Suspect */
+            clock_skew_suspect?: boolean | null;
             /** Heading Deg */
             heading_deg?: number | null;
             /** Latitude */
@@ -11725,10 +11727,19 @@ export interface components {
         /** Stop */
         Stop: {
             /**
+             * Atypical
+             * @default false
+             */
+            atypical: boolean;
+            /** Atypical Reasons */
+            atypical_reasons?: ("OUTSIDE_OPERATIONAL_ZONES" | "RESTRICTED_ZONE" | "LONG_STOP")[];
+            /**
              * End
              * Format: date-time
              */
             end: string;
+            /** Geofence Ids */
+            geofence_ids?: string[];
             /** Latitude */
             latitude: number;
             /** Longitude */
@@ -12480,6 +12491,11 @@ export interface components {
         };
         /** TrackOut */
         TrackOut: {
+            /**
+             * Clock Suspect Points
+             * @default 0
+             */
+            clock_suspect_points: number;
             /** Distance Km */
             distance_km: number;
             /** Gaps */
@@ -12509,6 +12525,12 @@ export interface components {
              * @enum {string}
              */
             signal: "FRESH" | "STALE" | "LOST" | "NONE";
+            /**
+             * Stop Classification
+             * @default NO_OPERATIONAL_ZONE
+             * @enum {string}
+             */
+            stop_classification: "AVAILABLE" | "NO_OPERATIONAL_ZONE";
             /** Stops */
             stops: components["schemas"]["Stop"][];
             /** Truncated */
@@ -12518,11 +12540,15 @@ export interface components {
              * Format: uuid
              */
             vehicle_id: string;
+            /** Zone Times */
+            zone_times?: components["schemas"]["ZoneTime"][];
         };
         /** TrackPoint */
         TrackPoint: {
             /** Accuracy M */
             accuracy_m: number | null;
+            /** Clock Skew Suspect */
+            clock_skew_suspect?: boolean | null;
             /** Heading Deg */
             heading_deg?: number | null;
             /** Late */
@@ -12531,6 +12557,12 @@ export interface components {
             latitude: number;
             /** Longitude */
             longitude: number;
+            /**
+             * Quality
+             * @default OK
+             * @enum {string}
+             */
+            quality: "OK" | "IMPRECISE" | "DUPLICATE_TIME" | "OUT_OF_ORDER" | "IMPLAUSIBLE_JUMP";
             /**
              * Received At
              * Format: date-time
@@ -13956,6 +13988,36 @@ export interface components {
             reason_code?: ("DUPLICATE" | "NOT_A_FAULT" | "OUT_OF_SCOPE" | "PLAN_CHANGED" | "PARTS_ORDERED" | "PARTS_OUT_OF_STOCK" | "SUPPLIER_DELAY" | "FAULT_PERSISTS" | "INCOMPLETE_WORK" | "SAFETY_CONCERN" | "OTHER") | null;
             /** Work Done */
             work_done?: string | null;
+        };
+        /**
+         * ZoneTime
+         * @description Temps mesuré dans une zone : seules les mesures consécutives rapprochées (<= 10 min) comptent.
+         */
+        ZoneTime: {
+            /**
+             * Geofence Kind
+             * @enum {string}
+             */
+            geofence_kind: "SITE_BOUNDARY" | "LOADING_AREA" | "DUMP_AREA" | "WORKSHOP" | "FUEL_STATION" | "RESTRICTED" | "OTHER";
+            /** Geofence Name */
+            geofence_name: string;
+            /** Inside At Window End */
+            inside_at_window_end: boolean;
+            /** Inside At Window Start */
+            inside_at_window_start: boolean;
+            /** Measured Minutes */
+            measured_minutes: number;
+            /**
+             * Site Geofence Id
+             * Format: uuid
+             */
+            site_geofence_id: string;
+            /** Stopped Minutes */
+            stopped_minutes: number;
+            /** Unmeasured Minutes */
+            unmeasured_minutes: number;
+            /** Visits */
+            visits: number;
         };
         /** EventOut */
         app__dispatch__schemas__EventOut: {
