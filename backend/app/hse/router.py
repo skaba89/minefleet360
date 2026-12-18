@@ -8,7 +8,7 @@ from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import IfMatch, Page, Pagination, etag
-from app.core.idempotency import claim, optional_idempotency_key
+from app.core.idempotency import optional_idempotency_key
 from app.hse import service
 from app.hse.schemas import (
     ActionComplete,
@@ -25,6 +25,7 @@ from app.hse.schemas import (
     IncidentTransition,
     Severity,
 )
+from app.ingestion.field_replay import FieldReplay
 
 router = APIRouter(tags=["hse"], route_class=SecuredRoute)
 
@@ -93,23 +94,26 @@ def report_incident(
     # Déclaration rejouée depuis l'outbox terrain : la clé est liée au tenant ET au compte authentifié,
     # l'autorisation et le site sont revérifiés à chaque envoi (Require + service), le corps est empreinté.
     payload = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode("utf-8")
-    owned = claim(
-        auth.db,
-        tenant_id=auth.tenant_id,
-        user_account_id=auth.user_id,
+    # Chaque envoi est tracé dans le journal d'ingestion (flux FIELD_REPLAY, P11-09).
+    replay = FieldReplay(
+        auth,
+        "hse_incident",
         key=idempotency_key,
-        method="POST",
         path="/hse/incidents",
-        body=payload,
-        now=auth.clock.now(),
+        payload=payload,
+        site_id=body.site_id,
+        event_at=body.occurred_at,
+        event_field="occurred_at",
     )
-    if owned.replay is not None:
-        if owned.replay.resource_type != "hse_incident":
-            raise AppError("IDEMPOTENCY_KEY_REUSED")
-        incident = service.incident_in_scope(auth, owned.replay.resource_id)
-        response.headers["Idempotency-Replayed"] = "true"
-        return _tagged(service.incidents_out(auth, [incident], detail=True)[0], response)
-    return _tagged(service.report_incident(auth, body, idempotency_claim=owned), response)
+    with replay.guard():
+        owned = replay.claim()
+        if owned.replay is not None:
+            if owned.replay.resource_type != "hse_incident":
+                raise AppError("IDEMPOTENCY_KEY_REUSED")
+            incident = service.incident_in_scope(auth, owned.replay.resource_id)
+            response.headers["Idempotency-Replayed"] = "true"
+            return _tagged(service.incidents_out(auth, [incident], detail=True)[0], response)
+        return _tagged(service.report_incident(auth, body, idempotency_claim=owned), response)
 
 
 @router.post(

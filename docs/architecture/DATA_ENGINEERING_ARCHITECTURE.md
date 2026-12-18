@@ -23,6 +23,12 @@
 > et leurs exports CSV, en lecture seule sur les faits de `0116`, sans migration (§10.8). Les tests
 > `tests/test_analytics_api.py` ont été exécutés localement.
 >
+> **Mise à jour P11-09 (saisies terrain rejouées)** : migration `0119`, journal d'ingestion étendu au flux
+> `FIELD_REPLAY` (six saisies terrain envoyées avec `Idempotency-Key`), tardifs par repère, quarantaine de
+> l'horodatage futur, réconciliation avec les tables métier, écarts listés et rattrapage idempotent du journal
+> (§11). Les tests `tests/test_ingestion_field_replay.py` ont été exécutés localement. **Tous les flux ne sont pas
+> couverts** : l'état par flux est au §11.1.
+>
 > Il reprend le lot P05-A « Architecture des données », jamais commencé, et prépare le lot P7-07. Il complète, sans les
 > répéter, [`DATA_CATALOG.md`](../DATA_CATALOG.md) (tables, classement, données personnelles),
 > [`DATA_QUALITY.md`](../DATA_QUALITY.md) (contrôles et historique), [`INDICATORS.md`](../INDICATORS.md) (définitions),
@@ -53,8 +59,9 @@ Chemins relatifs à `backend/` sauf mention contraire.
   plusieurs rejouables depuis la file hors ligne du navigateur grâce à `Idempotency-Key`.
 - L'ingestion est **défensive** (authentification machine, contrat strict, anti-rejeu, fenêtres temporelles, RLS).
   Depuis P9-05, chaque message **authentifié** d'un traceur GPS ou d'une passerelle TPMS laisse une ligne dans
-  `ingestion_journal` (issue, motif normalisé, contrat, empreinte, lien vers la ligne produite). Les saisies
-  utilisateur et le GPS téléphone restent sans trace serveur des refus.
+  `ingestion_journal` (issue, motif normalisé, contrat, empreinte, lien vers la ligne produite). Depuis P11-09,
+  six saisies terrain envoyées avec `Idempotency-Key` y sont aussi journalisées (flux `FIELD_REPLAY`, §11). Les
+  autres saisies utilisateur et le GPS téléphone restent sans trace serveur des refus.
 - Les indicateurs sont **recalculés à chaque lecture** depuis les tables métier. Pas de data mart, pas de recalcul
   planifié. Depuis P9-06, une normalisation incrémentale **à la demande** (curseur par société et par flux) existe
   pour les positions GPS et les pesées ; aucun écran ni indicateur ne la lit encore (§9).
@@ -77,9 +84,9 @@ compteurs, missions, atelier, HSE). Le détail et les preuves sont au §1.
 | Horodatage appareil et serveur séparés | PRÉSENT | PRÉSENT | PRÉSENT | PRÉSENT | PARTIEL |
 | Événements tardifs | PRÉSENT (24 h, drapeau `late`) | ABSENT (2 min, sinon refus) | PRÉSENT (12 h) | PRÉSENT (fenêtre réglable) | PRÉSENT (fenêtres bornées) |
 | Événements hors ordre | PARTIEL | ABSENT (refus) | PRÉSENT | PARTIEL (NON VÉRIFIÉ sur les états) | PARTIEL (refus pour missions et compteurs) |
-| Quarantaine des refus | PARTIEL (futur seulement) | ABSENT | ABSENT | ABSENT | sans objet (refus 422 au saisissant) |
-| Journalisation des refus | PRÉSENT (après authentification, §7) | ABSENT | PARTIEL (statut par point) | PRÉSENT (après authentification, §7) | PARTIEL (audit des refus d'autorisation seulement, NON VÉRIFIÉ en détail) |
-| Réconciliation journal / cible | PRÉSENT (§7) | ABSENT | ABSENT | PRÉSENT (§7) | ABSENT |
+| Quarantaine des refus | PARTIEL (futur seulement) | ABSENT | ABSENT | ABSENT | PARTIEL (trace `QUARANTINED` d'un horodatage futur, l'élément reste dans la file du terminal, §11) |
+| Journalisation des refus | PRÉSENT (après authentification, §7) | ABSENT | PARTIEL (statut par point) | PRÉSENT (après authentification, §7) | PARTIEL (six saisies sous `Idempotency-Key`, après autorisation, §11 ; autres saisies : ABSENT) |
+| Réconciliation journal / cible | PRÉSENT (§7) | ABSENT | ABSENT | PRÉSENT (§7) | PARTIEL (six saisies sous `Idempotency-Key`, §11) |
 | Rejeu par l'émetteur | PRÉSENT | ABSENT | PRÉSENT | PRÉSENT | PRÉSENT pour 8 saisies |
 | Retraitement côté serveur (backfill) | PARTIEL (normalisation dérivée rejouable, §9 ; pas de message brut) | PARTIEL (idem, §9) | PARTIEL (idem, §9) | ABSENT | PARTIEL (pesées seulement, §9) |
 | Conservation du message brut | ABSENT | ABSENT | ABSENT | ABSENT | sans objet |
@@ -184,8 +191,9 @@ de méthode + chemin + corps (le corps n'est pas conservé), finalisation dans l
 
 Constats transverses :
 
-- **Quarantaine** : sans objet. Un refus revient au saisissant (422/409) ; la file hors ligne du navigateur garde
-  l'élément en statut `rejected` (`offline-outbox.ts`). Le serveur ne garde rien.
+- **Quarantaine** : un refus revient au saisissant (422/409) ; la file hors ligne du navigateur garde l'élément en
+  statut `rejected` (`offline-outbox.ts`). Le serveur ne garde aucun corps ; depuis P11-09, il garde une **trace**
+  de chaque envoi sous `Idempotency-Key` des six saisies du §11 (issue, motif, empreinte, jamais le contenu).
 - **Historisation** : 39 tables sont en ajout seul par trigger (`DATA_CATALOG.md`), dont pesées, mouvements et
   décisions carburant, événements de mission, relevés de compteur. Correction d'une pesée = annulation + ticket
   correctif (`replaces_ticket_id`). Par conception (`docs/ARCHITECTURE.md` §4), toute mutation métier écrit `audit_event` dans sa transaction (partitionné par
@@ -525,8 +533,8 @@ l'émetteur. Procédure :
 
 ### 7.4 Limites
 
-- Seuls les flux **machine** sont journalisés. GPS téléphone direct et différé (session utilisateur, différé coupé
-  par défaut) et saisies terrain : non couverts.
+- P9-05 ne journalisait que les flux **machine**. Depuis P11-09, six saisies terrain sous `Idempotency-Key` le sont
+  aussi (§11). GPS téléphone direct et différé (session utilisateur, différé coupé par défaut) : non couverts.
 - Refus **avant** authentification (jeton absent ou faux, type de contenu, taille, délai de lecture) et refus pour
   **débit** (429) : non journalisés, volontairement (sinon n'importe qui remplirait la base). Le volume journalisé est
   donc borné par les limites de débit par liaison (60/min) et par passerelle.
@@ -919,3 +927,106 @@ pagination (pages successives = lecture complète, page au-delà : vide et total
 UUID, somme des litres, journal d'audit) ; troncature de l'export. Les tests générés de `tests/test_authz_matrix.py`
 couvrent aussi les huit routes (refus par rôle, lecture autorisée par rôle et portée, absence de fuite entre
 sociétés et entre sites).
+
+## 11. Saisies terrain rejouées dans le journal d'ingestion (P11-09)
+
+### 11.0 Choix du flux
+
+Restes notés après P9-05/P9-06 : GPS téléphone, saisies terrain, conservation. Une seule famille est traitée ici :
+les **saisies terrain rejouées** depuis la file hors ligne du navigateur. Raisons, établies en lisant le code :
+
+| Critère | GPS téléphone direct | Saisies terrain sous `Idempotency-Key` |
+|---|---|---|
+| Clé de déduplication | aucune (refus 409 si `recorded_at` ≤ dernier point) | `Idempotency-Key`, liée à la société et au compte (`idempotency_record`) |
+| Événements tardifs | aucun : fenêtre de 2 min, sinon refus ; le canal différé (12 h) est **coupé** | réels : incident HSE au passé non borné, relevés et pannes 7 jours, carburant 24 h |
+| Point d'accroche commun | `phone_point` seulement | `idempotency.claim` / `complete`, déjà dans la transaction métier de six créations |
+| Réconciliation avec la table métier | partielle (positions `PHONE`) | exacte : une clé finalisée en 201 = une ligne métier |
+| Donnée personnelle | position d'un travailleur, rattachée à son partage | aucune en clair (clé pseudonyme, pas de corps) |
+
+Le GPS téléphone reste à faire (§11.6) ; le journaliser sans clé ni tardifs n'apporterait que des comptes de refus.
+
+### 11.1 État par flux (fait / restant)
+
+| Flux | Journal | Tardifs | Quarantaine | Réconciliation | Rattrapage |
+|---|---|---|---|---|---|
+| GPS traceur | FAIT (P9-05) | drapeau `late` sur la position (900 s) | futur seulement | FAIT | ABSENT (pas de message brut) |
+| TPMS (coupé par défaut) | FAIT (P9-05) | fenêtre réglable | ABSENT | FAIT | ABSENT |
+| Pesée sous `Idempotency-Key` | **FAIT (P11-09)** | **FAIT** (repère) | **FAIT** (refus sur `weighed_at` futur) — NON TESTÉ par l'API | **FAIT** | **FAIT** (journal seulement) |
+| Incident HSE sous clé | **FAIT** (testé) | **FAIT** (testé) | **FAIT** (refus sur `occurred_at` futur, testé) | **FAIT** | **FAIT** |
+| Inspection HSE sous clé | **FAIT** (testé) | **FAIT** | **FAIT** (refus sur `performed_at` futur) — quarantaine NON TESTÉE par l'API | **FAIT** | **FAIT** |
+| Signalement de panne sous clé | **FAIT** | **FAIT** | **FAIT** (refus sur `reported_at` futur) — NON TESTÉ par l'API | **FAIT** | **FAIT** |
+| Sortie de carburant sous clé | **FAIT** | **FAIT** | ABSENT (refus sans détail) | **FAIT** | **FAIT** |
+| Relevé de compteur sous clé | **FAIT** | **FAIT** (testé) | **FAIT** (refus sur `read_at` futur, testé) | **FAIT** | **FAIT** |
+| Mêmes saisies **sans** clé (saisie en ligne) | RESTANT | — | — | — | — |
+| Note d'avancement d'atelier sous clé | RESTANT (la clé désigne l'ordre de travail, pas une ligne créée) | | | | |
+| Événements et créations de mission (`client_event_id`, `client_request_id`) | RESTANT | | | | |
+| Carburant : index de pompe, réceptions, inventaires (aucune clé) | RESTANT | | | | |
+| GPS téléphone direct et différé | RESTANT | | | | |
+| Conservation et purge du journal | RESTANT : aucune purge, durées non approuvées (0117) | | | | |
+
+### 11.2 Ce qui est fait
+
+| Élément | Détail |
+|---|---|
+| Migration | `0119` (`down_revision = "0118"`, après la migration de supervision de P11-23). Aucune table nouvelle, aucune colonne de texte nouvelle. `ingestion_journal` reçoit `watermark_at` et `late` ; contraintes étendues (flux `FIELD_REPLAY`, canal `BACKFILL`, motifs, tables cibles) ; index unique partiel « une acceptation par ligne métier » ; index du repère ; index `idempotency_record (tenant_id, created_at) WHERE state = 'COMPLETED'`. |
+| Provenance | `flow = 'FIELD_REPLAY'`, `channel = 'HTTP'` (ou `BACKFILL`), `contract_id = 'field-<saisie>'`, `contract_version = 1`, `source_recorded_at` = horodatage métier **stocké** (relu dans la ligne créée, donc après l'éventuel ramenage à l'heure serveur), `received_at` = instant de réservation de la clé (égal à `idempotency_record.created_at`). Pas d'appareil : le navigateur n'en transmet aucun (`device_ref`, `source_ref` NULL, imposé par contrainte). |
+| Déduplication | `dedup_key = 'k:' + SHA-256("<compte>:<clé>")` (pseudonyme, ni compte ni clé en clair, vérifié par test) ; `payload_digest` = `idempotency_record.request_hash` (méthode + chemin + corps ; corps jamais conservé). |
+| Issues | `ACCEPTED` écrite par `idempotency.complete` via un crochet (`IdempotencyClaim.on_complete`), **dans la transaction de la ligne métier** : l'une ne va pas sans l'autre. `DUPLICATE`/`DUPLICATE_KEY` : rejeu reconnu ; `DUPLICATE`/`DUPLICATE_CONTENT` : pesée identique déjà enregistrée sous une autre clé (RM-074). `REJECTED` : `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `VALIDATION_FAILED`, `REFERENCE_NOT_FOUND`, `ACCESS_DENIED`, `BUSINESS_CONFLICT`, `BUSINESS_RULE`. `QUARANTINED`/`EVENT_TIME_FUTURE` : refus qui désigne l'horodatage métier **et** horodatage postérieur à la réception (horloge du terminal suspecte). Refus et rejeux : session détachée (comme P9-05) ; une panne de cette écriture ne change pas la réponse (testé). |
+| Site d'un refus | Repris du corps seulement s'il appartient à la société (lecture sous RLS) ; sinon NULL (testé avec le site d'une autre société). Saisies sans `site_id` dans le corps (pesée, panne, carburant, compteur) : NULL pour un refus. |
+| Tardifs | `watermark_at` = plus grand `source_recorded_at` déjà accepté pour (société, saisie, site), lu dans le journal à l'acceptation ; `late = source_recorded_at < watermark_at` (contrainte). **Aucun seuil** : un tardif reste accepté, les fenêtres métier existantes décident seules du refus. Sous concurrence, deux acceptations simultanées peuvent ne pas se voir : un tardif peut être manqué, jamais inventé. |
+| Réconciliation | `app.ingestion_reconciliation` (0113) remplacée : flux machine **identiques**, plus `FIELD_REPLAY` par jour UTC de réception et site : `target_rows` = lignes métier créées sous une clé finalisée en 201 (chemins et types de ressource fixés), `accepted_missing_in_target`, `target_rows_without_journal`. `app.field_replay_gaps(from, to)` liste chaque écart (`ACCEPTED_MISSING_IN_TARGET`, `TARGET_WITHOUT_JOURNAL`). SECURITY INVOKER, RLS de l'appelant, 31 jours au plus. |
+| Commandes | `minefleet ingestion-reconcile` (inchangée, montre aussi le nouveau flux) ; `minefleet ingestion-field-gaps` (écarts, puis acceptés/tardifs/repère courant par jour, saisie, site ; lecture seule) ; `minefleet ingestion-field-backfill [--apply]` (§11.3). |
+| Sécurité | RLS forcée et `mf_app` en `SELECT, INSERT` seulement (inchangés), trigger d'ajout seul. Tests : écriture pour une autre société refusée, `UPDATE`/`DELETE` refusés, fonction de site aveugle à une autre société, même clé dans deux sociétés = deux lignes distinctes. |
+
+### 11.3 Rejeu contrôlé
+
+Le serveur ne garde aucun corps : il ne peut **pas** recréer une saisie perdue. Deux rejeux existent :
+
+1. **Par l'émetteur** (inchangé) : la file du terminal renvoie l'élément avec la **même** clé. Résultat journalisé :
+   `DUPLICATE_KEY` si la saisie existe, `ACCEPTED` si l'envoi précédent avait été refusé (une saisie en
+   `EVENT_TIME_FUTURE` est acceptée quand l'horloge est revenue dans la fenêtre, testé).
+2. **Rattrapage du journal** (`minefleet ingestion-field-backfill --tenant-id … --from … --to … [--apply]`) : pour les
+   lignes métier créées sous une clé et sans acceptation journalisée (`TARGET_WITHOUT_JOURNAL` : données antérieures
+   à `0119`, panne), insère l'acceptation en canal `BACKFILL` depuis `idempotency_record`. Sans `--apply` : comptes
+   seulement, transaction annulée. Avec `--apply` : idempotent (index unique, relancé : 0 insertion, testé). Aucune
+   donnée métier n'est écrite ; `source_recorded_at`, `late` et `watermark_at` restent NULL (rien n'est inventé).
+   Procédure : constater (`ingestion-field-gaps`), lancer à blanc, faire valider par l'exploitant, `--apply`, relancer
+   la réconciliation.
+
+`ACCEPTED_MISSING_IN_TARGET` n'a pas de rattrapage : aucune suppression applicative de ces six tables n'existe ; un tel
+écart est une anomalie à examiner (écriture directe en base, restauration partielle).
+
+### 11.4 Données personnelles et conservation
+
+Aucune donnée personnelle **en clair** n'est ajoutée : ni compte, ni clé, ni texte saisi (vérifié par test sur
+`to_jsonb` des lignes). `dedup_key` est **pseudonyme** : quiconque lit `idempotency_record` (qui contient déjà compte
+et clé en clair) peut relier une ligne du journal à un compte. Le journal suit donc les règles de 0117 : **aucune purge
+active**, durée non approuvée. `docs/data_catalog.yaml` / `DATA_CATALOG.md` (fichiers réservés, non modifiés ici)
+classent `dedup_key` en donnée de gestion et décrivent le journal comme « machine » : mise à jour à décider par le
+propriétaire du catalogue (aucun test ne l'exige, aucune colonne de texte n'a été ajoutée).
+
+### 11.5 Limites
+
+- Refus **avant** le routeur : corps JSON invalide (422 de FastAPI), clé mal formée, permission absente (403 de
+  `Require`), débit : non journalisés (comme P9-05 avant authentification).
+- Erreurs autres qu'`AppError` (base indisponible, violation de contrainte traduite par le gestionnaire global) : non
+  journalisées ; la saisie n'est pas créée.
+- Quarantaine : quand le refus désigne le champ d'horodatage métier (`details[].field`) et que cet horodatage est
+  postérieur à la réception. La sortie de carburant refuse sans détail : toujours `VALIDATION_FAILED`. Testé par
+  l'API pour l'incident HSE et le relevé de compteur ; la règle est testée unitairement (`test_classement_des_refus`).
+- Tests par l'API : incidents et inspections HSE, relevés de compteur. Pesée, panne et carburant passent par le même
+  code (`FieldReplay` dans leur route) et leurs suites hors ligne existantes ont été rejouées sans changement, mais
+  leur trace dans le journal n'a pas de test dédié (dont `DUPLICATE_CONTENT` de la pesée).
+- Les saisies **sans** clé (formulaire en ligne) ne sont pas journalisées : le flux est celui de la file terrain.
+- Réconciliation : appel d'une fonction par ligne (`app.field_replay_target_site`) ; volumes de saisie faibles,
+  performance **NON MESURÉE** sur des volumes réels. Jour en UTC, non dans le fuseau du site.
+- La dernière entrée du journal vue par `infra/deploy/observability_sql.py` et par `monitor.snapshot()` (0118)
+  inclut désormais ce flux ; `monitor.snapshot()` n'est pas modifiée par ce lot (pas de compte par flux).
+- Ni écran ni route API (fichiers réservés : routeur principal, matrice d'autorisation, OpenAPI).
+
+### 11.6 Suite proposée
+
+1. GPS téléphone : journal du canal différé quand il sera activé (clé `client_point_id`, statut par point existant).
+2. Événements de mission (`client_event_id`) : même crochet, réconciliation avec `mission_event`.
+3. Décision de conservation du journal (tous flux), puis purge par lots tracée sur le modèle de 0117.
+4. Mise à jour du catalogue des données (classement de `dedup_key`, libellé du journal).

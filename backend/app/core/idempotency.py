@@ -9,7 +9,8 @@ import hashlib
 import hmac
 import re
 import uuid
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated
 
@@ -58,6 +59,9 @@ class IdempotencyClaim:
     key: str
     request_hash: bytes
     replay: ReplayReference | None
+    # Appelé dans la transaction métier après finalisation (journal d'ingestion des saisies terrain, P11-09) :
+    # (session, statut HTTP, type de ressource, identifiant). Une exception annule la saisie avec la clé.
+    on_complete: Callable[[Session, int, str, uuid.UUID], None] | None = field(default=None, compare=False)
 
     @property
     def is_replay(self) -> bool:
@@ -191,3 +195,5 @@ def complete(
     )
     if int(getattr(result, "rowcount", 0) or 0) != 1:
         raise AppError("IDEMPOTENCY_IN_PROGRESS", headers={"Retry-After": "2"})
+    if claim_record.on_complete is not None:
+        claim_record.on_complete(db, response_status, resource_type, resource_id)

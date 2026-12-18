@@ -9,7 +9,7 @@ from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import Page, Pagination
-from app.core.idempotency import claim, optional_idempotency_key
+from app.core.idempotency import optional_idempotency_key
 from app.fuel import dashboard, service
 from app.fuel.analysis import DEFAULT_LEAD_TIME_DAYS
 from app.fuel.consumption import consumption_review, vehicle_consumption
@@ -44,6 +44,7 @@ from app.fuel.schemas import (
     TankOut,
     ThresholdUpdate,
 )
+from app.ingestion.field_replay import FieldReplay
 
 router = APIRouter(tags=["carburant"], route_class=SecuredRoute)
 StockRead = Annotated[Authorized, Depends(Require("fuel.stock.read"))]
@@ -332,24 +333,27 @@ def create_issue(
     # Sortie rejouée depuis la file terrain (même contrat que POST /hse/inspections) : clé liée au
     # tenant ET au compte authentifié, corps empreinté, permission et portée revérifiées à chaque envoi.
     payload = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode("utf-8")
-    owned = claim(
-        auth.db,
-        tenant_id=auth.tenant_id,
-        user_account_id=auth.user_id,
+    # Chaque envoi est tracé dans le journal d'ingestion (flux FIELD_REPLAY, P11-09).
+    replay = FieldReplay(
+        auth,
+        "fuel_issue",
         key=idempotency_key,
-        method="POST",
         path="/fuel/issues",
-        body=payload,
-        now=auth.clock.now(),
+        payload=payload,
+        site_id=None,
+        event_at=body.requested_at,
+        event_field="requested_at",
     )
-    if owned.replay is not None:
-        if owned.replay.resource_type != "fuel_issue":
-            raise AppError("IDEMPOTENCY_KEY_REUSED")
-        issue = service.issue_in_scope(auth, owned.replay.resource_id)
-        response.headers["Idempotency-Replayed"] = "true"
+    with replay.guard():
+        owned = replay.claim()
+        if owned.replay is not None:
+            if owned.replay.resource_type != "fuel_issue":
+                raise AppError("IDEMPOTENCY_KEY_REUSED")
+            issue = service.issue_in_scope(auth, owned.replay.resource_id)
+            response.headers["Idempotency-Replayed"] = "true"
+            return FuelIssueOut.model_validate(service.issue_output(auth, issue))
+        issue = service.create_issue(auth, body, idempotency_claim=owned)
         return FuelIssueOut.model_validate(service.issue_output(auth, issue))
-    issue = service.create_issue(auth, body, idempotency_claim=owned)
-    return FuelIssueOut.model_validate(service.issue_output(auth, issue))
 
 
 @router.post("/fuel/issues/{fuel_issue_id}/decision", response_model=FuelIssueOut)

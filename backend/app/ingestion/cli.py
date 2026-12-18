@@ -17,6 +17,16 @@ minefleet ingestion-normalize --tenant-id UUID [--flow gps|weighing|all] [--dry-
 minefleet ingestion-normalize-reconcile --tenant-id UUID --from AAAA-MM-JJ --to AAAA-MM-JJ
     Une ligne JSON par (jour UTC, flux, site) : lignes source, normalisées, en attente (après le curseur),
     manquantes (avant le curseur), périmées, retenues/mesurées. Lecture seule, 31 jours au plus.
+
+minefleet ingestion-field-gaps --tenant-id UUID --from AAAA-MM-JJ --to AAAA-MM-JJ
+    Saisies terrain rejouées (P11-09) : une ligne JSON par écart (`ACCEPTED_MISSING_IN_TARGET`,
+    `TARGET_WITHOUT_JOURNAL`), puis une par (jour UTC, saisie, site) avec acceptés, tardifs et repère courant.
+    Lecture seule, 31 jours au plus. Codes : 0 succès, 2 refus, 3 échec base.
+
+minefleet ingestion-field-backfill --tenant-id UUID --from AAAA-MM-JJ --to AAAA-MM-JJ [--apply]
+    Rattrapage contrôlé du journal des saisies terrain depuis `idempotency_record` : à blanc par défaut
+    (comptes seulement, transaction annulée) ; `--apply` insère les acceptations manquantes en canal
+    `BACKFILL`, idempotent (relancer n'insère rien de plus). Ne recrée aucune donnée métier.
 """
 
 from __future__ import annotations
@@ -35,6 +45,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import new_session
 from app.core.tenancy import set_tenant_context
+from app.ingestion.field_replay import BackfillResult, backfill
 from app.ingestion.normalization import (
     DEFAULT_BATCH,
     DEFAULT_MAX_ROWS,
@@ -44,13 +55,23 @@ from app.ingestion.normalization import (
     normalize,
 )
 from app.ingestion.reconciliation import (
+    FieldGapRow,
+    FieldLatenessRow,
     NormalizationRow,
     ReconciliationRow,
+    field_gaps,
+    field_lateness,
     reconcile,
     reconcile_normalization,
 )
 
-COMMANDS = ("ingestion-reconcile", "ingestion-normalize", "ingestion-normalize-reconcile")
+COMMANDS = (
+    "ingestion-reconcile",
+    "ingestion-normalize",
+    "ingestion-normalize-reconcile",
+    "ingestion-field-gaps",
+    "ingestion-field-backfill",
+)
 _FLOW_ARGS: dict[str, tuple[Flow, ...]] = {
     "gps": ("GPS_POSITION",),
     "weighing": ("WEIGHING_TICKET",),
@@ -62,11 +83,15 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     for name, label in (
         ("ingestion-reconcile", "réconciliation du journal d'ingestion"),
         ("ingestion-normalize-reconcile", "réconciliation source ↔ normalisé"),
+        ("ingestion-field-gaps", "écarts et tardifs des saisies terrain rejouées"),
+        ("ingestion-field-backfill", "rattrapage du journal des saisies terrain (à blanc sans --apply)"),
     ):
         command = sub.add_parser(name, help=label)
         command.add_argument("--tenant-id", type=uuid.UUID, required=True)
         command.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
         command.add_argument("--to", dest="end", type=date.fromisoformat, required=True)
+        if name == "ingestion-field-backfill":
+            command.add_argument("--apply", action="store_true")
     normal = sub.add_parser("ingestion-normalize", help="normalisation incrémentale d'une société")
     normal.add_argument("--tenant-id", type=uuid.UUID, required=True)
     normal.add_argument("--flow", choices=tuple(_FLOW_ARGS), default="all")
@@ -128,10 +153,55 @@ def _run_normalize(args: argparse.Namespace) -> int:
     return 1 if "PARTIAL" in statuses else 0
 
 
+def field_report_tenant(
+    db: Session, tenant_id: uuid.UUID, *, start: date, end: date
+) -> list[FieldGapRow | FieldLatenessRow]:
+    """Écarts puis tardifs des saisies terrain, en lecture seule (transaction annulée)."""
+
+    def read(session: Session, *, start: date, end: date) -> list[FieldGapRow | FieldLatenessRow]:
+        return [*field_gaps(session, start=start, end=end), *field_lateness(session, start=start, end=end)]
+
+    return _read_only(db, tenant_id, read, start=start, end=end)  # type: ignore[type-var]
+
+
+def backfill_tenant(tenant_id: uuid.UUID, *, start: date, end: date, apply: bool) -> BackfillResult:
+    """Rattrapage d'une société : validé seulement avec `apply`, sinon annulé (à blanc)."""
+    db = new_session()
+    try:
+        set_tenant_context(db, tenant_id)
+        result = backfill(db, start=start, end=end, apply=apply)
+        if apply:
+            db.commit()
+        return result
+    finally:
+        db.rollback()
+        db.close()
+
+
+def _run_backfill(args: argparse.Namespace) -> int:
+    try:
+        result = backfill_tenant(args.tenant_id, start=args.start, end=args.end, apply=args.apply)
+    except ValueError as exc:
+        print(f"Refusé : {exc}.", file=sys.stderr)
+        return 2
+    except SQLAlchemyError as exc:
+        state = getattr(getattr(exc, "orig", None), "sqlstate", None) or type(exc).__name__
+        print(f"Échec : rattrapage impossible (SQLSTATE {state}).", file=sys.stderr)
+        return 3
+    print(json.dumps(result.as_json(), ensure_ascii=False, sort_keys=True))
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
     if args.command == "ingestion-normalize":
         return _run_normalize(args)
-    read = reconcile_tenant if args.command == "ingestion-reconcile" else reconcile_normalization_tenant
+    if args.command == "ingestion-field-backfill":
+        return _run_backfill(args)
+    read: Callable[..., Any] = {
+        "ingestion-reconcile": reconcile_tenant,
+        "ingestion-normalize-reconcile": reconcile_normalization_tenant,
+        "ingestion-field-gaps": field_report_tenant,
+    }[args.command]
     db = new_session()
     try:
         rows = read(db, args.tenant_id, start=args.start, end=args.end)

@@ -9,7 +9,7 @@ from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.errors import AppError
 from app.core.http import IfMatch, Page, Pagination, etag
-from app.core.idempotency import claim, optional_idempotency_key
+from app.core.idempotency import optional_idempotency_key
 from app.dispatch import service, weighing
 from app.dispatch.cycle_statistics import CycleStatistics, cycle_statistics
 from app.dispatch.mining_http import router as mining_readiness_router
@@ -33,6 +33,7 @@ from app.dispatch.schemas import (
     WeighingVoid,
 )
 from app.dispatch.suggestions import DispatchSuggestionsOut, dispatch_suggestions
+from app.ingestion.field_replay import FieldReplay
 from app.legal.contracts import billable_transport_contracts
 
 router = APIRouter(tags=["dispatch"], route_class=SecuredRoute)
@@ -243,26 +244,29 @@ def record_weighing_ticket(
     # Pesée rejouée depuis la file terrain (même contrat que POST /fuel/issues) : clé liée au tenant ET
     # au compte authentifié, corps empreinté, permission et portée revérifiées à chaque envoi.
     payload = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode("utf-8")
-    owned = claim(
-        auth.db,
-        tenant_id=auth.tenant_id,
-        user_account_id=auth.user_id,
+    # Chaque envoi est tracé dans le journal d'ingestion (flux FIELD_REPLAY, P11-09).
+    replay = FieldReplay(
+        auth,
+        "weighing_ticket",
         key=idempotency_key,
-        method="POST",
         path="/weighing-tickets",
-        body=payload,
-        now=auth.clock.now(),
+        payload=payload,
+        site_id=None,
+        event_at=body.weighed_at,
+        event_field="weighed_at",
     )
-    if owned.replay is not None:
-        if owned.replay.resource_type != "weighing_ticket":
-            raise AppError("IDEMPOTENCY_KEY_REUSED")
-        ticket = weighing.ticket_in_scope(auth, owned.replay.resource_id)
-        response.headers["Idempotency-Replayed"] = "true"
-        return weighing.tickets_out(auth, [ticket])[0]
-    out, created = weighing.record_ticket(auth, body, idempotency_claim=owned)
-    if not created:
-        response.status_code = status.HTTP_200_OK  # renvoi identique (RM-074)
-    return out
+    with replay.guard():
+        owned = replay.claim()
+        if owned.replay is not None:
+            if owned.replay.resource_type != "weighing_ticket":
+                raise AppError("IDEMPOTENCY_KEY_REUSED")
+            ticket = weighing.ticket_in_scope(auth, owned.replay.resource_id)
+            response.headers["Idempotency-Replayed"] = "true"
+            return weighing.tickets_out(auth, [ticket])[0]
+        out, created = weighing.record_ticket(auth, body, idempotency_claim=owned)
+        if not created:
+            response.status_code = status.HTTP_200_OK  # renvoi identique (RM-074)
+        return out
 
 
 @router.post("/weighing-tickets/{weighing_ticket_id}/approve", response_model=WeighingOut)

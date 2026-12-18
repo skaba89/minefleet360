@@ -31,7 +31,7 @@ from app.core.db import new_detached_session
 
 logger = logging.getLogger("minefleet.ingest")
 
-Flow = Literal["GPS_TRACKER", "IOT_TPMS"]
+Flow = Literal["GPS_TRACKER", "IOT_TPMS", "FIELD_REPLAY"]
 Status = Literal["ACCEPTED", "DUPLICATE", "REJECTED", "QUARANTINED"]
 Reason = Literal[
     "CONTRACT_INVALID",
@@ -49,8 +49,29 @@ Reason = Literal[
     "DUPLICATE_CONFLICT",
     "SENSOR_UNKNOWN",
     "SENSOR_KIND_MISMATCH",
+    # Saisies terrain rejouées (P11-09, migration 0119).
+    "DUPLICATE_KEY",
+    "DUPLICATE_CONTENT",
+    "IDEMPOTENCY_KEY_REUSED",
+    "IDEMPOTENCY_IN_PROGRESS",
+    "VALIDATION_FAILED",
+    "REFERENCE_NOT_FOUND",
+    "ACCESS_DENIED",
+    "BUSINESS_CONFLICT",
+    "BUSINESS_RULE",
+    "EVENT_TIME_FUTURE",
 ]
-TargetTable = Literal["fleet_gps_position", "fleet_gps_quarantined_position", "iot_wheel_measurement"]
+TargetTable = Literal[
+    "fleet_gps_position",
+    "fleet_gps_quarantined_position",
+    "iot_wheel_measurement",
+    "weighing_ticket",
+    "hse_incident",
+    "hse_inspection",
+    "work_order",
+    "fuel_issue",
+    "vehicle_meter_reading",
+]
 
 # Contrats d'entrée versionnés. GPS : adaptateur choisi côté serveur (gps_payload_adapters.py).
 GPS_CONTRACT = ("minefleet-json-v1", 1)
@@ -59,9 +80,9 @@ TPMS_CONTRACT = ("tpms-message", 1)
 _INSERT = text(
     "INSERT INTO ingestion_journal (tenant_id, site_id, flow, channel, source_ref, device_ref, contract_id,"
     " contract_version, source_recorded_at, received_at, status, reason_code, dedup_key, payload_digest,"
-    " target_table, target_id) VALUES (:tenant_id, :site_id, :flow, 'HTTP', :source_ref, :device_ref,"
-    " :contract_id, :contract_version, :source_recorded_at, :received_at, :status, :reason_code, :dedup_key,"
-    " :payload_digest, :target_table, :target_id)"
+    " target_table, target_id, watermark_at, late) VALUES (:tenant_id, :site_id, :flow, 'HTTP', :source_ref,"
+    " :device_ref, :contract_id, :contract_version, :source_recorded_at, :received_at, :status, :reason_code,"
+    " :dedup_key, :payload_digest, :target_table, :target_id, :watermark_at, :late)"
 )
 
 
@@ -93,6 +114,10 @@ class IngestionTrace:
     reason: Reason | None = None
     target_table: TargetTable | None = None
     target_id: uuid.UUID | None = None
+    # Saisies terrain (0119) : contrat propre à la saisie, repère des tardifs observé à l'acceptation.
+    contract: tuple[str, int] | None = None
+    watermark_at: datetime | None = None
+    late: bool | None = None
     written: bool = False
 
     def outcome(
@@ -107,7 +132,10 @@ class IngestionTrace:
         self.target_table, self.target_id = (target_table, target_id) if target_id else (None, None)
 
     def _params(self) -> dict[str, object]:
-        contract_id, contract_version = GPS_CONTRACT if self.flow == "GPS_TRACKER" else TPMS_CONTRACT
+        if self.contract is not None:
+            contract_id, contract_version = self.contract
+        else:
+            contract_id, contract_version = GPS_CONTRACT if self.flow == "GPS_TRACKER" else TPMS_CONTRACT
         status = self.status or "REJECTED"
         # Un refus sans motif classé ne doit pas exister ; par prudence il est noté comme source inactive.
         reason = self.reason if status != "ACCEPTED" else None
@@ -131,6 +159,8 @@ class IngestionTrace:
             "payload_digest": self.payload_digest,
             "target_table": self.target_table,
             "target_id": self.target_id,
+            "watermark_at": self.watermark_at,
+            "late": self.late,
         }
 
     def write(self, db: Session) -> None:
