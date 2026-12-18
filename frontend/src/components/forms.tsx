@@ -37,6 +37,7 @@ export function ActionForm({
   onCancel,
   children,
   danger = false,
+  blockedReason,
 }: {
   title: string;
   submitLabel: string;
@@ -45,13 +46,15 @@ export function ActionForm({
   onCancel?: () => void;
   children: ReactNode;
   danger?: boolean;
+  /** Envoi impossible pour l'instant (données nécessaires encore en chargement) : bouton inactif et raison affichée. */
+  blockedReason?: string | null;
 }) {
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || blockedReason) return;
     setPending(true);
     setError(null);
     try {
@@ -69,8 +72,9 @@ export function ActionForm({
       <h2>{title}</h2>
       {children}
       {error !== null && <ErrorMessage error={error} />}
+      {blockedReason && <p className="muted small">{blockedReason}</p>}
       <div className="row">
-        <button type="submit" className={danger ? "danger" : "primary"} disabled={pending}>
+        <button type="submit" className={danger ? "danger" : "primary"} disabled={pending || !!blockedReason}>
           {pending ? "Enregistrement…" : submitLabel}
         </button>
         {onCancel && (
