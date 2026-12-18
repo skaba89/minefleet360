@@ -316,6 +316,8 @@ SAMPLE_QUERIES: dict[tuple[str, str], dict[str, str]] = {
         "to": "2026-12-02T00:00:00Z",
     },
     ("GET", "/gps/geofence-events"): {"purpose": "SECURITY", "site_id": "{site_id}"},
+    # Copilote (P11-05) : la question, identifiant du registre, est obligatoire.
+    ("GET", "/copilot/ask"): {"question": "DATA_INCONSISTENCIES"},
     # API analytique (P11-11) : période en jours locaux, obligatoire.
     **{
         ("GET", f"/analytics/{fact}{suffix}"): {"from": "2026-12-01", "to": "2026-12-07"}
