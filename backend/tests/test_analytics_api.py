@@ -30,12 +30,14 @@ ROUTES = {
     "fuel": "fuel.stock.read",
     "maintenance": "maintenance.reliability.read",
     "availability": "maintenance.reliability.read",
+    "rotations": "dispatch.indicators.read",
 }
 EXPORTS = {
     "production": "analytics.production.export",
     "fuel": "analytics.fuel.export",
     "maintenance": "analytics.maintenance.export",
     "availability": "analytics.maintenance.export",
+    "rotations": "analytics.rotations.export",
 }
 
 

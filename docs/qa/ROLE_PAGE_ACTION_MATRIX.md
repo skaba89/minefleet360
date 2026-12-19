@@ -225,7 +225,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `dispatch.weighing.record` | 1c | `POST /weighing-tickets` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.weighing.approve` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/approve` | `OPS_MANAGER` |
 | `dispatch.weighing.correct` | 1c | `POST /weighing-tickets/{weighing_ticket_id}/void`<br>`POST /weighing-tickets/{weighing_ticket_id}/correct` | `OPS_MANAGER` |
-| `dispatch.indicators.read` | 1c | `GET /dispatch-indicators`<br>`GET /dispatch-indicators/cycles`<br>`GET /analytics/production` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
+| `dispatch.indicators.read` | 1c | `GET /dispatch-indicators`<br>`GET /dispatch-indicators/cycles`<br>`GET /analytics/production`<br>`GET /analytics/rotations` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
 | `dispatch.readiness.read` | 2a | `GET /sites/{site_id}/mining/revisions`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/review`<br>`GET /sites/{site_id}/mining/revisions/{revision_id}/route-preview`<br>`GET /sites/{site_id}/mining/tolerance-qualifications`<br>`GET /sites/{site_id}/mining/surveyors` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER`, `TENANT_ADMIN`, `WORKSHOP_CHIEF` |
 | `dispatch.readiness.record` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports`<br>`POST /sites/{site_id}/mining/tolerance-qualifications`<br>`POST /sites/{site_id}/mining/tolerance-qualifications/{qualification_id}/retire` | `DISPATCHER`, `OPS_MANAGER` |
 | `dispatch.readiness.reject` | 2a | `POST /sites/{site_id}/mining/revisions/{revision_id}/readiness-reports/{report_id}/reject` | `HSE`, `OPS_MANAGER` |
@@ -305,6 +305,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `analytics.production.export` | 2a | `GET /analytics/production/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
 | `analytics.fuel.export` | 2a | `GET /analytics/fuel/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `analytics.maintenance.export` | 2a | `GET /analytics/maintenance/export`<br>`GET /analytics/availability/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `analytics.rotations.export` | 2a | `GET /analytics/rotations/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
 
 ## 5. Couverture par rôle
 
@@ -312,18 +313,18 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
 | `TENANT_ADMIN` | 86 | 189 |
-| `DIRECTION` | 57 | 151 |
-| `OPS_MANAGER` | 113 | 263 |
-| `DISPATCHER` | 46 | 107 |
+| `DIRECTION` | 58 | 153 |
+| `OPS_MANAGER` | 114 | 265 |
+| `DISPATCHER` | 47 | 109 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
 | `WORKSHOP_CHIEF` | 52 | 138 |
 | `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
 | `FUEL_MANAGER` | 35 | 80 |
-| `HSE` | 46 | 113 |
-| `FINANCE` | 41 | 91 |
-| `AUDITOR` | 57 | 153 |
+| `HSE` | 47 | 115 |
+| `FINANCE` | 42 | 93 |
+| `AUDITOR` | 58 | 155 |
 
 ## 6. Anomalies détectées mécaniquement
 

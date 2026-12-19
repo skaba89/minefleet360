@@ -66,6 +66,29 @@ export const GRANTS = {
       "SITE"
     ]
   },
+  "analytics.rotations.export": {
+    "AUDITOR": [
+      "TENANT"
+    ],
+    "DIRECTION": [
+      "TENANT"
+    ],
+    "DISPATCHER": [
+      "SITE"
+    ],
+    "FINANCE": [
+      "TENANT",
+      "SITE"
+    ],
+    "HSE": [
+      "TENANT",
+      "SITE"
+    ],
+    "OPS_MANAGER": [
+      "TENANT",
+      "SITE"
+    ]
+  },
   "assignment.vehicle_assignment.create": {
     "DISPATCHER": [
       "SITE"
