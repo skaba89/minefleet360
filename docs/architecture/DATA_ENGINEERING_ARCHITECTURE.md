@@ -29,6 +29,11 @@
 > (§11). Les tests `tests/test_ingestion_field_replay.py` ont été exécutés localement. **Tous les flux ne sont pas
 > couverts** : l'état par flux est au §11.1.
 >
+> **Mise à jour P12-11 (événements de mission et notes d'atelier)** : migration `0120`, même flux `FIELD_REPLAY`
+> étendu aux événements et étapes de mission envoyés avec `client_event_id` et aux notes d'avancement d'atelier
+> envoyées avec `Idempotency-Key` (§11.7). Les tests `tests/test_ingestion_mission_events.py` ont été exécutés
+> localement. Le GPS téléphone reste hors périmètre (canal différé coupé).
+>
 > Il reprend le lot P05-A « Architecture des données », jamais commencé, et prépare le lot P7-07. Il complète, sans les
 > répéter, [`DATA_CATALOG.md`](../DATA_CATALOG.md) (tables, classement, données personnelles),
 > [`DATA_QUALITY.md`](../DATA_QUALITY.md) (contrôles et historique), [`INDICATORS.md`](../INDICATORS.md) (définitions),
@@ -957,9 +962,10 @@ Le GPS téléphone reste à faire (§11.6) ; le journaliser sans clé ni tardifs
 | Signalement de panne sous clé | **FAIT** | **FAIT** | **FAIT** (refus sur `reported_at` futur) — NON TESTÉ par l'API | **FAIT** | **FAIT** |
 | Sortie de carburant sous clé | **FAIT** | **FAIT** | ABSENT (refus sans détail) | **FAIT** | **FAIT** |
 | Relevé de compteur sous clé | **FAIT** | **FAIT** (testé) | **FAIT** (refus sur `read_at` futur, testé) | **FAIT** | **FAIT** |
-| Mêmes saisies **sans** clé (saisie en ligne) | RESTANT | — | — | — | — |
-| Note d'avancement d'atelier sous clé | RESTANT (la clé désigne l'ordre de travail, pas une ligne créée) | | | | |
-| Événements et créations de mission (`client_event_id`, `client_request_id`) | RESTANT | | | | |
+| Événements et étapes de mission sous `client_event_id` | **FAIT (P12-11, 0120)**, testé | **FAIT** (repère par site, testé) | **FAIT** (refus sur `occurred_at` futur, testé) | **FAIT** (ligne à ligne, testé) | **FAIT** (depuis `mission_event`, testé) |
+| Note d'avancement d'atelier sous clé | **FAIT (P12-11, 0120)**, testé ; cible = événement `NOTED` | heure serveur (jamais tardif en pratique) | sans objet : aucun horodatage dans le corps | **FAIT** (par ligne ou par clé) | **FAIT** si l'événement est désigné sans ambiguïté, sinon compté et laissé |
+| Mêmes saisies **sans** clé (saisie en ligne, étape sans `client_event_id`) | RESTANT | — | — | — | — |
+| Création de mission (`client_request_id`, répartiteur en ligne) | RESTANT (pas une saisie de la file terrain) | | | | |
 | Carburant : index de pompe, réceptions, inventaires (aucune clé) | RESTANT | | | | |
 | GPS téléphone direct et différé | RESTANT | | | | |
 | Conservation et purge du journal | RESTANT : aucune purge, durées non approuvées (0117) | | | | |
@@ -1027,6 +1033,62 @@ propriétaire du catalogue (aucun test ne l'exige, aucune colonne de texte n'a �
 ### 11.6 Suite proposée
 
 1. GPS téléphone : journal du canal différé quand il sera activé (clé `client_point_id`, statut par point existant).
-2. Événements de mission (`client_event_id`) : même crochet, réconciliation avec `mission_event`.
+2. ~~Événements de mission (`client_event_id`)~~ : fait par P12-11 (§11.7).
 3. Décision de conservation du journal (tous flux), puis purge par lots tracée sur le modèle de 0117.
 4. Mise à jour du catalogue des données (classement de `dedup_key`, libellé du journal).
+
+### 11.7 Événements de mission et notes d'atelier (P12-11, migration 0120)
+
+Code relu avant le choix : `app/dispatch/service.py` (`record_event`, contrainte `uq_me_client_event`),
+`frontend/src/lib/offlineMissionEvents.ts` (l'identifiant d'opération de la file sert de `client_event_id`, étapes
+d'avancement seulement), `app/maintenance/router.py` et `frontend/src/lib/offlineDrafts.ts` (note `NOTE` rejouée avec
+`Idempotency-Key`).
+
+| Élément | Événement ou étape de mission | Note d'avancement d'atelier |
+|---|---|---|
+| Déclencheur | `POST /missions/{id}/events` avec `client_event_id` (saisie différée ou en ligne) | `POST /work-orders/{id}/progress` avec `Idempotency-Key` |
+| Contrat | `field-mission-event`, version 1 | `field-work-order-note`, version 1 |
+| Ligne cible | `mission_event` (événement créé) | `work_order_event` : événement `NOTED` inséré **par la transaction** (repéré par `xmin`, sans heuristique) |
+| Clé de déduplication | `e:` + SHA-256 de l'identifiant client (unique par société) | `k:` + SHA-256 de « compte:clé » (comme 0119) |
+| Empreinte | SHA-256 de « mission:type:identifiant » : ce que le service compare pour reconnaître un renvoi (l'heure déclarée d'un renvoi est ignorée) ; recalculable en base, donc identique au rattrapage | `idempotency_record.request_hash` (version `If-Match` et corps) |
+| `ACCEPTED` | écrite par le service dans la transaction de l'événement ; `received_at` = `mission_event.recorded_at`, `source_recorded_at` = `occurred_at` stocké | écrite par `idempotency.complete` (crochet 0119) ; `received_at` = réservation de la clé ; `source_recorded_at` = heure serveur de l'événement |
+| `DUPLICATE` | renvoi reconnu (même mission, même type) ; même transaction ; désigne l'événement existant | rejeu reconnu ; l'événement est relu dans l'acceptation journalisée sous la même clé |
+| `REJECTED` | motifs de 0119 ; identifiant déjà utilisé pour un autre type ou sur une autre mission (violation de `uq_me_client_event`) : `IDEMPOTENCY_KEY_REUSED` | motifs de 0119 ; action autre que `NOTE` avec clé : `VALIDATION_FAILED` |
+| `QUARANTINED` | `EVENT_TIME_FUTURE` : refus sur `occurred_at` postérieur à la réception | jamais : le corps ne porte aucun horodatage métier |
+| Tardifs | repère par (société, `mission_event`, site), sans seuil ; les fenêtres de `record_event` décident seules du refus | même calcul, sur l'heure serveur : tardif seulement si l'horloge serveur recule |
+| Site d'un refus | site de la mission si elle est visible sous RLS ; mission d'une autre société : NULL (testé) | site de l'ordre de travail visible sous RLS, sinon NULL |
+| Rattrapage | depuis `mission_event` (identifiant client non NULL), canal `BACKFILL`, idempotent (testé) | depuis `idempotency_record` : événement `NOTED` du même compte sur le même ordre entre réservation et finalisation de la clé ; **un seul** candidat exigé, sinon `target_id` NULL, compté dans `keyed_rows_without_target` et non inséré (rien n'est deviné) |
+
+Migration `0120` (`down_revision = "0119"`) : aucune table, aucune colonne ; contraintes `ck_ingestion_journal_target`
+et `ck_ingestion_journal_field` étendues (deux tables cibles, préfixe `e:` réservé au contrat mission), nouvelle
+contrainte `ck_ingestion_journal_field_contract` (contrat connu et cohérent avec la table cible) ; index partiel
+`ix_me_client_event_recorded` sur `mission_event (tenant_id, recorded_at) WHERE client_event_id IS NOT NULL` ; les
+quatre fonctions de 0119 (`field_replay_target_site`, `field_replay_keyed_rows`, `ingestion_reconciliation`,
+`field_replay_gaps`) remplacées à signature identique, toujours SECURITY INVOKER sous la RLS de l'appelant. Les flux
+machine de la réconciliation sont inchangés. Retour arrière destructif (refusé hors local/test/ci) : seules les
+lignes des deux nouveaux contrats sont supprimées, définitions 0119 relues dans le fichier 0119 (testé).
+
+Commandes : inchangées (`ingestion-reconcile`, `ingestion-field-gaps`, `ingestion-field-backfill [--apply]`) ; elles
+couvrent les deux contrats. Un écart `TARGET_WITHOUT_JOURNAL` de note dont l'événement n'est pas désigné a
+`target_id` NULL.
+
+`monitor.snapshot()` (0118) : non modifiée ; la dernière entrée du journal (toutes lignes de la société) inclut ces
+lignes, dont la réception est l'enregistrement de l'événement ou la réservation de la clé. `tests/test_ops_observability_sql.py`
+a été rejoué sans changement.
+
+Limites et restes :
+
+- Étape de mission **sans** `client_event_id` (répartiteur en ligne) et création de mission (`client_request_id`) :
+  non journalisées (pas un envoi de la file terrain).
+- Refus avant le routeur (corps invalide, dont saisie différée sans identifiant ou sans heure, `If-Match` absent,
+  permission absente) : non journalisés, comme en 0119.
+- Repère sous concurrence : deux acceptations simultanées peuvent ne pas se voir (un tardif manqué, jamais inventé).
+- GPS téléphone : **hors périmètre**, le canal différé est coupé ; le journaliser sans clé ni tardifs n'apporterait
+  que des comptes de refus (§11.0).
+- Note d'atelier : la clé désigne l'ordre de travail ; l'événement est désigné par la transaction (en direct) ou par
+  un candidat unique (rattrapage). Volumes et performance de la réconciliation **NON MESURÉS** sur données réelles.
+- Catalogue des données (fichiers réservés, non modifiés) : à mettre à jour par son propriétaire — journal « machine »
+  à requalifier (saisies terrain, événements de mission, notes d'atelier), nouveaux contrats `field-mission-event` et
+  `field-work-order-note`, préfixe `e:` de `dedup_key` (pseudonyme d'un identifiant client aléatoire), tables cibles
+  `mission_event` et `work_order_event`.
+- Aucune purge ; conservation toujours en attente de décision (0117).

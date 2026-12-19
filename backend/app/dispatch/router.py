@@ -33,7 +33,7 @@ from app.dispatch.schemas import (
     WeighingVoid,
 )
 from app.dispatch.suggestions import DispatchSuggestionsOut, dispatch_suggestions
-from app.ingestion.field_replay import FieldReplay
+from app.ingestion.field_replay import FieldReplay, MissionEventReplay
 from app.legal.contracts import billable_transport_contracts
 
 router = APIRouter(tags=["dispatch"], route_class=SecuredRoute)
@@ -185,7 +185,19 @@ def record_event(
     version: IfMatch,
     response: Response,
 ) -> MissionOut:
-    out = service.record_event(auth, mission_id, body, version)
+    if body.client_event_id is None:
+        out = service.record_event(auth, mission_id, body, version)
+    else:
+        # Envoi sous identifiant client (file hors ligne) : tracé dans le journal d'ingestion (P12-11).
+        replay = MissionEventReplay(
+            auth,
+            mission_id,
+            event_type=body.event_type,
+            client_event_id=body.client_event_id,
+            occurred_at=body.occurred_at,
+        )
+        with replay.guard():
+            out = service.record_event(auth, mission_id, body, version, journal=replay)
     response.headers["ETag"] = etag(out.row_version)
     return out
 
