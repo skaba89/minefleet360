@@ -374,7 +374,13 @@ def test_fuel_reconciles_with_the_fuel_dashboard(client: TestClient, api: Api) -
     by_vehicle = {row["vehicle_id"]: Decimal(row["liters"]) for row in data["vehicle_consumption"]}
     assert by_vehicle == {vehicle: approved}
     by_site = {row["site_id"]: Decimal(row["liters"]) for row in data["site_consumption"]}
-    assert by_site == {str(r["site_id"]): r["approved_liters"] for r in mart}
+    # Une ligne du mart par engin et par jour local : un même site peut porter plusieurs jours (sorties de
+    # part et d'autre de minuit à Conakry quand le test tourne entre 00:00 et 04:00 UTC). Somme par site.
+    mart_by_site: dict[str, Decimal] = {}
+    for r in mart:
+        site = str(r["site_id"])
+        mart_by_site[site] = mart_by_site.get(site, Decimal(0)) + r["approved_liters"]
+    assert by_site == mart_by_site
     totals = {
         key: sum(r[key] for r in mart)
         for key in (
