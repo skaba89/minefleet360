@@ -262,6 +262,10 @@ repli `00d2534d` ; gel le 19-12. Verdict : NO-GO commercial, GO conditionnel pil
 workflows jusqu'à `bb3e190f`. Fusions de la vague : #1069 à #1080 (#1074 fusionnée par le compte propriétaire). Rien
 n'est installé sur la recette (`3965c691`) ni sur la présentation (`0c144291`). Score officiel inchangé : 89/100.
 
+**19-12, 03:32 UTC** : recette mise à jour vers `11fff2b4` (0119) avec accord, sauvegarde vérifiée et 0 fuite sur
+les deux sondes d'isolation (reçu `docs/audit/preuves/staging/RELEASE_STAGING_2026-12-19_11fff2b4.md`). Protection de
+`main` : 9 contrôles requis, administrateurs soumis. Présentation toujours sur `0c144291`.
+
 Statuts : NON COMMENCÉ, EN ANALYSE, EN DÉVELOPPEMENT, EN TEST, PR OUVERTE, CI VALIDÉE, FUSIONNÉ, COMPLET CÔTÉ CODE,
 QUALIFIÉ EN RECETTE, QUALIFIÉ TERRAIN, BLOQUÉ. Un code fusionné n'est pas une qualification industrielle.
 
