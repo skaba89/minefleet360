@@ -1,22 +1,26 @@
 """API analytique des data marts (FINAL99 P11-11), en LECTURE SEULE (DATA_ENGINEERING_ARCHITECTURE.md §10.8).
 
-Aucun calcul n'est refait ici : les lignes sont lues dans les vues de la migration 0116 (`read_mart_page`),
-qui s'exécutent sous la RLS de l'appelant (sa société seulement). Les droits par site, que la base ne
-porte pas, sont appliqués ici : `site_id` hors périmètre → 404 (indiscernable d'un site absent), sinon seules
-les lignes des sites couverts par la permission sont lues. Export CSV borné et journalisé, sans
-personne ni identifiant technique (codes de site, numéros de parc, codes de matière).
+Aucun calcul n'est refait ici : les lignes sont lues dans les vues des migrations 0116 et 0121 (fait
+rotations, P12-12) par `read_mart_page`, qui s'exécutent sous la RLS de l'appelant (sa société seulement).
+Les droits par site, que la base ne porte pas, sont appliqués ici : `site_id` hors périmètre → 404
+(indiscernable d'un site absent), sinon seules les lignes des sites couverts par la permission sont lues.
+Export CSV borné et journalisé, sans personne ni identifiant technique (codes de site, de lieu et de
+matière, numéros de parc).
 """
 
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Any
 
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.http import PageParams
 from app.data_quality.export import to_csv
+from app.dispatch.cycle_statistics import SHORTEST_PLAUSIBLE_SECONDS
 from app.dispatch.models import Material
 from app.fleet.models import Vehicle
 from app.marts.read import MAX_DAYS, last_source_at, read_mart_page
@@ -25,7 +29,6 @@ from app.organization.contracts import site_in_scope
 
 # Borne technique de l'export (taille de réponse) ; `X-Export-Truncated` signale une coupure.
 MAX_EXPORT_ROWS = 50_000
-MIGRATION = "0116"
 AUDIT_ACTION = "analytics.mart.export"
 
 
@@ -42,9 +45,10 @@ class FactSpec:
     reconciles_with: str
     grain: str
     day_basis: str
-    dimension: str  # "material" ou "vehicle"
+    dimension: str  # "material", "vehicle" ou "rotation"
     measures: tuple[str, ...]
     limits: tuple[str, ...]
+    migration: str = "0116"
 
 
 _COMMON_LIMITS = (
@@ -153,6 +157,29 @@ FACTS: dict[str, FactSpec] = {
                 "Le jour en cours est partiel : durée de service arrêtée à l'instant du calcul.",
             ),
         ),
+        FactSpec(
+            "rotations",
+            "dispatch.indicators.read",
+            "analytics.rotations.export",
+            "mart_rotation",
+            "VIEW",
+            "mart-rotation-1",
+            ("rotation", "mission", "site", "tenant"),
+            "GET /dispatch-indicators/cycles",
+            "rotation terminée (une ligne par rotation)",
+            "jour local du déchargement, site et trajet (origine, destination) de la mission",
+            "rotation",
+            ("cycle_seconds", "loading_seconds", "haul_seconds", "unloading_seconds"),
+            (
+                "Rotations terminées seulement ; rotations abandonnées absentes, comme dans l'écran.",
+                "Aucun cycle n'est écarté par la vue : les cycles plus courts que "
+                "`short_cycle_threshold_seconds` sont exclus des statistiques de l'écran des cycles et "
+                "comptés à part (`short_cycles` de l'écran dispatch).",
+                "Médiane, quartiles et rotations inhabituelles : non additifs, à recalculer sur la période "
+                "à partir des lignes (aucun seuil stocké).",
+            ),
+            "0121",
+        ),
     )
 }
 
@@ -164,6 +191,12 @@ class Query:
     site_id: uuid.UUID | None
     vehicle_id: uuid.UUID | None
     material_id: uuid.UUID | None
+
+
+def short_cycle_threshold() -> Decimal:
+    """Seuil des cycles trop courts de `/dispatch-indicators/cycles` (même expression, réglage courant)."""
+    seconds = max(get_settings().rotation_min_cycle.total_seconds(), SHORTEST_PLAUSIBLE_SECONDS)
+    return Decimal(str(seconds))
 
 
 def _sites(auth: Authorized, q: Query) -> frozenset[uuid.UUID] | None:
@@ -204,7 +237,7 @@ def _meta(auth: Authorized, spec: FactSpec, q: Query, sites: frozenset[uuid.UUID
         "provenance": MartProvenance(
             source=spec.source,
             source_kind=spec.source_kind,
-            migration=MIGRATION,
+            migration=spec.migration,
             rule_version=spec.rule_version,
             source_tables=list(spec.source_tables),
             reconciles_with=spec.reconciles_with,
@@ -229,8 +262,12 @@ def read(auth: Authorized, fact: str, q: Query, page: PageParams) -> dict[str, A
         limit=page.page_size,
         offset=page.offset,
     )
+    extra: dict[str, Any] = {}
+    if fact == "rotations":
+        extra["short_cycle_threshold_seconds"] = short_cycle_threshold()
     return {
         **_meta(auth, spec, q, sites),
+        **extra,
         "items": result.rows,
         "page": page.page,
         "page_size": page.page_size,
@@ -240,6 +277,25 @@ def read(auth: Authorized, fact: str, q: Query, page: PageParams) -> dict[str, A
 
 def _iso(value: datetime | None) -> str:
     return "" if value is None else value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+# Libellés de dimension de l'export (codes lisibles, jamais d'identifiant technique ni de personne).
+_LABELS: dict[str, tuple[str, ...]] = {
+    "material": ("material_code",),
+    "vehicle": ("fleet_number",),
+    "rotation": (
+        "unloaded_at",
+        "sequence",
+        "origin_code",
+        "destination_code",
+        "fleet_number",
+        "material_code",
+    ),
+}
+
+
+def _cell(value: object) -> object:
+    return _iso(value) if isinstance(value, datetime) else value
 
 
 @dataclass(frozen=True)
@@ -268,9 +324,8 @@ def export(auth: Authorized, fact: str, q: Query) -> Export:
         limit=MAX_EXPORT_ROWS,
         offset=0,
     )
-    label = "material_code" if spec.dimension == "material" else "fleet_number"
-    header = ["day", "site_code", label, *spec.measures, "rule_version"]
-    lines = [[row[col] for col in header] for row in result.rows]
+    header = ["day", "site_code", *_LABELS[spec.dimension], *spec.measures, "rule_version"]
+    lines = [[_cell(row[col]) for col in header] for row in result.rows]
     meta = _meta(auth, spec, q, sites)
     truncated = result.total > len(lines)
     record(

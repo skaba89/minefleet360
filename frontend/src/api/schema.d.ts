@@ -184,6 +184,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/rotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Rotations
+         * @description Une ligne par rotation terminée, jour local du déchargement (vue `mart_rotation`, migration 0121).
+         */
+        get: operations["read_rotations_api_v1_analytics_rotations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/rotations/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Rotations
+         * @description Même contenu que la lecture, sans identifiant technique ni personne ; export journalisé et borné.
+         */
+        get: operations["export_rotations_api_v1_analytics_rotations_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-events": {
         parameters: {
             query?: never;
@@ -5898,7 +5938,7 @@ export interface components {
              * Fact
              * @enum {string}
              */
-            fact: "production" | "fuel" | "maintenance" | "availability";
+            fact: "production" | "fuel" | "maintenance" | "availability" | "rotations";
             freshness: components["schemas"]["MartFreshness"];
             /** Items */
             items: components["schemas"]["AvailabilityRow"][];
@@ -7691,7 +7731,7 @@ export interface components {
              * Fact
              * @enum {string}
              */
-            fact: "production" | "fuel" | "maintenance" | "availability";
+            fact: "production" | "fuel" | "maintenance" | "availability" | "rotations";
             freshness: components["schemas"]["MartFreshness"];
             /** Items */
             items: components["schemas"]["FuelRow"][];
@@ -9559,7 +9599,7 @@ export interface components {
              * Fact
              * @enum {string}
              */
-            fact: "production" | "fuel" | "maintenance" | "availability";
+            fact: "production" | "fuel" | "maintenance" | "availability" | "rotations";
             freshness: components["schemas"]["MartFreshness"];
             /** Items */
             items: components["schemas"]["MaintenanceRow"][];
@@ -11504,7 +11544,7 @@ export interface components {
              * Fact
              * @enum {string}
              */
-            fact: "production" | "fuel" | "maintenance" | "availability";
+            fact: "production" | "fuel" | "maintenance" | "availability" | "rotations";
             freshness: components["schemas"]["MartFreshness"];
             /** Items */
             items: components["schemas"]["ProductionRow"][];
@@ -12769,6 +12809,113 @@ export interface components {
             unloaded_at: string | null;
             /** Unloading Started At */
             unloading_started_at: string | null;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
+        /** RotationPage */
+        RotationPage: {
+            /**
+             * Fact
+             * @enum {string}
+             */
+            fact: "production" | "fuel" | "maintenance" | "availability" | "rotations";
+            freshness: components["schemas"]["MartFreshness"];
+            /** Items */
+            items: components["schemas"]["RotationRow"][];
+            /** Limits */
+            limits: string[];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            provenance: components["schemas"]["MartProvenance"];
+            /** Short Cycle Threshold Seconds */
+            short_cycle_threshold_seconds: string;
+            /** Site Id */
+            site_id: string | null;
+            /** Total */
+            total: number;
+        };
+        /**
+         * RotationRow
+         * @description Une rotation terminée (vue `mart_rotation`, 0121) ; durées en secondes exactes.
+         */
+        RotationRow: {
+            /** Cycle Seconds */
+            cycle_seconds: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Destination Code */
+            destination_code: string | null;
+            /**
+             * Destination Location Id
+             * Format: uuid
+             */
+            destination_location_id: string;
+            /** Fleet Number */
+            fleet_number: string | null;
+            /** Haul Seconds */
+            haul_seconds: string;
+            /** Loading Seconds */
+            loading_seconds: string;
+            /** Material Code */
+            material_code: string | null;
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /** Origin Code */
+            origin_code: string | null;
+            /**
+             * Origin Location Id
+             * Format: uuid
+             */
+            origin_location_id: string;
+            /**
+             * Rotation Id
+             * Format: uuid
+             */
+            rotation_id: string;
+            /** Rule Version */
+            rule_version: string;
+            /** Sequence */
+            sequence: number;
+            /** Site Code */
+            site_code: string;
+            /**
+             * Site Id
+             * Format: uuid
+             */
+            site_id: string;
+            /**
+             * Unloaded At
+             * Format: date-time
+             */
+            unloaded_at: string;
+            /** Unloading Seconds */
+            unloading_seconds: string;
             /**
              * Vehicle Id
              * Format: uuid
@@ -16152,6 +16299,92 @@ export interface operations {
                 to: string;
                 /** @description Site ; hors périmètre : 404. */
                 site_id?: string | null;
+                /** @description Matière. */
+                material_id?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV UTF-8 (BOM), séparateur « ; ». */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_rotations_api_v1_analytics_rotations_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
+                /** @description Matière. */
+                material_id?: string | null;
+                page?: number;
+                page_size?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_rotations_api_v1_analytics_rotations_export_get: {
+        parameters: {
+            query: {
+                /** @description Premier jour local (inclus). */
+                from: string;
+                /** @description Dernier jour local (inclus) ; 366 jours au plus. */
+                to: string;
+                /** @description Site ; hors périmètre : 404. */
+                site_id?: string | null;
+                /** @description Engin ; hors périmètre : 404. */
+                vehicle_id?: string | null;
                 /** @description Matière. */
                 material_id?: string | null;
             };

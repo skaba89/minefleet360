@@ -399,7 +399,8 @@ function definitiveRefusal(error: unknown): error is ApiError {
  * Désormais : 1) la saisie est d'abord enregistrée dans la file IndexedDB (même clé d'idempotence que l'envoi) ;
  * 2) elle est envoyée sous le verrou d'envoi du compte ; 3) l'accusé du serveur la retire de la file. Une coupure,
  * une erreur serveur ou une session à renouveler la laissent « en attente » : elle repart seule, sans doublon (même
- * clé). Un refus définitif (validation, droit) la retire et remonte l'erreur au formulaire, encore ouvert.
+ * clé). Un refus définitif (validation, droit) remonte l'erreur au formulaire, encore ouvert, et la saisie reste
+ * sur l'appareil marquée « refusée » avec son motif (P12-04b), jamais rejouée, retirée seulement par son auteur.
  * Si le stockage local est indisponible, l'envoi direct seul est conservé (comportement antérieur).
  */
 export async function submitThroughOutbox<T>(
@@ -427,11 +428,24 @@ export async function submitThroughOutbox<T>(
     } catch (error) {
       const code = error instanceof ApiError ? error.code : "NETWORK_ERROR";
       if (definitiveRefusal(error)) {
-        await deps.update({ ...entry, status: "rejected", attempts: 1, errorCode: code, errorMessage: error.message });
+        // P12-04b : la saisie refusée RESTE sur l'appareil, « refusée » avec le motif du serveur, comme un refus reçu
+        // pendant une reprise. Fermer le formulaire ne la fait plus disparaître : son auteur la relit dans « Mes
+        // saisies » et ne la retire que par une action explicite. Elle n'est jamais rejouée (la reprise ne prend que
+        // les saisies en attente). Aucune donnée de plus que la saisie déjà écrite avant l'envoi.
         try {
-          await deps.remove(account, operationId);
+          await deps.update({
+            ...entry,
+            status: "rejected",
+            attempts: 1,
+            retryAt: null,
+            retryDelayMs: null,
+            errorCode: code,
+            errorMessage: error.message.slice(0, 2000),
+          });
         } catch {
-          // Trace « refusée » laissée sur l'appareil : son auteur peut la relire et la retirer lui-même.
+          // Stockage local devenu indisponible au moment du refus (cas dégradé, documenté) : le motif reste affiché au
+          // formulaire ouvert. La saisie demeure « syncing » ; si le stockage revient, la reprise la renvoie UNE fois
+          // avec la même clé, le serveur la juge à nouveau et elle est alors marquée « refusée » (aucun doublon).
         }
         appendJournal(account.userId, "envoi-direct-refuse", code);
         throw error;

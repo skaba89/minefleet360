@@ -1,9 +1,10 @@
-"""Lecture des data marts (migration 0116, DATA_ENGINEERING_ARCHITECTURE.md §10).
+"""Lecture des data marts (migrations 0116 et 0121, DATA_ENGINEERING_ARCHITECTURE.md §10).
 
-Les vues `mart_*` (security_invoker) et la fonction `app.mart_vehicle_availability_day` s'exécutent sous la
-RLS du rôle appelant : seule la société du contexte posé sur la session est lue, rien sans contexte. Les
-droits par site ne relèvent pas de la base : un lecteur applicatif doit filtrer `site_id` selon le périmètre
-de l'utilisateur (`site_ids`), comme le font les écrans d'indicateurs.
+Les vues `mart_*` (security_invoker, dont `mart_rotation` de 0121) et la fonction
+`app.mart_vehicle_availability_day` s'exécutent sous la RLS du rôle appelant : seule la société du contexte
+posé sur la session est lue, rien sans contexte. Les droits par site ne relèvent pas de la base : un lecteur
+applicatif doit filtrer `site_id` selon le périmètre de l'utilisateur (`site_ids`), comme le font les écrans
+d'indicateurs.
 """
 
 import uuid
@@ -18,7 +19,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Session
 
-Mart = Literal["production", "fuel", "maintenance", "availability"]
+Mart = Literal["production", "fuel", "maintenance", "availability", "rotations"]
 MAX_DAYS = 366
 
 # Requêtes figées (aucun identifiant composé à partir d'une saisie).
@@ -36,6 +37,11 @@ _QUERIES: dict[str, str] = {
         " ORDER BY day, site_id, vehicle_id"
     ),
     "availability": "SELECT * FROM app.mart_vehicle_availability_day(:start, :end)",
+    # Migration 0121 (P12-12) : une ligne par rotation terminée.
+    "rotations": (
+        "SELECT * FROM mart_rotation WHERE day BETWEEN :start AND :end"
+        " ORDER BY day, site_id, unloaded_at, rotation_id"
+    ),
 }
 MARTS: tuple[str, ...] = tuple(_QUERIES)
 
@@ -48,7 +54,9 @@ class MartRow:
     def as_json(self) -> dict[str, object]:
         out: dict[str, object] = {"mart": self.mart}
         for key, value in self.values.items():
-            if isinstance(value, uuid.UUID | date):
+            if isinstance(value, datetime):  # instant (fait rotations) : ISO 8601 avec décalage
+                out[key] = value.isoformat()
+            elif isinstance(value, uuid.UUID | date):
                 out[key] = str(value)
             elif isinstance(value, Decimal):
                 out[key] = str(value)
@@ -120,6 +128,23 @@ _PAGED: dict[str, str] = {
         " AND (CAST(:vehicle AS uuid) IS NULL OR f.vehicle_id = CAST(:vehicle AS uuid))"
         " ORDER BY f.day, f.site_id, f.vehicle_id LIMIT :limit OFFSET :offset"
     ),
+    # Grain rotation : libellés du site, de l'engin, de la matière et des deux lieux du trajet (codes, RLS).
+    "rotations": (
+        "WITH f AS (SELECT * FROM mart_rotation WHERE day BETWEEN :start AND :end)"
+        " SELECT f.*, ds.code AS site_code, dv.fleet_number, dm.code AS material_code,"
+        " lo.code AS origin_code, ld.code AS destination_code, count(*) OVER () AS total_rows"
+        " FROM f JOIN mart_dim_site ds ON ds.site_id = f.site_id"
+        " LEFT JOIN mart_dim_vehicle dv ON dv.vehicle_id = f.vehicle_id"
+        " LEFT JOIN mart_dim_material dm ON dm.material_id = f.material_id"
+        " LEFT JOIN site_location lo"
+        " ON lo.tenant_id = f.tenant_id AND lo.site_location_id = f.origin_location_id"
+        " LEFT JOIN site_location ld"
+        " ON ld.tenant_id = f.tenant_id AND ld.site_location_id = f.destination_location_id"
+        " WHERE (CAST(:sites AS uuid[]) IS NULL OR f.site_id = ANY(CAST(:sites AS uuid[])))"
+        " AND (CAST(:vehicle AS uuid) IS NULL OR f.vehicle_id = CAST(:vehicle AS uuid))"
+        " AND (CAST(:material AS uuid) IS NULL OR f.material_id = CAST(:material AS uuid))"
+        " ORDER BY f.day, f.site_id, f.unloaded_at, f.rotation_id LIMIT :limit OFFSET :offset"
+    ),
 }
 
 # Dernier enregistrement source qui alimente le fait, dans le périmètre de sites (toutes dates confondues) :
@@ -159,6 +184,12 @@ _LAST_SOURCE: dict[str, str] = {
         "SELECT max(greatest(wo.reported_at, wo.started_at, wo.closed_at)) FROM work_order wo"
         " JOIN vehicle v ON v.tenant_id = wo.tenant_id AND v.vehicle_id = wo.vehicle_id"
         " WHERE CAST(:sites AS uuid[]) IS NULL OR v.site_id = ANY(CAST(:sites AS uuid[]))"
+    ),
+    "rotations": (
+        "SELECT max(r.unloaded_at) FROM rotation r"
+        " JOIN mission m ON m.tenant_id = r.tenant_id AND m.mission_id = r.mission_id"
+        " WHERE r.status = 'COMPLETED'"
+        " AND (CAST(:sites AS uuid[]) IS NULL OR m.site_id = ANY(CAST(:sites AS uuid[])))"
     ),
 }
 

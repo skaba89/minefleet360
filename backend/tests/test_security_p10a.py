@@ -294,8 +294,9 @@ POLICY_EXCEPTIONS: dict[tuple[str, str], str] = {
 # Vues lisibles par mf_app : seulement les catalogues PostGIS, sans donnée tenant.
 VIEW_ALLOWLIST = {"public.geography_columns", "public.geometry_columns"}
 
-# Data marts (P9-07, 0116) : vues ordinaires `security_invoker` (la RLS forcée des tables lues s'applique au
-# rôle appelant), lecture seule ; vérifié ci-dessous et dans tests/test_data_marts.py.
+# Data marts (P9-07, 0116 ; fait rotations P12-12, 0121) : vues ordinaires `security_invoker` (la RLS forcée
+# des tables lues s'applique au rôle appelant), lecture seule ; vérifié ci-dessous et dans
+# tests/test_data_marts.py et tests/test_mart_rotation.py.
 INVOKER_VIEWS = {
     "public.mart_dim_site",
     "public.mart_dim_vehicle",
@@ -303,6 +304,7 @@ INVOKER_VIEWS = {
     "public.mart_site_production_day",
     "public.mart_vehicle_fuel_day",
     "public.mart_vehicle_maintenance_day",
+    "public.mart_rotation",  # P12-12, 0121
 }
 
 # Fonctions SECURITY DEFINER exécutables par mf_app (contournent la RLS) : limiteur d'authentification

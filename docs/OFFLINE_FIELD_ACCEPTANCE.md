@@ -445,7 +445,8 @@ sont dans le code ; ce sont des valeurs de développement, non validées métier
   `IDEMPOTENCY_IN_PROGRESS`, accusé incomplet, verrou tenu par un autre onglet. Reprise par la synchronisation
   existante (retour du réseau, bouton, minuterie), même clé.
 - **Refusé à l'envoi direct** (autre 4xx, conflit 409 compris) : motif serveur affiché dans le formulaire encore
-  ouvert, l'entrée est marquée refusée puis retirée (comportement P11-02 inchangé) ; jamais rejouée.
+  ouvert ; depuis P12-04b, l'entrée reste marquée « refusée » avec code et motif dans « Mes saisies » (voir
+  ci-dessous) ; jamais rejouée.
 - **Refusé pendant une reprise** : marquée « refusée » avec code et motif serveur, conservée visible dans « Mes
   saisies » jusqu'à ce que son auteur la retire ; jamais rejouée en boucle.
 - Données isolées par compte (`tenantId` + `userId`) : une autre personne ou une autre société ne voit ni n'envoie la
@@ -460,16 +461,67 @@ sont dans le code ; ce sont des valeurs de développement, non validées métier
   reprise conservé « refusé » et non rejoué ; accusé reçu ; accusé incomplet jamais « envoyé » ; isolation par compte
   et par société.
 - `frontend/src/pages/VehicleRecords.test.tsx` : ordre écriture → envoi dans l'écran, refus affiché et entrée
-  retirée.
+  conservée « refusée » (P12-04b).
 - Parcours terrain Playwright existants (`e2e-field/meter-offline`, `breakdown-offline`) : exécutés par la CI
   uniquement, non lancés localement.
 
 ### Limites et décisions pour le propriétaire
 
-- Un refus à l'envoi direct n'est visible que dans le formulaire ouvert (comportement P11-02 réutilisé tel quel) :
-  si l'utilisateur ferme le formulaire, il ne reste pas de trace « refusée » dans « Mes saisies ». À trancher :
-  conserver la trace refusée (changement commun à toutes les saisies, HSE comprises) ou garder ce comportement.
+- ~~Un refus à l'envoi direct n'est visible que dans le formulaire ouvert~~ : tranché par le coordinateur, corrigé
+  par P12-04b (ci-dessous).
 - La sortie de carburant a une fenêtre serveur de 24 h, plus courte que la rétention de la file (7 j) : une demande
   restée en attente plus de 24 h sera refusée avec motif à la reprise. Valeur à arbitrer métier, non modifiée ici.
 - Étape de mission et note d'atelier non éligibles (voir tableau) : les étendre demanderait une évolution serveur
   (`Idempotency-Key` sur les événements de mission, heure métier sur la note), hors de ce lot.
+
+### P12-04b — Saisie refusée à l'envoi direct conservée « refusée » (19-12-2026)
+
+**Statut : NON QUALIFIÉ TERRAIN** (automatisation seulement, comme P12-04).
+
+**Défaut corrigé.** Lors d'un envoi direct refusé par le serveur (4xx métier : 422, 409, 403…), le motif s'affichait
+dans le formulaire ouvert puis l'entrée était retirée de la file : si l'utilisateur fermait le formulaire, aucune trace
+ne restait. Décision du coordinateur : la saisie refusée reste visible comme « refusée » avec son motif, comme un refus
+reçu pendant une reprise.
+
+**Comportement** (commun à toutes les saisies qui passent par `submitThroughOutbox` : incidents et inspections HSE,
+relevé de compteur, panne, carburant, pesée) :
+
+- Le motif serveur s'affiche toujours dans le formulaire ouvert (erreur remontée inchangée).
+- L'entrée de la file passe à `rejected` avec `errorCode` et `errorMessage` (motif serveur, limité à 2 000 caractères,
+  longueur acceptée à la relecture de la file) ; elle n’est plus retirée. Mécanisme réutilisé tel quel : badge « Refusé par le
+  serveur », motif et contenu saisi dans « Mes saisies », compteur « refusée(s) » de la barre d'état, inventaire de la
+  déconnexion.
+- **Jamais rejouée automatiquement** : la synchronisation ne prend que les saisies en attente.
+- **Retirée seulement par une action explicite** de son auteur : bouton « Retirer de la liste » avec confirmation
+  (existant), ou déconnexion volontaire après l'inventaire annoncé (existant). Une nouvelle saisie, corrigée puis
+  acceptée ou refusée, n'efface pas l'ancienne trace.
+- Rétention inchangée et identique aux refus de reprise : à l'expiration de session, une saisie refusée plus vieille
+  que 7 jours (date annoncée à l'écran) est supprimée (règle de la section « Tablettes partagées »).
+- Aucune donnée supplémentaire : la charge utile était déjà écrite dans la file avant l'envoi (P11-02) ; seul le motif
+  serveur s'ajoute, comme pour un refus de reprise. Isolation `tenantId` + `userId` inchangée. Le journal de l'appareil
+  consigne `envoi-direct-refuse` avec le seul code d'erreur, sans contenu.
+- Aucun changement serveur, aucune migration, aucun fichier réservé.
+
+**Cas dégradé.** Si le stockage local devient indisponible précisément au moment d'écrire « refusée », le motif reste
+affiché au formulaire, mais l'entrée demeure « syncing » : quand le stockage revient, la reprise la renvoie **une**
+fois avec la même clé, le serveur la juge à nouveau et elle devient « refusée » (aucun doublon possible). Une entrée
+« syncing » ne peut pas être retirée (garde existante de `removeEntry`), d'où ce choix.
+
+**Tests** :
+`frontend/src/lib/offlineWriteAhead.test.ts` (bloc « P12-04b ») — trace refusée relue depuis IndexedDB après
+fermeture du formulaire et conservée à l'expiration de session ; non rejouée par deux reprises ; une saisie suivante
+acceptée ne l'efface pas, `removeEntry` de l'auteur la retire ; inspection HSE refusée conservée ; un autre compte ou
+la même personne dans une autre société ne la voit pas et ne peut pas la retirer ; cas dégradé ci-dessus.
+`frontend/src/lib/offlineFieldSubmit.test.ts` — refus 422/409/403 pour compteur, panne, carburant et pesée : trace
+« refusée » avec motif, aucun rejeu, invisible pour un autre compte ou une autre société, retrait explicite.
+`HseOffline.test.tsx`, `HseInspectionsOffline.test.tsx`, `VehicleRecords.test.tsx` : l'écran affiche le motif et ne
+retire plus l'entrée.
+
+**Limites et décisions pour le propriétaire** :
+
+- Chaque refus direct laisse une trace jusqu'à son retrait : un agent qui corrige et renvoie aussitôt verra un
+  compteur « 1 refusée(s) » persistant tant qu'il n'a pas retiré l'ancienne saisie. Pas de retrait automatique après
+  une nouvelle saisie acceptée (impossible de prouver localement qu'il s'agit de la même saisie corrigée).
+- Le formulaire n'indique pas encore explicitement que la saisie refusée est conservée dans « Mes saisies » (texte
+  d'interface non modifié dans ce lot).
+- Essai sur appareil réel non fait.

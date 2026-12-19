@@ -296,3 +296,37 @@ QUALIFIÉ EN RECETTE, QUALIFIÉ TERRAIN, BLOQUÉ. Un code fusionné n'est pas un
 | P11-23 Observabilité et recette | P1 | FUSIONNÉ (non activé) | #1075 | P9-28 | migration 0118 : rôle `mf_monitor` (agrégats seulement, sans super-utilisateur ni BYPASSRLS) ; plan de mise à jour recette 0113 → tête (mesuré < 2 s sur base jetable). Reste : activation, autorisation de la mise à jour |
 | P11-24 Reprise sur second hôte | P1 | BLOQUÉ (second hôte) | — | P9-27 | exercice réel à faire ; CI seulement à ce jour |
 | P11-25 Qualification commerciale | P2 | BLOQUÉ (validations externes) | — | P9-29, P9-30 | tarifs, SLA, juriste, pilote |
+
+## Phase 12 — Enterprise Road to 95 (ouverte le 19-12-2026)
+
+Baseline vérifiée le 19-12 06:44 UTC : `main` = `8eacc201`, 0 PR ouverte, CI verte (ci, e2e-isolation,
+security-static), Alembic **0119**, recette `11fff2b4` (supervision `mf_monitor` active depuis 06:40), présentation
+`00d2534d` → candidat **`0c144291` gelé** (installation planifiée le 21-12, hors phase 12). Score officiel **89/100**
+inchangé. Protection de `main` : 9 contrôles requis, administrateurs soumis ; analyse de secrets, protection à la
+poussée et Dependabot activés le 19-12.
+
+Migrations réservées : **0120 → P12-11**, **0121 → P12-12**. Fichiers réservés attribués (vague 1) :
+App.tsx, Layout.tsx → P12-07/08 ; authz + schema.d.ts → P12-07/08 puis P12-12 (intégration sérialisée).
+
+| Lot | Priorité | Statut | Branche / PR | Dépend de | Preuve / reste |
+|---|---|---|---|---|---|
+| P12-01 Présentation | P0 | EN TEST | — | candidat gelé | **`minefleet demo verify` 41/41 sur le candidat `0c144291`** (19-12 07:25 UTC, base jetable, `demo seed --profile small --seed 42` à la date du jour, procédure de `recharger.sh`) ; à refaire sur l'instance après l'installation du 21-12 ; répétitions 20-12 et 21-12 non encore faites. Piège relevé : un ancrage futur (`--anchor` > aujourd'hui) fait échouer le contrôle GPS (`END_BEFORE_START`) — ne pas l'utiliser |
+| P12-02 Hors ligne iPhone | P0 | BLOQUÉ (terrain) | — | appareil du propriétaire | correctifs #1074/#1076 en recette `11fff2b4` ; protocole en 9 étapes à exécuter ; NON QUALIFIÉ TERRAIN |
+| P12-03 Hors ligne Android | P0 | BLOQUÉ (terrain) | — | 2 appareils physiques | émulation CI seulement |
+| P12-04 Généralisation hors ligne | P0 | EN DÉVELOPPEMENT | `feature/final99-p12-04-offline-generalisation` | P12-02/03 pour la qualification | écriture préalable étendue aux saisies éligibles |
+| P12-05 Capacité OVH | P0 | EN TEST | `feature/final99-p12-05-audit-ovh` | — | `docs/audit/final99-phase12/P12-05_AUDIT_OVH_2026-12-19.md` ; RAM ≈ 3,0 Go, swap plein, disque 82 % ; plan chiffré, aucun nettoyage exécuté |
+| P12-06 DSIG AI Gateway | P1 | BLOQUÉ (activation) | — | P12-05 | préparation P11-04 fusionnée ; mémoire insuffisante ; fenêtre après le 26-12 |
+| P12-07 Copilote (interface) | P1 | EN DÉVELOPPEMENT | `feature/final99-p12-07-copilote-interface` | P12-06 pour l'IA | socle P11-05 |
+| P12-08 Centre de pilotage IA | P1 | EN DÉVELOPPEMENT | (même branche que P12-07) | — | statuts réels uniquement |
+| P12-09 RAG documentaire | P1 | NON COMMENCÉ | — | P12-06 (embeddings) | — |
+| P12-10 OCR | P1 | NON COMMENCÉ | — | P12-06 | — |
+| P12-11 Ingestion | P1 | EN DÉVELOPPEMENT | `feature/final99-p12-11-ingestion-missions` | — | migration 0120 : événements de mission |
+| P12-12 Data marts | P1 | EN DÉVELOPPEMENT | `feature/final99-p12-12-fait-rotations` | P12-11 (chaîne Alembic) | migration 0121 : fait rotations |
+| P12-13 Rentabilité | P1 | BLOQUÉ (méthode) | — | décision financière | méthode de répartition non approuvée (#1003) |
+| P12-14 GPS | P1 | EN DÉVELOPPEMENT | `feature/final99-p12-14-gps-arrets-zones` | — | arrêts, temps par zone, distances explicites |
+| P12-15 IoT / Smart Wheel | P1 | NON COMMENCÉ | — | matériel | qualification matérielle en attente |
+| P12-16 Carburant, dispatch, prédictif | P1 | NON COMMENCÉ | — | données représentatives | — |
+| P12-17 Observabilité | P1 | EN TEST | — | — | sondes disk, ai, database, audit-partitions, normalization actives sur la recette (19-12) |
+| P12-18 Performance | P1 | NON COMMENCÉ | — | P12-05 (pas de charge sur VPS saturé) | — |
+| P12-19 DR et sécurité | P1 | NON COMMENCÉ | — | second hôte | — |
+| P12-20 Enterprise et UX | P1 | NON COMMENCÉ | — | P12-18, P12-19 | — |

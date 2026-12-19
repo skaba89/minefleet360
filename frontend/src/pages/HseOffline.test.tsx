@@ -126,7 +126,7 @@ it("une réponse perdue en ligne bascule dans la file avec la même clé d'idemp
   client.clear();
 });
 
-it("un refus serveur n'est pas mis en file", async () => {
+it("un refus serveur n'est pas mis en attente : il reste « refusé » avec son motif, jamais retiré sans l'auteur", async () => {
   queueReturnsEntry();
   vi.mocked(call).mockRejectedValue(
     new ApiError(422, { code: "REFERENCE_NOT_FOUND", message_fr: "Une ressource référencée est introuvable.", details: null, request_id: null }),
@@ -135,10 +135,12 @@ it("un refus serveur n'est pas mis en file", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Déclarer un incident" }));
   fillAndSubmit("Enregistrer la déclaration");
   expect(await screen.findByText("Une ressource référencée est introuvable.")).toBeTruthy();
-  // P11-02 : enregistrée avant l'envoi, puis retirée dès le refus : rien ne reste dans la file.
+  // P11-02 : enregistrée avant l'envoi ; P12-04b : marquée refusée avec son motif et conservée (« Mes saisies »).
   const key = (vi.mocked(call).mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey;
-  expect(vi.mocked(updateEntry).mock.calls.at(-1)![0]).toMatchObject({ operationId: key, status: "rejected" });
-  expect(removeEntry).toHaveBeenCalledWith({ tenantId: "espace-fictif", userId: "user-1" }, key);
+  expect(vi.mocked(updateEntry).mock.calls.at(-1)![0]).toMatchObject({
+    operationId: key, status: "rejected", errorCode: "REFERENCE_NOT_FOUND", errorMessage: "Une ressource référencée est introuvable.",
+  });
+  expect(removeEntry).not.toHaveBeenCalled();
   client.clear();
 });
 

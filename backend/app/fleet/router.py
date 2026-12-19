@@ -35,6 +35,7 @@ from app.fleet.schemas import (
     VehicleUpdate,
 )
 from app.ingestion.field_replay import FieldReplay
+from app.organization.contracts import site_in_scope
 
 router = APIRouter(tags=["flotte"], route_class=SecuredRoute)
 
@@ -45,6 +46,9 @@ def latest_vehicle_gps(
     site_id: uuid.UUID | None = None,
 ) -> list[GpsLatestPositionOut]:
     """Dernier point connu par camion, filtré par tenant et périmètre autorisé."""
+    # Filtre `site_id` inexistant, d'une autre société ou hors portée : 404 identique (P12-14b).
+    if site_id is not None and site_in_scope(auth.db, auth.scope, site_id) is None:
+        raise AppError("NOT_FOUND")
     positions = latest_visible_positions(
         auth,
         as_of=auth.clock.now(),
