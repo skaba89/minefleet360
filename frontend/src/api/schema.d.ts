@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/ai/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ai Status
+         * @description Centre de pilotage IA (P12-08) : état réel de la passerelle et des fonctionnalités IA, sans appel.
+         */
+        get: operations["read_ai_status_api_v1_ai_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/availability": {
         parameters: {
             query?: never;
@@ -5434,6 +5454,91 @@ export interface components {
              * Format: uuid
              */
             user_account_id: string;
+        };
+        /** AiFeature */
+        AiFeature: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "QUALITY_SUMMARY" | "COPILOT_EXPLANATION" | "COPILOT_FREE_TEXT";
+            /** Description */
+            description: string;
+            /** Fallback */
+            fallback: string;
+            /** Link */
+            link: string | null;
+            /** Permission */
+            permission: string;
+            /** Reason */
+            reason: string;
+            /** Route */
+            route: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACTIVE" | "DISABLED" | "BUSY" | "UNAVAILABLE" | "BLOCKED" | "NOT_QUALIFIED";
+            /** Title */
+            title: string;
+        };
+        /** AiGatewayStatus */
+        AiGatewayStatus: {
+            /** Breaker Open */
+            breaker_open: boolean;
+            /** Breaker Open Remaining S */
+            breaker_open_remaining_s: number;
+            /** Call In Progress */
+            call_in_progress: boolean;
+            /** Configured */
+            configured: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Last Outcome */
+            last_outcome: ("OK" | "BUSY" | "REFUSED" | "UNAVAILABLE" | "INVALID_RESPONSE") | null;
+            /** Paused Reason */
+            paused_reason: ("BUSY" | "UNAVAILABLE") | null;
+            /** Paused Remaining S */
+            paused_remaining_s: number;
+            /** Qualified */
+            qualified: boolean;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACTIVE" | "DISABLED" | "BUSY" | "UNAVAILABLE" | "BLOCKED" | "NOT_QUALIFIED";
+        };
+        /** AiMeasure */
+        AiMeasure: {
+            /** Code */
+            code: string;
+            /** Measured */
+            measured: boolean;
+            /** Scope */
+            scope: string;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string;
+            /** Value */
+            value: number | null;
+        };
+        /** AiStatusOut */
+        AiStatusOut: {
+            /** Features */
+            features: components["schemas"]["AiFeature"][];
+            gateway: components["schemas"]["AiGatewayStatus"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Limits */
+            limits: string[];
+            /** Measures */
+            measures: components["schemas"]["AiMeasure"][];
         };
         /** AlertNotificationIn */
         AlertNotificationIn: {
@@ -15719,6 +15824,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_ai_status_api_v1_ai_status_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_availability_api_v1_analytics_availability_get: {
         parameters: {
             query: {

@@ -60,6 +60,8 @@ Rôles optionnels : `AUDITOR`.
 | [Coût complet](/couts) | Pilotage | — | — | ✓ | ✓ | — | — | — | ✓ | — | — | — | — | ✓ | ✓ |
 | [Cockpits](/cockpits) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
 | [Rapports](/rapports) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
+| [Copilote](/copilote) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
+| [Pilotage IA](/pilotage-ia) | Pilotage | — | ✓ | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | [Indicateurs](/indicateurs) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Qualité des données](/qualite-donnees) | Pilotage | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✓ |
 | [Administration](/administration) | Administration | — | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ |
@@ -93,6 +95,8 @@ Pages toujours accessibles à tout compte authentifié : Accueil (`/`), Mon comp
 | `/tour-de-controle` | `ControlTowerPage` | `supervision.signal.read` |
 | `/cockpits` | `CockpitsPage` | `supervision.cockpit.read` |
 | `/rapports` | `ReportsPage` | `supervision.report.read` |
+| `/copilote` | `CopilotPage` | `supervision.copilot.ask` |
+| `/pilotage-ia` | `AiCenterPage` | `supervision.ai.read` |
 | `/vehicules` | `VehiclesPage` | `fleet.vehicle.read` |
 | `/flotte-gps` | `LiveFleetPage` | `fleet.vehicle.read` |
 | `/flotte-gps/zones` | `GeofencesPage` | `fleet.geofence.read` |
@@ -302,6 +306,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `supervision.report.read` | 2a | `GET /reports` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `supervision.report.export` | 2a | `GET /reports/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `supervision.copilot.ask` | 2a | `GET /copilot/questions`<br>`GET /copilot/ask` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `FUEL_MANAGER`, `HSE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `supervision.ai.read` | 2a | `GET /ai/status` | `DIRECTION`, `TENANT_ADMIN` |
 | `analytics.production.export` | 2a | `GET /analytics/production/export` | `AUDITOR`, `DIRECTION`, `DISPATCHER`, `FINANCE`, `HSE`, `OPS_MANAGER` |
 | `analytics.fuel.export` | 2a | `GET /analytics/fuel/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `FUEL_MANAGER`, `OPS_MANAGER`, `TENANT_ADMIN` |
 | `analytics.maintenance.export` | 2a | `GET /analytics/maintenance/export`<br>`GET /analytics/availability/export` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
@@ -311,8 +316,8 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | Rôle | Permissions | Routes API accessibles |
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
-| `TENANT_ADMIN` | 86 | 189 |
-| `DIRECTION` | 57 | 151 |
+| `TENANT_ADMIN` | 87 | 190 |
+| `DIRECTION` | 58 | 152 |
 | `OPS_MANAGER` | 113 | 263 |
 | `DISPATCHER` | 46 | 107 |
 | `HR` | 18 | 38 |

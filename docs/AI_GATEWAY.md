@@ -226,3 +226,58 @@ Chaque étape exige l'accord écrit du propriétaire. Aucun secret n'est affich�
 8. Valeurs de travail à valider après mesure : délais, `max_tokens`, maintien en mémoire, intervalle par clé.
 9. Sonde d'observabilité : coupée (proposé) ou adresse privée à vérifier.
 10. Passage éventuel à `restart: unless-stopped`, puis à une passerelle DSIG mutualisée après le 26-12.
+
+## P12-08 — Centre de pilotage IA (lecture seule, 19 décembre 2026)
+
+**Rien n'est activé, ni réglable, depuis cet écran.** Route `GET /api/v1/ai/status` (`backend/app/copilot/router.py`,
+service `backend/app/copilot/ai_status.py`), écran `/pilotage-ia` (`frontend/src/pages/AiCenterPage.tsx`), tests
+`backend/tests/test_ai_status.py`, `AiCenterPage.test.tsx`, `e2e-demo/copilote.spec.ts`.
+
+### Droits
+
+Permission **`supervision.ai.read`** (lecture, non liée à un site) : **DIRECTION** et **TENANT_ADMIN** (portée
+société) seulement. Tous les autres rôles, le compte plateforme et un appel anonyme sont refusés (403 / 401, tests
+dédiés et tests générés de la matrice). **À valider par le propriétaire.**
+
+### Source de l'état
+
+`app.core.ai_gateway.state(settings)` lit, sans appel réseau ni secret :
+
+| Champ | Origine réelle |
+|---|---|
+| `enabled` | `MF_AI_GATEWAY_ENABLED` |
+| `configured` | adresse et clé renseignées (jamais renvoyées) |
+| `breaker_open`, `breaker_open_remaining_s` | coupe-circuit du connecteur (3 échecs, 60 s) |
+| `paused_reason`, `paused_remaining_s` | pause `Retry-After` en cours |
+| `call_in_progress` | appel en cours dans ce processus (un seul à la fois) |
+| `last_outcome` | issue du dernier appel réellement parti de ce processus (ajout P12-08 : `Breaker.record`) |
+| `qualified` | toujours `false` : aucune qualification n'est consignée (P11-04) |
+
+### Statuts (dans cet ordre)
+
+1. passerelle coupée → **DISABLED** ;
+2. coupe-circuit ouvert → **UNAVAILABLE** ; pause `Retry-After` → **BUSY** (429) ou **UNAVAILABLE** (503) ;
+   appel en cours → **BUSY** ;
+3. activée sans aucun échange constaté par ce processus → **NOT_QUALIFIED** (jamais ACTIVE sans preuve) ;
+4. dernier échange : `OK` → **ACTIVE**, `REFUSED` → **BLOCKED** (clé, portée), `BUSY` → **BUSY**, autre →
+   **UNAVAILABLE**.
+
+Fonctionnalités : synthèse de la qualité des données et reformulation du copilote suivent ce statut ; la **question
+en texte libre** est toujours **NOT_QUALIFIED** (non développée, docs/AI_COPILOT.md §6). **Aujourd'hui (passerelle
+coupée) : DISABLED, DISABLED, NOT_QUALIFIED** (test).
+
+### Compteurs
+
+Seul compteur existant dans l'application : **échecs consécutifs du coupe-circuit** (par processus). Nombre d'appels,
+durées, textes écartés, jetons : **« non mesuré »** (valeur `null`, jamais zéro) ; ils ne vivent que dans le journal
+structuré `app.ai_gateway` (P11-04) et le `/metrics` de la passerelle, non raccordés.
+
+### Limites
+
+- État **par processus** de l'API (`MF_API_WORKERS`, 2 par défaut) : deux lectures successives peuvent venir de deux
+  processus différents et différer.
+- État **commun à toutes les sociétés** (passerelle partagée) : la réponse ne contient aucune donnée de société
+  (test : réponse identique pour deux sociétés, aucun identifiant). Elle révèle seulement, à la direction d'une
+  société, l'état du connecteur, qui peut résulter d'appels d'une autre société (ex. coupe-circuit ouvert) ; aucune
+  date d'appel n'est renvoyée. **À valider par le propriétaire.**
+- Un statut ACTIVE ne vaut pas qualification : il dit seulement que le dernier échange de ce processus a abouti.

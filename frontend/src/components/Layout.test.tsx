@@ -259,3 +259,21 @@ it("masque le sélecteur de site sans effet et le garde pour un compte qui lit l
   show();
   expect(screen.getByRole("combobox", { name: "Site" })).toBeTruthy();
 });
+
+it("P12-07/P12-08 : Copilote et Pilotage IA n'apparaissent qu'avec leur permission", () => {
+  const nav = () => screen.getByRole("navigation", { name: "Navigation principale" });
+  account.grants = [{ role_code: "HR", scope_type: "TENANT", site_id: null }];
+  show();
+  expect(within(nav()).queryByRole("link", { name: "Copilote" })).toBeNull();
+  expect(within(nav()).queryByRole("link", { name: "Pilotage IA" })).toBeNull();
+  cleanup();
+  account.grants = [{ role_code: "FINANCE", scope_type: "TENANT", site_id: null }];
+  show();
+  expect(within(nav()).getByRole("link", { name: "Copilote" }).getAttribute("href")).toBe("/copilote");
+  expect(within(nav()).queryByRole("link", { name: "Pilotage IA" })).toBeNull();
+  cleanup();
+  account.grants = [{ role_code: "DIRECTION", scope_type: "TENANT", site_id: null }];
+  show();
+  expect(within(nav()).getByRole("link", { name: "Copilote" })).toBeTruthy();
+  expect(within(nav()).getByRole("link", { name: "Pilotage IA" }).getAttribute("href")).toBe("/pilotage-ia");
+});

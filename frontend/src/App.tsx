@@ -4,9 +4,11 @@ import { useAuth } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
 import { OfflineNotice } from "./components/Connectivity";
 import { AdminIndex, AdminLayout, AuditAdminPage, SitesAdminPage, UsersAdminPage } from "./pages/AdminPages";
+import { AiCenterPage } from "./pages/AiCenterPage";
 import { AssignmentsPage } from "./pages/AssignmentsPage";
 import { CockpitsPage } from "./pages/CockpitsPage";
 import { ControlTowerPage } from "./pages/ControlTowerPage";
+import { CopilotPage } from "./pages/CopilotPage";
 import { DataQualityPage } from "./pages/DataQualityPage";
 import { SiteObjectivesPage } from "./pages/SiteObjectivesPage";
 import { ReportsPage } from "./pages/ReportsPage";
@@ -89,6 +91,8 @@ export function App() {
           <Route path="tour-de-controle" element={<ControlTowerPage />} />
           <Route path="cockpits" element={<CockpitsPage />} />
           <Route path="rapports" element={<ReportsPage />} />
+          <Route path="copilote" element={<CopilotPage />} />
+          <Route path="pilotage-ia" element={<AiCenterPage />} />
           <Route path="vehicules" element={<VehiclesPage />} />
           <Route path="flotte-gps" element={<LiveFleetPage />} />
           <Route path="flotte-gps/zones" element={<GeofencesPage />} />

@@ -2090,6 +2090,14 @@ export const GRANTS = {
       "SITE"
     ]
   },
+  "supervision.ai.read": {
+    "DIRECTION": [
+      "TENANT"
+    ],
+    "TENANT_ADMIN": [
+      "TENANT"
+    ]
+  },
   "supervision.cockpit.read": {
     "AUDITOR": [
       "TENANT"

@@ -99,3 +99,63 @@ class CopilotCatalog(BaseModel):
     questions: list[CopilotQuestion]
     ai: CopilotAi
     computed_by: str
+
+
+# --- Centre de pilotage IA (FINAL99 P12-08), lecture seule ---------------------------------------------
+
+# ACTIVE : passerelle activée et dernier échange de ce processus réussi ; DISABLED : passerelle coupée ;
+# BUSY : pause demandée par la passerelle, appel en cours ou dernier appel saturé ; UNAVAILABLE :
+# coupe-circuit ouvert ou dernier appel en échec ; BLOCKED : dernier appel refusé (clé, portée) ;
+# NOT_QUALIFIED : rien ne prouve que la fonctionnalité marche (aucun échange constaté, ou fonctionnalité
+# non développée).
+AiFeatureStatus = Literal["ACTIVE", "DISABLED", "BUSY", "UNAVAILABLE", "BLOCKED", "NOT_QUALIFIED"]
+AiFeatureCode = Literal["QUALITY_SUMMARY", "COPILOT_EXPLANATION", "COPILOT_FREE_TEXT"]
+AiOutcome = Literal["OK", "BUSY", "REFUSED", "UNAVAILABLE", "INVALID_RESPONSE"]
+
+
+class AiGatewayStatus(BaseModel):
+    status: AiFeatureStatus
+    reason: str
+    enabled: bool
+    # Adresse et clé renseignées (valeurs jamais renvoyées).
+    configured: bool
+    breaker_open: bool
+    breaker_open_remaining_s: int
+    paused_reason: Literal["BUSY", "UNAVAILABLE"] | None
+    paused_remaining_s: int
+    call_in_progress: bool
+    last_outcome: AiOutcome | None
+    # Aucune qualification n'est consignée (docs/AI_GATEWAY.md, P11-04) : toujours faux tant qu'elle ne
+    # l'est pas.
+    qualified: bool
+
+
+class AiFeature(BaseModel):
+    code: AiFeatureCode
+    title: str
+    description: str
+    status: AiFeatureStatus
+    reason: str
+    # Ce que l'écran affiche sans IA (le texte calculé fait toujours foi).
+    fallback: str
+    permission: str
+    route: str | None
+    link: str | None
+
+
+class AiMeasure(BaseModel):
+    code: str
+    title: str
+    # None et measured=false : aucun compteur n'existe dans l'application (jamais un zéro inventé).
+    value: int | None
+    measured: bool
+    source: str
+    scope: str
+
+
+class AiStatusOut(BaseModel):
+    generated_at: AwareDatetime
+    gateway: AiGatewayStatus
+    features: list[AiFeature]
+    measures: list[AiMeasure]
+    limits: list[str]

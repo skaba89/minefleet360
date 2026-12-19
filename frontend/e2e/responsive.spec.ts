@@ -16,10 +16,10 @@ const VIEWPORTS = [
 const ROUTES: Record<string, string[]> = {
   OPS_MANAGER: ["/", "/vehicules", "/flotte-gps", "/flotte-gps/zones", "/conducteurs", "/affectations", "/missions",
     "/atelier", "/atelier/fiabilite", "/maintenance", "/carburant", "/pieces", "/pneus", "/hse", "/hse/inspections",
-    "/couts", "/pesees", "/indicateurs", "/mon-compte/securite"],
+    "/couts", "/pesees", "/indicateurs", "/copilote", "/mon-compte/securite"],
   HSE: ["/hse", "/hse/inspections", "/hse/checklists"],
   TENANT_ADMIN: ["/administration/sites", "/administration/utilisateurs", "/administration/journal",
-    "/administration/lieux-matieres", "/administration/documents-exiges", "/juridique"],
+    "/administration/lieux-matieres", "/administration/documents-exiges", "/juridique", "/pilotage-ia"],
   FINANCE: ["/couts"],
 };
 
