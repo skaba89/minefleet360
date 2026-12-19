@@ -172,3 +172,82 @@ d'ETA, d'arrivée ou de durée n'est exposé par le contrat du trajet.
   antérieurs) : à trancher — conserver l'animation signalée ou passer en déplacement par sauts de mesure en mesure.
 - Seuil `LONG_STOP` (60 min) et liste des zones « d'exploitation » à qualifier par l'exploitation.
 - Écarts de parcours : voir les prérequis ci-dessus.
+
+## P12-14 — GPS et cartographie Enterprise : audit de l'existant et compléments
+
+Lot FINAL99 P12-14, **sans migration, sans nouvelle route, sans changement du contrat OpenAPI** (vérifié :
+export OpenAPI identique avant / après). Le présent document reste la référence GPS « avancé » ; aucun document
+parallèle n'est créé.
+
+### Audit (état au 2026-12-19, `main` 8eacc201)
+
+| Capacité | État | Où (preuve dans le dépôt) | Limite constatée |
+|---|---|---|---|
+| Positions temps réel | **Existant** | `gps_live_router.py`, `gps_stream_router.py` (SSE + LISTEN/NOTIFY), `LiveFleetPage`, `FleetMap` ; `docs/GPS_LIVE_MAP.md`, `docs/GPS_SSE_LISTEN_NOTIFY.md` | capacité 1 000 engins non prouvée (`docs/GPS_SSE_CAPACITY.md`) |
+| Historique | **Existant** | `GET /vehicles/{id}/gps/track` (24 h max, 5 000 points, finalité + audit) | fenêtre glissante, pas de rapport journalier par site |
+| Relecture (TrackReplay) | **Existant** | `TrackReplay.tsx`, `lib/replay.ts` | glissement visuel interpolé signalé (décision ouverte, voir P9-15) |
+| Géofencing | **Existant** | CRUD `/geofences`, entrées/sorties (`transitions`, `/gps/geofence-events`), `GeofenceDrawMap`, `GeofenceOverviewMap` | événements calculés à la demande, non historisés |
+| Alerte d'immobilisation en zone | **Partiel** | `gps_zone_dwell.py` (fonction pure), colonne `dwell_threshold_minutes` (0077, désactivée) | aucune alerte produite (`docs/GPS_ZONE_DWELL_P*.md`) |
+| Trajets | **Partiel** | trajet = positions retenues d'une fenêtre, distance, trous, arrêts | pas de découpage en voyages (départ / arrivée) ni de lien mission → itinéraire attendu |
+| Arrêts | **Existant** | `stop_runs`, `classified_stops` (zones d'ancrage, motifs d'atypie) | seuils = valeurs de travail (ci-dessous) |
+| Temps d'attente | **Existant** | `zone_times[].stopped_minutes` | idem |
+| Temps par zone | **Existant** | `zone_times[]` (mesuré / non mesuré / minoré par la période) | passage entre deux mesures hors zone non vu (par construction) |
+| Positions obsolètes | **Existant** | `signal` FRESH / STALE / LOST / NONE, `gpsSignalState`, alerte `SIGNAL_LOST` | — |
+| Qualité du signal | **Existant** | `points[].quality`, `clock_skew_suspect`, quarantaine des horodatages futurs | — |
+| Anomalies | **Partiel** | `SIGNAL_LOST`, `OVERSPEED`, arrêts atypiques, sauts incohérents écartés | trajets inhabituels / écarts de parcours absents (pas de référence de parcours, voir P9-15) |
+| Regroupement de marqueurs | **Existant** | `lib/markerLayout.ts` (écartement, regroupement, cible 24 px) | — |
+| Reconnexion | **Existant** | `lib/gpsRetry.ts` (repli exponentiel borné à 30 s), repli en polling 15 s ; `docs/GPS_WEAK_NETWORK_RECONNECT.md` | — |
+| Consommation réseau | **Partiel** | SSE au lieu de polling, polling de secours borné, tuiles PMTiles locales | aucune mesure d'octets par engin et par heure sur réseau réel |
+| Cartes claires / sombres | **Existant** | `lib/basemap.ts` (`MapTheme`, contraste vérifié par `basemap.test.ts`) | — |
+| Distance géodésique (calculée) | **Existant** | `haversine_m` (sphère 6 371 km) ; « vol d'oiseau » des suggestions de dispatch | — |
+| Distance mesurée par GPS | **Existant, libellé précisé (P12-14)** | `distance_km` = somme des distances géodésiques entre positions retenues successives, trous exclus | minorant du parcours réel |
+| Distance routière | **Absent (volontaire)** | aucune source cartographique de pistes **en vigueur** (révisions de pistes = preuve d'étude) | non inventée : affichée « non disponible » |
+| Estimation (ETA) | **Absent (volontaire)** | règle `app.dispatch.smart_eta` | jamais dérivée d'une distance ou d'une vitesse |
+
+### Compléments livrés
+
+1. **Seuils explicites** (`TrackThresholds`, `WORKING_THRESHOLDS` dans `gps_history.py`) : trou de réception,
+   rayon et durée d'arrêt, arrêt long, précision maximale, vitesse implicite maximale. Les fonctions pures
+   (`classify`, `usable`, `distance_km`, `gaps`, `stop_runs`, `stops`, `stop_reasons`, `classified_stops`,
+   `zone_times`) reçoivent ces seuils en paramètre ; la route utilise les valeurs par défaut, **inchangées** :
+
+   | Seuil | Valeur de travail | Statut |
+   |---|---|---|
+   | `gap` (trou de réception) | 10 min | **valeur de travail NON QUALIFIÉE** |
+   | `stop_radius_m` (rayon d'arrêt) | 50 m | **valeur de travail NON QUALIFIÉE** |
+   | `stop_min` (durée minimale d'arrêt) | 15 min | **valeur de travail NON QUALIFIÉE** |
+   | `atypical_stop_min` (`LONG_STOP`) | 60 min | **valeur de travail NON QUALIFIÉE** (P9-15) |
+   | `max_accuracy_m` (précision maximale) | 100 m | **valeur de travail NON QUALIFIÉE** |
+   | `max_speed_kmh` (saut incohérent) | 150 km/h | **valeur de travail NON QUALIFIÉE** |
+
+   L'arrêt est détecté **sans vitesse instantanée** (souvent absente) : uniquement par le rayon autour de la
+   mesure d'ancrage et la durée. Aucun réglage par site ou par société n'est exposé : ce serait un contrat et un
+   stockage nouveaux, à décider (voir ci-dessous).
+2. **Distances distinguées à l'écran** (fiche engin, « Historique de trajet ») : « Distance mesurée par GPS »
+   avec sa définition (somme géodésique, trous exclus, minorant), « Distance routière : non disponible », et
+   aucune heure d'arrivée estimée.
+3. **Bords non mesurés des arrêts** (`lib/trackStops.ts`, sans appel serveur supplémentaire) : un arrêt qui
+   commence à la première position retenue, se termine à la dernière, ou s'achève sur une interruption de
+   réception est affiché « durée minorée » avec le motif (début / fin non mesuré). Les positions écartées par le
+   serveur ne comptent pas comme première ou dernière position.
+4. **Tests de bord** : position en quarantaine exclue du trajet ; arrêt et temps de zone traversant minuit
+   **heure du site** (fuseau UTC+05:30 de test) d'un seul tenant, instants UTC inchangés ; trou de réception qui
+   coupe l'arrêt et reste « non mesuré » ; site hors portée, autre société et identifiant d'engin d'une autre
+   société (IDOR) → 404 ; flux de zone d'une autre société indiscernable d'un identifiant inexistant.
+
+### Vérifications P12-14
+
+- `tests_unit/test_gps_track_thresholds.py` : valeurs de travail inchangées et figées, chaque seuil est un
+  paramètre (durée, rayon, trou, précision, arrêt long, trou de temps de zone), arrêt à travers minuit, trou qui
+  coupe l'arrêt, points écartés hors calcul, distance = somme géodésique sans champ routier ni ETA.
+- `tests/test_gps_track_edges.py` (PostGIS, RLS) : quarantaine, minuit du site, trou de réception, portée et IDOR.
+- Vitest : `lib/trackStops.test.ts` (bords, positions écartées, trou, minuit, formats ISO), `GpsHistory.test.tsx`
+  (libellés de distance, arrêt à travers minuit heure du site avec bords non mesurés).
+
+### Décisions à prendre (propriétaire, exploitation)
+
+- Qualifier sur trajets terrain les six valeurs de travail ci-dessus ; décider si elles doivent devenir
+  paramétrables par site (stockage, audit et contrat nouveaux : lot distinct, migration attribuée).
+- Découpage en voyages (départ / arrivée entre deux arrêts) et rapport journalier **par journée du site** :
+  nécessitent un contrat de réponse ou une route nouvelle (sérialisation par le coordinateur).
+- Distance routière : seulement après activation d'un réseau de pistes **en vigueur** par site (voir P9-15).

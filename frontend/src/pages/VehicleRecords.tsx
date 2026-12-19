@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { ApiError, call, read, type Schemas } from "../api/client";
+import { call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { Badge, DataState, ErrorMessage } from "../components/common";
 import { ActionForm, Options } from "../components/forms";
@@ -17,6 +17,7 @@ import {
 } from "../lib/labels";
 import { useConnectivity } from "../lib/connectivity";
 import { accountOf, queueMeterReading } from "../lib/hseOfflineSync";
+import { submitMeterReading } from "../lib/offlineFieldSubmit";
 import { can } from "../lib/permissions";
 import { formatDate, formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
@@ -193,23 +194,11 @@ function ReadingForm({
           onQueued();
           return;
         }
-        // Clé d'idempotence dès l'envoi direct : si la réponse se perd, le relevé part dans la file avec la
-        // même clé et son rejeu renvoie celui déjà créé (aucun doublon).
-        const operationId = crypto.randomUUID();
-        try {
-          await call("post", "/vehicles/{vehicle_id}/meter-readings", {
-            path: { vehicle_id: vehicleId },
-            body,
-            idempotencyKey: operationId,
-          });
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 0) {
-            await queueMeterReading(account, siteId, vehicleId, body, summary, new Date().toISOString(), operationId);
-            onQueued();
-            return;
-          }
-          throw error;
-        }
+        // P12-04 : le relevé est écrit sur l'appareil AVANT l'envoi (même clé d'idempotence, même file). Réponse
+        // perdue, application suspendue ou session à renouveler : il reste en attente et repart sans doublon.
+        // Un refus du serveur (validation, droit, conflit) remonte au formulaire encore ouvert.
+        const result = await submitMeterReading(account, siteId, vehicleId, body, summary);
+        if (result.kind === "queued") onQueued();
       }}
     >
       <label>

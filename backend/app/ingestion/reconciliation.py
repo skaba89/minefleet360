@@ -83,7 +83,8 @@ class FieldGapRow:
     day: date
     gap: str
     target_table: str
-    target_id: uuid.UUID
+    # NULL pour une note d'atelier dont l'événement ne peut être désigné depuis la clé (0120).
+    target_id: uuid.UUID | None
     site_id: uuid.UUID | None
 
     def as_json(self) -> dict[str, object]:
@@ -92,7 +93,7 @@ class FieldGapRow:
             "day": self.day.isoformat(),
             "gap": self.gap,
             "target_table": self.target_table,
-            "target_id": str(self.target_id),
+            "target_id": str(self.target_id) if self.target_id else None,
             "site_id": str(self.site_id) if self.site_id else None,
         }
 
