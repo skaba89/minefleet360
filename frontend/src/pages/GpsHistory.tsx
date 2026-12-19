@@ -11,6 +11,7 @@ import { GeofenceOverviewMap } from "../components/GeofenceOverviewMap";
 import { label } from "../lib/labels";
 import { can } from "../lib/permissions";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
+import { STOP_EDGE_TEXT, stopEdges } from "../lib/trackStops";
 import { useSites } from "../site/SiteContext";
 
 type Track = Schemas["TrackOut"];
@@ -52,6 +53,7 @@ export function VehicleTrackPanel({ vehicleId, siteId }: { vehicleId: string; si
     to: utcToZonedInput(now, tz),
   });
   const [track, setTrack] = useState<Track | null>(null);
+  const edges = track ? stopEdges(track.points, track.gaps, track.stops) : [];
   if (!can(me.grants, "fleet.gps.history", siteId)) return null;
   return (
     <section aria-label="Historique de trajet">
@@ -98,7 +100,15 @@ export function VehicleTrackPanel({ vehicleId, siteId }: { vehicleId: string; si
           </p>
           <ul>
             <li>{track.points.length} position(s){track.truncated ? " (limite de 5 000 atteinte : réduire la période)" : ""}</li>
-            <li>Distance mesurée : {track.distance_km.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} km</li>
+            <li>
+              Distance mesurée par GPS : {track.distance_km.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} km
+              <span className="muted small">
+                {" "}
+                (somme des distances géodésiques entre positions retenues successives, interruptions de plus de 10 min exclues :
+                minorant du parcours réel)
+              </span>
+            </li>
+            <li>Distance routière : non disponible (aucune source cartographique des pistes) ; aucune heure d'arrivée estimée.</li>
             <li>{track.ignored_points} position(s) écartée(s) (imprécision supérieure à 100 m ou saut incohérent)</li>
             <li>{track.late_points} position(s) reçue(s) en retard</li>
             {(track.clock_suspect_points ?? 0) > 0 && (
@@ -119,14 +129,17 @@ export function VehicleTrackPanel({ vehicleId, siteId }: { vehicleId: string; si
               ))}
             </ul>
           )}
-          <h3>Immobilisations (≥ 15 min)</h3>
+          <h3>Immobilisations (≥ 15 min dans un rayon de 50 m)</h3>
+          <p className="muted small">Seuils de détection : valeurs de travail, non qualifiées par l'exploitation.</p>
           {track.stops.length === 0 ? (
             <p className="muted">Aucune.</p>
           ) : (
             <ul>
-              {track.stops.map((s) => (
+              {track.stops.map((s, i) => (
                 <li key={s.start}>
-                  {formatDateTime(s.start, tz)} → {formatDateTime(s.end, tz)} ({s.minutes} min)
+                  {formatDateTime(s.start, tz)} → {formatDateTime(s.end, tz)} ({s.minutes} min
+                  {edges[i]!.length > 0 ? ", durée minorée" : ""})
+                  {edges[i]!.length > 0 && <span className="muted"> · {edges[i]!.map((e) => STOP_EDGE_TEXT[e]).join(" ; ")}</span>}
                   {s.atypical && (
                     <>
                       {" "}
