@@ -310,7 +310,7 @@ App.tsx, Layout.tsx → P12-07/08 ; authz + schema.d.ts → P12-07/08 puis P12-1
 
 | Lot | Priorité | Statut | Branche / PR | Dépend de | Preuve / reste |
 |---|---|---|---|---|---|
-| P12-01 Présentation | P0 | EN ANALYSE | — | candidat gelé | répétitions 20-12 et 21-12 non encore faites ; `minefleet demo verify` 41/41 attendu après installation du 21-12 |
+| P12-01 Présentation | P0 | EN TEST | — | candidat gelé | **`minefleet demo verify` 41/41 sur le candidat `0c144291`** (19-12 07:25 UTC, base jetable, `demo seed --profile small --seed 42` à la date du jour, procédure de `recharger.sh`) ; à refaire sur l'instance après l'installation du 21-12 ; répétitions 20-12 et 21-12 non encore faites. Piège relevé : un ancrage futur (`--anchor` > aujourd'hui) fait échouer le contrôle GPS (`END_BEFORE_START`) — ne pas l'utiliser |
 | P12-02 Hors ligne iPhone | P0 | BLOQUÉ (terrain) | — | appareil du propriétaire | correctifs #1074/#1076 en recette `11fff2b4` ; protocole en 9 étapes à exécuter ; NON QUALIFIÉ TERRAIN |
 | P12-03 Hors ligne Android | P0 | BLOQUÉ (terrain) | — | 2 appareils physiques | émulation CI seulement |
 | P12-04 Généralisation hors ligne | P0 | EN DÉVELOPPEMENT | `feature/final99-p12-04-offline-generalisation` | P12-02/03 pour la qualification | écriture préalable étendue aux saisies éligibles |
