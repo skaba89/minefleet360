@@ -27,17 +27,16 @@ et n'écarte rien ; l'API l'indique dans sa réponse (`short_cycle_threshold_sec
 Sécurité identique aux vues de 0116 : `security_invoker = true`, filtre `tenant_id = app.current_tenant_id()`
 (aucune ligne sans contexte société), `mf_app` en SELECT seulement, rien pour PUBLIC. Aucune matérialisation.
 
-DÉVELOPPEMENT : `down_revision = "0119"` en attendant la fusion de P12-11 (0120) ; à rebrancher sur "0120"
-avant fusion (une seule tête Alembic).
+Rebranchée sur 0120 (P12-11) après sa fusion : une seule tête Alembic.
 
 Revision ID: 0121
-Revises: 0119
+Revises: 0120
 """
 
 from app.core.migration_tools import run_sql
 
 revision = "0121"
-down_revision = "0119"
+down_revision = "0120"
 branch_labels = None
 depends_on = None
 

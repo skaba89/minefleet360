@@ -987,15 +987,14 @@ périmètre.
 | Fait production | Par (site, jour, matière) : nombre de rotations et somme exacte des cycles = `mart_site_production_day` ; une rotation avec deux pesées (original annulé et correctif) compte une fois. |
 | Minuit | Site à UTC+1 : déchargement à 23:59:59 local → jour J, à 00:00:00 local (encore J en UTC) → J+1 ; J et J+1 lus ensemble = union sans trou ni doublon ; écran des cycles sur les minuits **locaux** = fait (2, puis 3) ; sur les minuits UTC, la rotation de 00:00 locale change de jour (1 : écart attendu, à ne pas « corriger »). |
 | Sécurité et API | Vue ordinaire `security_invoker`, lecture seule, rien sans contexte ; autre société : aucune ligne, et site, engin, matière de A → 404 en lecture et en export ; rôle limité à S2 : aucune ligne, S1 ou l'engin → 404 ; RH et administrateur société → 403 ; bornes → 422 ; pagination ; CSV (en-tête, aucun UUID ni compte, instants en `Z`, somme des cycles) ; journal d'audit. |
-| Migration | Aller-retour `0121` ↔ révision précédente (lue dans le script, donc valable après rebranchement sur `0120`) ; les vues de 0116 restent en place. |
+| Migration | Aller-retour `0121` ↔ `0120` (révision précédente lue dans le script) ; les vues de 0116 restent en place. |
 
 **Limites** : comme la production, le filtre de jour n'est pas poussé vers les index (le jour dépend du fuseau
 de chaque site) : chaque lecture parcourt toutes les rotations terminées de la société ; **NON MESURÉ** sur ce
 fait (seule la mesure de §10.5 sur la production, même parcours, sert de repère : 365 jours de 146 000 rotations
 lus en 667 à 738 ms). Site et trajet sont ceux de la mission (pas d'historique de lieu). Aucun écran.
 
-**Rebranchement Alembic** : développée avec `down_revision = "0119"` ; à rebrancher sur `0120` (P12-11) avant
-fusion pour garder une seule tête.
+**Alembic** : `0121` révise `0120` (P12-11) ; une seule tête.
 
 ## 11. Saisies terrain rejouées dans le journal d'ingestion (P11-09)
 
