@@ -1,7 +1,8 @@
 """API analytique des data marts (FINAL99 P11-11) : contrat de lecture (DATA_ENGINEERING_ARCHITECTURE §10.8).
 
-Les lignes sont celles des vues de la migration 0116, champ pour champ (sans `tenant_id`), plus les seuls
-libellés de dimension utiles à la lecture (code de site, numéro de parc, code de matière). Aucune personne.
+Les lignes sont celles des vues des migrations 0116 et 0121 (fait rotations, P12-12), champ pour champ (sans
+`tenant_id`), plus les seuls libellés de dimension utiles à la lecture (codes de site, de lieu et de matière,
+numéro de parc). Aucune personne.
 """
 
 import uuid
@@ -11,7 +12,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel
 
-Fact = Literal["production", "fuel", "maintenance", "availability"]
+Fact = Literal["production", "fuel", "maintenance", "availability", "rotations"]
 
 
 class MartFreshness(BaseModel):
@@ -125,3 +126,36 @@ class MaintenancePage(MartPageBase):
 
 class AvailabilityPage(MartPageBase):
     items: list[AvailabilityRow]
+
+
+class RotationRow(BaseModel):
+    """Une rotation terminée (vue `mart_rotation`, 0121) ; durées en secondes exactes."""
+
+    day: date
+    site_id: uuid.UUID
+    site_code: str
+    rotation_id: uuid.UUID
+    mission_id: uuid.UUID
+    sequence: int
+    unloaded_at: AwareDatetime
+    origin_location_id: uuid.UUID
+    origin_code: str | None
+    destination_location_id: uuid.UUID
+    destination_code: str | None
+    material_id: uuid.UUID
+    material_code: str | None
+    vehicle_id: uuid.UUID
+    fleet_number: str | None
+    cycle_seconds: Decimal
+    # Bornes garanties par la base pour une rotation terminée (ck_rotation_order) : jamais absentes.
+    loading_seconds: Decimal
+    haul_seconds: Decimal
+    unloading_seconds: Decimal
+    rule_version: str
+
+
+class RotationPage(MartPageBase):
+    # Seuil des cycles trop courts appliqué par `/dispatch-indicators/cycles` (réglage `rotation_min_cycle`,
+    # plancher 1 s) : la vue n'écarte rien, le lecteur compare `cycle_seconds` à ce seuil.
+    short_cycle_threshold_seconds: Decimal
+    items: list[RotationRow]

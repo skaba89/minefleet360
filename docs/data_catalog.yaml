@@ -479,3 +479,7 @@ views:
     domain: atelier
     purpose: fait maintenance par engin et jour local de clôture d'OT (correctifs, main-d'œuvre, pièces)
     business: [parts_currency, rule_version]
+  mart_rotation:
+    domain: dispatch
+    purpose: fait rotations, une ligne par rotation terminée (jour local de déchargement, trajet, engin, durées des étapes ; aucune personne)
+    business: [rule_version]

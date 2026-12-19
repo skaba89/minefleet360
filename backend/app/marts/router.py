@@ -2,8 +2,8 @@
 
 Une route par fait, parce qu'une route porte une seule permission. La lecture reprend la permission de
 l'écran source (production → `dispatch.indicators.read`, carburant → `fuel.stock.read`, maintenance et
-disponibilité → `maintenance.reliability.read`) ; l'export, une permission `analytics.*.export` aux rôles
-identiques (vérifié par test).
+disponibilité → `maintenance.reliability.read`, rotations → `dispatch.indicators.read`) ; l'export, une
+permission `analytics.*.export` aux rôles identiques (vérifié par test).
 """
 
 import uuid
@@ -16,7 +16,7 @@ from app.authz.dependencies import Authorized, Require
 from app.authz.routing import SecuredRoute
 from app.core.http import Pagination
 from app.marts import service
-from app.marts.schemas import AvailabilityPage, FuelPage, MaintenancePage, ProductionPage
+from app.marts.schemas import AvailabilityPage, FuelPage, MaintenancePage, ProductionPage, RotationPage
 
 router = APIRouter(tags=["analytique"], route_class=SecuredRoute)
 
@@ -35,6 +35,9 @@ FuelRead = Annotated[Authorized, Depends(Require("fuel.stock.read"))]
 FuelExport = Annotated[Authorized, Depends(Require("analytics.fuel.export"))]
 MaintenanceRead = Annotated[Authorized, Depends(Require("maintenance.reliability.read"))]
 MaintenanceExport = Annotated[Authorized, Depends(Require("analytics.maintenance.export"))]
+# P12-12 : même lecture que l'écran des temps de rotation (`/dispatch-indicators/cycles`).
+RotationsRead = Annotated[Authorized, Depends(Require("dispatch.indicators.read"))]
+RotationsExport = Annotated[Authorized, Depends(Require("analytics.rotations.export"))]
 
 
 def _csv(auth: Authorized, fact: str, q: service.Query) -> Response:
@@ -149,3 +152,31 @@ def export_availability(
 ) -> Response:
     """Même contenu que la lecture, sans identifiant technique ; export journalisé et borné."""
     return _csv(auth, "availability", service.Query(period_from, period_to, site_id, vehicle_id, None))
+
+
+@router.get("/analytics/rotations", response_model=RotationPage)
+def read_rotations(
+    auth: RotationsRead,
+    page: Pagination,
+    period_from: From,
+    period_to: To,
+    site_id: SiteId = None,
+    vehicle_id: VehicleId = None,
+    material_id: MaterialId = None,
+) -> dict[str, object]:
+    """Une ligne par rotation terminée, jour local du déchargement (vue `mart_rotation`, migration 0121)."""
+    q = service.Query(period_from, period_to, site_id, vehicle_id, material_id)
+    return service.read(auth, "rotations", q, page)
+
+
+@router.get("/analytics/rotations/export", response_class=Response, responses=CSV)
+def export_rotations(
+    auth: RotationsExport,
+    period_from: From,
+    period_to: To,
+    site_id: SiteId = None,
+    vehicle_id: VehicleId = None,
+    material_id: MaterialId = None,
+) -> Response:
+    """Même contenu que la lecture, sans identifiant technique ni personne ; export journalisé et borné."""
+    return _csv(auth, "rotations", service.Query(period_from, period_to, site_id, vehicle_id, material_id))

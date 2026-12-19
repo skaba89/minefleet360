@@ -742,6 +742,7 @@ technique). Aucune dimension contrat n'est donc créée.
 | `mart_vehicle_fuel_day` | vue | `(tenant_id, vehicle_id, site_id, day)` | `fuel_issue`, `fuel_issue_decision` |
 | `mart_vehicle_maintenance_day` | vue | `(tenant_id, vehicle_id, day)` | `work_order`, `work_order_labour`, `spare_part_movement` |
 | `app.mart_vehicle_availability_day(from, to)` | fonction | `(tenant_id, vehicle_id, day)` | `work_order`, `mart_dim_vehicle` |
+| `mart_rotation` (0121, P12-12, §10.9) | vue | `(tenant_id, rotation_id)` : une ligne par rotation terminée | `rotation`, `mission`, `mart_dim_site` |
 
 - **Sécurité** : vues `WITH (security_invoker = true)` : la RLS forcée des tables lues s'applique au rôle qui lit
   la vue, jamais au propriétaire ; filtre explicite `tenant_id = app.current_tenant_id()` en plus, donc **aucune
@@ -864,7 +865,8 @@ lit la vue (ou la fonction) telle quelle, ajoute les seuls libellés des dimensi
 | `GET /analytics/fuel` | `fuel.stock.read` (écran source) | `from`, `to`, `site_id`, `vehicle_id`, pagination | `GET /fuel/dashboard` |
 | `GET /analytics/maintenance` | `maintenance.reliability.read` (écran source) | idem | `GET /maintenance/reliability` |
 | `GET /analytics/availability` | `maintenance.reliability.read` (écran source) | idem | `GET /maintenance/reliability` |
-| `GET /analytics/{fait}/export` | `analytics.production.export`, `analytics.fuel.export`, `analytics.maintenance.export` (maintenance et disponibilité) | mêmes filtres, sans pagination | — |
+| `GET /analytics/rotations` (P12-12, §10.9) | `dispatch.indicators.read` (écran source) | `from`, `to`, `site_id`, `vehicle_id`, `material_id`, pagination | `GET /dispatch-indicators/cycles` |
+| `GET /analytics/{fait}/export` | `analytics.production.export`, `analytics.fuel.export`, `analytics.maintenance.export` (maintenance et disponibilité), `analytics.rotations.export` | mêmes filtres, sans pagination | — |
 
 - **Permissions** : la lecture reprend la permission de l'écran source (mêmes données agrégées, donc aucun rôle
   nouveau). L'export, action distincte et journalisée, a une permission par domaine dont les rôles et portées sont
@@ -897,9 +899,10 @@ lit la vue (ou la fonction) telle quelle, ajoute les seuls libellés des dimensi
 - Rotations et performance opérationnelle : déjà couvertes par `mart_site_production_day` (`rotations_completed`,
   `cycle_seconds_total` → temps de cycle moyen, réconcilié avec `/dispatch-indicators`). Ce que l'écran calcule en
   plus — missions terminées (date d'événement `COMPLETED`), cycles trop courts (`rotation_min_cycle`, réglage
-  applicatif), rotations par engin — exigerait une **nouvelle vue, donc une migration** : non faite dans ce lot
-  (numéro à attribuer par le coordinateur). Les statistiques de `/dispatch-indicators/cycles` (dispersion,
-  rotations inhabituelles) ne sont pas additives par jour.
+  applicatif), rotations par engin — exigeait une **nouvelle vue, donc une migration** : faite depuis par P12-12
+  (`mart_rotation`, migration 0121, §10.9), au grain de la rotation parce que les statistiques de
+  `/dispatch-indicators/cycles` (dispersion, rotations inhabituelles) ne sont pas additives par jour. Les missions
+  terminées restent hors fait.
 - Coûts, contrats, rentabilité : **aucun fait** tant que la méthode de répartition n'est pas approuvée (§10.1,
   §10.7 point 1).
 - HSE et qualité : aucun indicateur validé à réconcilier (pas de taux de fréquence sans heures travaillées
@@ -927,6 +930,67 @@ pagination (pages successives = lecture complète, page au-delà : vide et total
 UUID, somme des litres, journal d'audit) ; troncature de l'export. Les tests générés de `tests/test_authz_matrix.py`
 couvrent aussi les huit routes (refus par rôle, lecture autorisée par rôle et portée, absence de fuite entre
 sociétés et entre sites).
+
+### 10.9 Fait des rotations (P12-12, migration 0121)
+
+**Objet** : vue `mart_rotation`, `security_invoker`, filtre `tenant_id = app.current_tenant_id()`, `mf_app` en
+lecture seule, rien pour `PUBLIC`, **aucune matérialisation** (aucune mesure ne la justifie, §10.5 et §10.8).
+`rule_version = mart-rotation-1`.
+
+**Grain : la rotation terminée** (clé `(tenant_id, rotation_id)`), et non jour × site × trajet × engin. La
+référence, `dispatch.cycle_statistics` (`GET /dispatch-indicators/cycles`), calcule par trajet et sur une
+période la médiane, les quartiles et les rotations inhabituelles : statistiques **non additives** (la médiane de
+deux jours n'est pas la moyenne des médianes journalières). Seul le grain de la rotation les retrouve exactement ;
+tout agrégat (jour, trajet, engin, matière) s'en déduit par simple somme, sans double compte possible (une ligne
+= une rotation ; la vue ne joint pas les pesées, qui peuvent être plusieurs par rotation : original annulé et
+correctif). Volume : une ligne par rotation ; l'export reste borné à 50 000 lignes (`X-Export-Truncated`).
+
+**Règles** (reprises de `cycle_statistics` et `weighing.indicators`, aucune seconde définition) :
+
+| Colonne | Règle |
+|---|---|
+| périmètre | rotations `status = 'COMPLETED'` ; rotations ouvertes ou abandonnées absentes, comme dans les écrans |
+| `site_id`, `origin_location_id`, `destination_location_id`, `material_id` | ceux **de la mission** (trajet = origine, destination) |
+| `vehicle_id` | engin de la rotation ; **aucune personne** (ni conducteur ni répartiteur) |
+| `day` | jour **local** de `unloaded_at`, fuseau du site sinon de la société (`mart_dim_site`) |
+| `unloaded_at` | instant UTC du déchargement (pour réaligner une fenêtre d'écran) |
+| `cycle_seconds` | `unloaded_at − loading_started_at`, secondes **exactes** (`numeric`, sans arrondi ; l'écran arrondit à l'affichage) |
+| `loading_seconds`, `haul_seconds`, `unloading_seconds` | étapes de `cycle_statistics` (chargement, trajet en charge, vidage) ; bornes garanties non nulles pour une rotation terminée par `ck_rotation_order` et `ck_rotation_completed`, donc jamais absentes ni remplacées par zéro |
+
+**Cycles trop courts** : le seuil (`rotation_min_cycle`, 5 min par défaut, plancher 1 s dans
+`cycle_statistics`) est un **réglage applicatif** que la base ne connaît pas : la vue n'écarte rien, et la
+réponse de l'API porte `short_cycle_threshold_seconds` (même expression que l'écran des cycles). L'écran
+dispatch (`short_cycles`) compare au réglage sans plancher : identique tant que le réglage est ≥ 1 s.
+
+**API** : `GET /api/v1/analytics/rotations` (permission de l'écran source `dispatch.indicators.read`) et
+`GET /api/v1/analytics/rotations/export` (nouvelle permission `analytics.rotations.export`, rôles et portées
+**identiques**, ancre `*weighing_readers`, journal `analytics.mart.export`). Filtres `from`, `to` (jours locaux,
+366 jours au plus), `site_id`, `vehicle_id`, `material_id`, pagination ; mêmes garde-fous que les quatre autres
+faits (§10.8) : hors périmètre ou autre société → 404, permission absente → 403, bornes → 422. Lignes de la vue
+plus les codes de site, de lieux (`origin_code`, `destination_code`), de matière et le numéro de parc. Export CSV
+(« ; », BOM, formules neutralisées) : `day`, `site_code`, `unloaded_at` (UTC, `Z`), `sequence`, codes de lieux,
+`fleet_number`, `material_code`, durées, `rule_version` ; **sans identifiant technique** (ni rotation, ni
+mission, ni engin, ni site en UUID) ni personne. `freshness.last_source_at` = dernier déchargement terminé du
+périmètre.
+
+**Réconciliation** (`backend/tests/test_mart_rotation.py`, exécutés localement : 5 réussis) :
+
+| Test | Égalité vérifiée sur jeu fictif |
+|---|---|
+| Écran des cycles | Par trajet : nombre de rotations retenues, médiane, quartiles, rotations inhabituelles (recalculés depuis les lignes avec `percentile_cont`, `IQR_FACTOR`, `MEDIAN_FACTOR`, `MINIMUM_ROTATIONS` du module) = `/dispatch-indicators/cycles` ; cycles écartés (2) = `excluded_short` ; la rotation inhabituelle de l'écran = la ligne du fait, étapes comprises. Jeu : 13 rotations dont 2 trop courtes et une à 240 min, 12 rotations sur un autre site, une autre société. |
+| Écran dispatch | Par (site, matière) : rotations, temps de cycle moyen, cycles courts = `/dispatch-indicators`. |
+| Fait production | Par (site, jour, matière) : nombre de rotations et somme exacte des cycles = `mart_site_production_day` ; une rotation avec deux pesées (original annulé et correctif) compte une fois. |
+| Minuit | Site à UTC+1 : déchargement à 23:59:59 local → jour J, à 00:00:00 local (encore J en UTC) → J+1 ; J et J+1 lus ensemble = union sans trou ni doublon ; écran des cycles sur les minuits **locaux** = fait (2, puis 3) ; sur les minuits UTC, la rotation de 00:00 locale change de jour (1 : écart attendu, à ne pas « corriger »). |
+| Sécurité et API | Vue ordinaire `security_invoker`, lecture seule, rien sans contexte ; autre société : aucune ligne, et site, engin, matière de A → 404 en lecture et en export ; rôle limité à S2 : aucune ligne, S1 ou l'engin → 404 ; RH et administrateur société → 403 ; bornes → 422 ; pagination ; CSV (en-tête, aucun UUID ni compte, instants en `Z`, somme des cycles) ; journal d'audit. |
+| Migration | Aller-retour `0121` ↔ révision précédente (lue dans le script, donc valable après rebranchement sur `0120`) ; les vues de 0116 restent en place. |
+
+**Limites** : comme la production, le filtre de jour n'est pas poussé vers les index (le jour dépend du fuseau
+de chaque site) : chaque lecture parcourt toutes les rotations terminées de la société ; **NON MESURÉ** sur ce
+fait (seule la mesure de §10.5 sur la production, même parcours, sert de repère : 365 jours de 146 000 rotations
+lus en 667 à 738 ms). Site et trajet sont ceux de la mission (pas d'historique de lieu). Aucun écran.
+
+**Rebranchement Alembic** : développée avec `down_revision = "0119"` ; à rebrancher sur `0120` (P12-11) avant
+fusion pour garder une seule tête.
 
 ## 11. Saisies terrain rejouées dans le journal d'ingestion (P11-09)
 

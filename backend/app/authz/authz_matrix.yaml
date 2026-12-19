@@ -955,6 +955,8 @@ permissions:
       - { method: GET, path: /dispatch-indicators/cycles, shape: collection, success: 200 }
       # P11-11 : fait production de l'API analytique (tonnage pesé seulement, comme l'écran).
       - { method: GET, path: /analytics/production, shape: collection, success: 200 }
+      # P12-12 : fait rotations (une ligne par rotation terminée), même source que /dispatch-indicators/cycles.
+      - { method: GET, path: /analytics/rotations, shape: collection, success: 200 }
     grants: *weighing_readers
 
 
@@ -1962,6 +1964,15 @@ permissions:
       - { method: GET, path: /analytics/availability/export, shape: collection, success: 200 }
     audit: { action: analytics.mart.export }
     grants: *reliability_readers
+  # P12-12 : export du fait rotations, rôles identiques à la lecture (dispatch.indicators.read).
+  analytics.rotations.export:
+    tranche: 2a
+    kind: export
+    site_bound: true
+    routes:
+      - { method: GET, path: /analytics/rotations/export, shape: collection, success: 200 }
+    audit: { action: analytics.mart.export }
+    grants: *weighing_readers
 
 public_routes:
   # Authentification machine obligatoire dans la route ; aucun accès anonyme aux données.
