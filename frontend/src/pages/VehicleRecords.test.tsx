@@ -100,7 +100,7 @@ it("en ligne : écrit avant l'envoi avec la clé d'idempotence ; réponse perdue
   client.clear();
 });
 
-it("un refus métier du serveur n'est jamais laissé en file : retiré après le refus, motif affiché au formulaire", async () => {
+it("un refus métier du serveur : motif affiché au formulaire, saisie conservée « refusée » (jamais retirée sans l'auteur)", async () => {
   queueReturnsEntry();
   vi.mocked(call).mockRejectedValue(new ApiError(422, { code: "VALIDATION_ERROR", message_fr: "Relevé en baisse", details: [], request_id: null }) as never);
   const client = show();
@@ -109,6 +109,6 @@ it("un refus métier du serveur n'est jamais laissé en file : retiré après le
   expect(call).toHaveBeenCalledOnce();
   const key = (vi.mocked(call).mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey;
   expect(vi.mocked(updateEntry).mock.calls.at(-1)![0]).toMatchObject({ operationId: key, status: "rejected", errorCode: "VALIDATION_ERROR" });
-  expect(removeEntry).toHaveBeenCalledWith({ tenantId: "espace-a", userId: "u1" }, key);
+  expect(removeEntry).not.toHaveBeenCalled();
   client.clear();
 });

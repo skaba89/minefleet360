@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/client";
-import { queueIncident, submitThroughOutbox, syncAccount, type DirectSubmitDeps, type SyncDeps } from "./hseOfflineSync";
+import { queueIncident, queueInspection, submitThroughOutbox, syncAccount, type DirectSubmitDeps, type SyncDeps } from "./hseOfflineSync";
 import { listForAccount, removeEntry, updateEntry, type OutboxEntry } from "./offline-outbox";
 import { purgeAfterSessionExpiry } from "./offlineLogout";
 import { readJournal } from "./offlineSyncDiagnostics";
@@ -116,9 +116,11 @@ describe("envoi direct avec journal préalable", () => {
     expect(readJournal(USER)[0]?.event).toBe("envoi-direct");
   });
 
-  it("refus définitif (validation) : rien ne reste en file, l'erreur remonte au formulaire encore ouvert", async () => {
+  it("refus définitif (validation) : l'erreur remonte au formulaire et la saisie reste « refusée » sur l'appareil (P12-04b)", async () => {
     await expect(submit(() => Promise.reject(apiError(422, "VALIDATION_ERROR")))).rejects.toMatchObject({ status: 422 });
-    expect(await listForAccount(account)).toEqual([]);
+    const [refused] = await listForAccount(account);
+    expect(refused).toMatchObject({ status: "rejected", attempts: 1, errorCode: "VALIDATION_ERROR", errorMessage: "Erreur fictive" });
+    expect(readJournal(USER).map((r) => r.event)).toEqual(["envoi-direct-refuse", "saisie-enregistree"]);
   });
 
   it("autre onglet en train d'envoyer la file : la saisie y reste, jamais envoyée en double", async () => {
@@ -154,5 +156,88 @@ describe("rejeu pendant que le serveur traite encore la même clé", () => {
     await syncAccount(account, syncDeps(() => Promise.reject(apiError(409, "IDEMPOTENCY_KEY_REUSED"))));
     const [entry] = await listForAccount(account);
     expect(entry?.status).toBe("rejected");
+  });
+});
+
+describe("P12-04b : saisie refusée lors d'un envoi direct", () => {
+  const OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const otherUser = { tenantId: account.tenantId, userId: OTHER };
+  const otherTenant = { tenantId: "societe-beta", userId: USER };
+
+  it("formulaire fermé : la trace « refusée » et son motif restent dans la file, relue depuis le stockage", async () => {
+    await expect(submit(() => Promise.reject(apiError(403, "PERMISSION_DENIED")))).rejects.toMatchObject({ status: 403 });
+    // Aucun état en mémoire n'est réutilisé : relecture IndexedDB, comme à la réouverture de « Mes saisies ».
+    const entries = await listForAccount(account);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      status: "rejected", errorCode: "PERMISSION_DENIED", errorMessage: "Erreur fictive", siteId: SITE, payload: { title: "Constat fictif" },
+    });
+    // Conservée à l'expiration de session (rétention annoncée), comme un refus reçu pendant une reprise.
+    await purgeAfterSessionExpiry(profile);
+    expect(await listForAccount(account)).toHaveLength(1);
+  });
+
+  it("jamais rejouée automatiquement : la reprise ne renvoie rien", async () => {
+    await expect(submit(() => Promise.reject(apiError(409, "IDEMPOTENCY_KEY_REUSED")))).rejects.toMatchObject({ status: 409 });
+    const send = vi.fn(async (_entry: OutboxEntry) => ({ id: "x", reference: "y" }));
+    expect(await syncAccount(account, syncDeps(send))).toEqual({ kind: "done", synchronized: 0, rejected: 0, waiting: 0 });
+    expect(await syncAccount(account, syncDeps(send))).toEqual({ kind: "done", synchronized: 0, rejected: 0, waiting: 0 });
+    expect(send).not.toHaveBeenCalled();
+    expect((await listForAccount(account))[0]?.status).toBe("rejected");
+  });
+
+  it("retirée seulement par une action explicite : une saisie suivante, envoyée ou refusée, ne l'efface pas", async () => {
+    await expect(submit(() => Promise.reject(apiError(422, "VALIDATION_ERROR")))).rejects.toBeInstanceOf(ApiError);
+    const [refused] = await listForAccount(account);
+    // Saisie corrigée puis acceptée : nouvelle opération, la trace refusée reste.
+    expect(await submit(async () => created)).toEqual({ kind: "sent", data: created });
+    expect((await listForAccount(account)).map((e) => e.operationId)).toEqual([refused!.operationId]);
+    // Action explicite de l'auteur (bouton « Retirer de la liste » confirmé).
+    await removeEntry(account, refused!.operationId);
+    expect(await listForAccount(account)).toEqual([]);
+  });
+
+  it("inspection HSE refusée : même comportement que l'incident", async () => {
+    const inspection = { site_id: SITE, template_id: "t1", target_type: "VEHICLE", answers: [] } as unknown as Parameters<typeof queueInspection>[1];
+    await expect(
+      submitThroughOutbox(
+        (operationId) => queueInspection(account, inspection, "Checklist fictive", "2026-12-18T07:00:00.000Z", operationId),
+        () => Promise.reject(apiError(422, "VALIDATION_ERROR")),
+        () => ({ id: "x", reference: "y" }),
+        directDeps(),
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    const [refused] = await listForAccount(account);
+    expect(refused).toMatchObject({ endpoint: "/hse/inspections", status: "rejected", summary: "Checklist fictive" });
+  });
+
+  it("isolation : un autre compte, ou le même compte dans une autre société, ne la voit pas et ne peut pas la retirer", async () => {
+    await expect(submit(() => Promise.reject(apiError(422, "VALIDATION_ERROR")))).rejects.toBeInstanceOf(ApiError);
+    const [refused] = await listForAccount(account);
+    expect(await listForAccount(otherUser)).toEqual([]);
+    expect(await listForAccount(otherTenant)).toEqual([]);
+    await removeEntry(otherUser, refused!.operationId).catch(() => undefined);
+    await removeEntry(otherTenant, refused!.operationId).catch(() => undefined);
+    expect(await listForAccount(account)).toHaveLength(1);
+  });
+
+  it("stockage devenu indisponible au moment du refus (cas dégradé) : motif remonté, puis un seul rejeu qui marque « refusée »", async () => {
+    const deps: DirectSubmitDeps = {
+      ...directDeps(),
+      update: async (entry) => {
+        if (entry.status === "rejected") throw new Error("IndexedDB indisponible");
+        await updateEntry(entry);
+      },
+    };
+    await expect(submit(() => Promise.reject(apiError(422, "VALIDATION_ERROR")), deps)).rejects.toMatchObject({ status: 422 });
+    const [stuck] = await listForAccount(account);
+    expect(stuck).toMatchObject({ status: "syncing" });
+    // Stockage revenu : la reprise renvoie la même clé une fois, le serveur refuse encore, la saisie devient « refusée ».
+    const send = vi.fn((_entry: OutboxEntry) => Promise.reject(apiError(422, "VALIDATION_ERROR")));
+    expect(await syncAccount(account, syncDeps(send))).toMatchObject({ kind: "done", rejected: 1 });
+    expect(await syncAccount(account, syncDeps(send))).toMatchObject({ kind: "done", rejected: 0 });
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![0].operationId).toBe(stuck!.operationId);
+    expect((await listForAccount(account))[0]).toMatchObject({ status: "rejected", errorCode: "VALIDATION_ERROR" });
   });
 });
