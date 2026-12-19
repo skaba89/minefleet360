@@ -51,7 +51,7 @@ it("affiche l'état réel : passerelle désactivée, fonctionnalités désactiv�
   const gateway = await screen.findByRole("region", { name: /Passerelle IA/ });
   expect(within(gateway).getByText("Désactivée")).toBeTruthy();
   expect(within(gateway).getByText(/Passerelle coupée sur le serveur/)).toBeTruthy();
-  expect(within(gateway).getByText("non consignée (docs/AI_GATEWAY.md, P11-04)")).toBeTruthy();
+  expect(within(gateway).getByText("non consignée (qualification P11-04 à faire)")).toBeTruthy();
   expect(within(gateway).getByText("aucun depuis le démarrage")).toBeTruthy();
   expect(vi.mocked(read)).toHaveBeenCalledWith("/ai/status");
   const rows = screen.getAllByRole("row").filter((r) => r.getAttribute("data-feature"));
