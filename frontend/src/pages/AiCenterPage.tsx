@@ -33,7 +33,7 @@ function StatusBadge({ status }: { status: Status }) {
 const yesNo = (value: boolean) => (value ? "oui" : "non");
 
 /**
- * Centre de pilotage IA (FINAL99 P12-08, docs/AI_GATEWAY.md) : état réel de la passerelle dans le processus de l'API
+ * Centre de pilotage IA (FINAL99 P12-08, documentation de la passerelle IA) : état réel de la passerelle dans le processus de l'API
  * qui répond, en lecture seule. Rien n'est activé d'ici ; un service n'est jamais montré actif sans échange réussi.
  */
 export function AiCenterPage() {
@@ -66,7 +66,7 @@ export function AiCenterPage() {
               <h2 id="ai-gateway">Passerelle IA <StatusBadge status={data.gateway.status} /></h2>
               <p>{data.gateway.reason}</p>
               <dl className="small">
-                <dt>Activée (MF_AI_GATEWAY_ENABLED)</dt><dd>{yesNo(data.gateway.enabled)}</dd>
+                <dt>Activée sur le serveur</dt><dd>{yesNo(data.gateway.enabled)}</dd>
                 <dt>Adresse et clé renseignées</dt><dd>{yesNo(data.gateway.configured)}</dd>
                 <dt>Coupe-circuit</dt>
                 <dd>{data.gateway.breaker_open ? `ouvert (encore ${data.gateway.breaker_open_remaining_s} s)` : "fermé"}</dd>
@@ -76,7 +76,7 @@ export function AiCenterPage() {
                 <dt>Dernier échange de ce processus</dt>
                 <dd>{data.gateway.last_outcome ? OUTCOME[data.gateway.last_outcome] : "aucun depuis le démarrage"}</dd>
                 <dt>Qualification</dt>
-                <dd>{data.gateway.qualified ? "consignée" : "non consignée (docs/AI_GATEWAY.md, P11-04)"}</dd>
+                <dd>{data.gateway.qualified ? "consignée" : "non consignée (qualification P11-04 à faire)"}</dd>
                 <dt>Lu le</dt><dd>{formatDateTime(data.generated_at, me.timezone)}</dd>
               </dl>
             </section>

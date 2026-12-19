@@ -18,7 +18,7 @@ const feature = (code: Schemas["AiFeature"]["code"], status: Schemas["AiFeature"
 const reply = (extra: Partial<Status["gateway"]> = {}): Status => ({
   generated_at: "2026-12-19T10:00:00Z",
   gateway: {
-    status: "DISABLED", reason: "Passerelle coupée (MF_AI_GATEWAY_ENABLED=false)", enabled: false, configured: false,
+    status: "DISABLED", reason: "Passerelle coupée sur le serveur", enabled: false, configured: false,
     breaker_open: false, breaker_open_remaining_s: 0, paused_reason: null, paused_remaining_s: 0, call_in_progress: false,
     last_outcome: null, qualified: false, ...extra,
   },
@@ -50,7 +50,7 @@ it("affiche l'état réel : passerelle désactivée, fonctionnalités désactiv�
   show();
   const gateway = await screen.findByRole("region", { name: /Passerelle IA/ });
   expect(within(gateway).getByText("Désactivée")).toBeTruthy();
-  expect(within(gateway).getByText(/MF_AI_GATEWAY_ENABLED=false/)).toBeTruthy();
+  expect(within(gateway).getByText(/Passerelle coupée sur le serveur/)).toBeTruthy();
   expect(within(gateway).getByText("non consignée (docs/AI_GATEWAY.md, P11-04)")).toBeTruthy();
   expect(within(gateway).getByText("aucun depuis le démarrage")).toBeTruthy();
   expect(vi.mocked(read)).toHaveBeenCalledWith("/ai/status");

@@ -31,7 +31,7 @@ def gateway_status(state: ai_gateway.GatewayState) -> tuple[AiFeatureStatus, str
     b = state.breaker
     if not state.enabled:
         return "DISABLED", (
-            "Passerelle coupée (MF_AI_GATEWAY_ENABLED=false) : aucun appel ne part, les écrans rendent le "
+            "Passerelle coupée sur le serveur : aucun appel ne part, les écrans rendent le "
             "texte calculé par l'application."
         )
     if b.open_remaining_s > 0:
