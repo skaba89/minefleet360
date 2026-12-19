@@ -19,6 +19,7 @@ import {
 } from "../lib/labels";
 import { useConnectivity } from "../lib/connectivity";
 import { accountOf, queueWeighingTicket } from "../lib/hseOfflineSync";
+import { submitWeighingTicket } from "../lib/offlineFieldSubmit";
 import { listForAccount, type OutboxEntry } from "../lib/offline-outbox";
 import { DEFERRABLE, pendingEventsOf, projectMission, queueMissionEvent, type ProgressEvent } from "../lib/offlineMissionEvents";
 import { can } from "../lib/permissions";
@@ -328,20 +329,13 @@ export function MissionDetailPage() {
                     setQueuedCount((n) => n + 1);
                     return;
                   }
-                  // Clé d'idempotence dès l'envoi direct : si la réponse se perd, le ticket part dans la
-                  // file avec la même clé et son rejeu renvoie la pesée déjà enregistrée (aucun doublon
-                  // de tonnage) ; la dédup RM-074 reste le filet pour les renvois sans clé.
-                  const operationId = crypto.randomUUID();
-                  try {
-                    await call("post", "/weighing-tickets", { body, idempotencyKey: operationId });
-                  } catch (error) {
-                    if (error instanceof ApiError && error.status === 0) {
-                      await queueWeighingTicket(account, m.site_id, body, summary, new Date().toISOString(), operationId);
-                      setWeighing(null);
-                      setQueuedCount((n) => n + 1);
-                      return;
-                    }
-                    throw error;
+                  // P12-04 : le ticket est écrit sur l'appareil AVANT l'envoi (même clé d'idempotence, même
+                  // file). Réponse perdue, application suspendue ou session à renouveler : il reste en attente
+                  // et repart sans doublon de tonnage ; la dédup RM-074 reste le filet pour les renvois sans clé.
+                  const result = await submitWeighingTicket(account, m.site_id, body, summary);
+                  if (result.kind === "queued") {
+                    setWeighing(null);
+                    setQueuedCount((n) => n + 1);
                   }
                 }}
               />

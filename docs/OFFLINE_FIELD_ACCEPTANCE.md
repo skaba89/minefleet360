@@ -403,3 +403,73 @@ fait, l'incident du 18-12 reste **ouvert**.
   reconnexion du même compte.
 - Sans Web Locks (iOS antérieur à 15.4), le rafraîchissement n'est pas sérialisé entre onglets et la file n'est pas
   synchronisée (refus fermé existant).
+
+## P12-04 — Généralisation de l'écriture préalable aux autres saisies terrain (19-12-2026)
+
+**Statut : NON QUALIFIÉ TERRAIN.** Seule l'automatisation (Vitest, CI) est livrée. Aucun essai sur appareil réel
+(iPhone, Android) n'a été fait dans ce lot ; le protocole P11-02 ci-dessus reste la référence et l'incident du 18-12
+reste ouvert tant qu'il n'a pas été rejoué.
+
+**Ce qui change.** Le relevé de compteur, le signalement de panne, la sortie de carburant et le ticket de pesée faits
+« en ligne » passent désormais par `submitThroughOutbox` (P11-02), via `lib/offlineFieldSubmit.ts`. Avant, la saisie
+n'existait qu'en mémoire jusqu'à la réponse et n'entrait dans la file qu'après une coupure constatée (statut 0) : une
+requête pendante puis une application suspendue, ou une session déclarée perdue pendant l'envoi, la faisaient
+disparaître (cause n° 1 de P11-02). Aucun second outbox : même file IndexedDB (`offline-outbox`), mêmes fonctions de
+mise en file (`queueMeterReading`, `queueBreakdown`, `queueFuelIssue`, `queueWeighingTicket`), même synchronisation
+(`syncAccount`, `sendEntry`), même verrou par compte, même journal de l'appareil, même affichage dans « Mes saisies ».
+Aucune modification du serveur, d'aucun fichier réservé (schema.d.ts, App.tsx, Layout, styles.css, service worker).
+
+### Éligibilité par formulaire
+
+Critère : la route acceptait DÉJÀ `Idempotency-Key` (journal `FieldReplay`, clé liée au tenant et au compte, corps
+empreinté) ET une heure métier différée bornée par une fenêtre serveur existante. Fenêtres citées telles qu'elles
+sont dans le code ; ce sont des valeurs de développement, non validées métier par ce lot.
+
+| Formulaire (écran) | Route | Éligible | Raison |
+|---|---|---|---|
+| Relevé de compteur (fiche véhicule) | `POST /vehicles/{id}/meter-readings` | **Oui** | `Idempotency-Key` + `FieldReplay` ; `read_at` accepté dans `meter_backdate_tolerance` (7 j) |
+| Signalement de panne (atelier) | `POST /work-orders` | **Oui** | `Idempotency-Key` + `FieldReplay` ; `reported_at` dans `field_backdate_tolerance` (7 j) |
+| Demande de ravitaillement / sortie de carburant | `POST /fuel/issues` | **Oui** | `Idempotency-Key` + `FieldReplay` ; `requested_at` dans la fenêtre existante de 24 h (`fuel/service.py`) |
+| Pesée (fiche mission) | `POST /weighing-tickets` | **Oui** | `Idempotency-Key` + `FieldReplay` ; `weighed_at` dans `weighing_backdate_tolerance` (7 j) ; RM-074 inchangée |
+| Remise à zéro de compteur | `POST /vehicles/{id}/meter-resets` | Non | Pas d'`Idempotency-Key` ; action motivée réservée, jamais différée (choix existant) |
+| Étape de mission | `POST /missions/{id}/events` | Non (inchangé) | Pas d'`Idempotency-Key` : dédup par `client_event_id` et `If-Match` obligatoire. L'envoi en ligne non différé (`deferred: false`, version de l'écran) diffère du rejeu différé (`deferred: true`, version relue, tolérance 12 h, source MOBILE) : l'écrire d'abord dans la file changerait le contrat métier. Le chemin existant (file si hors ligne, si étapes déjà en attente ou si réponse perdue, même `client_event_id`) est conservé |
+| Note d'atelier (compte rendu d'OT) | `POST /work-orders/{id}/progress` (NOTE) | Non (inchangé) | `Idempotency-Key` accepté mais aucune heure métier différée, `If-Match` obligatoire ; mécanisme dédié existant (brouillons locaux, envoi explicite, jamais rejoué automatiquement) |
+| OT créé depuis une inspection ou une revue de consommation | `POST /work-orders` | Hors périmètre | Actions de bureau, pas des saisies terrain ; non modifiées |
+
+### Comportement attendu (formulaires éligibles)
+
+- Écriture IndexedDB **avant** l'envoi, clé d'idempotence = `operationId` de l'entrée ; corps envoyé identique à celui
+  que la synchronisation renverra (même empreinte serveur : un rejeu renvoie la saisie déjà créée).
+- **Envoyé** (2xx avec accusé complet) : trace locale retirée, l'écran ouvre ou rafraîchit la saisie enregistrée.
+- **En attente** : coupure (statut 0), 401 (session à renouveler, gardée pour son auteur), 408, 429, 5xx,
+  `IDEMPOTENCY_IN_PROGRESS`, accusé incomplet, verrou tenu par un autre onglet. Reprise par la synchronisation
+  existante (retour du réseau, bouton, minuterie), même clé.
+- **Refusé à l'envoi direct** (autre 4xx, conflit 409 compris) : motif serveur affiché dans le formulaire encore
+  ouvert, l'entrée est marquée refusée puis retirée (comportement P11-02 inchangé) ; jamais rejouée.
+- **Refusé pendant une reprise** : marquée « refusée » avec code et motif serveur, conservée visible dans « Mes
+  saisies » jusqu'à ce que son auteur la retire ; jamais rejouée en boucle.
+- Données isolées par compte (`tenantId` + `userId`) : une autre personne ou une autre société ne voit ni n'envoie la
+  saisie ; envoi refusé si la session ouverte n'est pas celle de l'auteur.
+- Stockage local indisponible : envoi direct seul (comportement antérieur).
+
+### Tests
+
+- `frontend/src/lib/offlineFieldSubmit.test.ts` (48 cas, 12 par formulaire) : persistance avant envoi (entrée
+  présente pendant une réponse jamais reçue, clé = en-tête envoyé) ; reprise après coupure avec même clé et même corps
+  sur les deux chemins ; 401/429/503 en attente ; 422/409/403 remontés sans rien laisser à rejouer ; refus pendant la
+  reprise conservé « refusé » et non rejoué ; accusé reçu ; accusé incomplet jamais « envoyé » ; isolation par compte
+  et par société.
+- `frontend/src/pages/VehicleRecords.test.tsx` : ordre écriture → envoi dans l'écran, refus affiché et entrée
+  retirée.
+- Parcours terrain Playwright existants (`e2e-field/meter-offline`, `breakdown-offline`) : exécutés par la CI
+  uniquement, non lancés localement.
+
+### Limites et décisions pour le propriétaire
+
+- Un refus à l'envoi direct n'est visible que dans le formulaire ouvert (comportement P11-02 réutilisé tel quel) :
+  si l'utilisateur ferme le formulaire, il ne reste pas de trace « refusée » dans « Mes saisies ». À trancher :
+  conserver la trace refusée (changement commun à toutes les saisies, HSE comprises) ou garder ce comportement.
+- La sortie de carburant a une fenêtre serveur de 24 h, plus courte que la rétention de la file (7 j) : une demande
+  restée en attente plus de 24 h sera refusée avec motif à la reprise. Valeur à arbitrer métier, non modifiée ici.
+- Étape de mission et note d'atelier non éligibles (voir tableau) : les étendre demanderait une évolution serveur
+  (`Idempotency-Key` sur les événements de mission, heure métier sur la note), hors de ce lot.

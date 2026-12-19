@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ApiError, call, read } from "../api/client";
 import { queueMeterReading } from "../lib/hseOfflineSync";
+import { removeEntry, updateEntry } from "../lib/offline-outbox";
 import { Meters } from "./VehicleRecords";
 
 let online = true;
@@ -21,6 +22,11 @@ vi.mock("./HseOffline", () => ({ OfflineIncidentQueue: () => null }));
 vi.mock("../lib/hseOfflineSync", async (original) => ({
   ...(await original<typeof import("../lib/hseOfflineSync")>()),
   queueMeterReading: vi.fn(),
+}));
+vi.mock("../lib/offline-outbox", async (original) => ({
+  ...(await original<typeof import("../lib/offline-outbox")>()),
+  removeEntry: vi.fn(),
+  updateEntry: vi.fn(),
 }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), read: vi.fn(), call: vi.fn() }));
 
@@ -68,7 +74,17 @@ it("hors ligne : le relevé est mis en file avec l'engin, le site et l'heure du 
   client.clear();
 });
 
-it("en ligne : envoi direct avec une clé d'idempotence ; réponse perdue → même clé mise en file", async () => {
+/** P12-04 : le relevé est écrit dans la file AVANT l'envoi ; la file renvoie l'entrée créée avec la clé de l'envoi. */
+function queueReturnsEntry() {
+  vi.mocked(queueMeterReading).mockImplementation(async (...args: unknown[]) => ({
+    operationId: args[6] as string, tenantId: "espace-a", userId: "u1", siteId: "s1",
+    endpoint: "/vehicles/{vehicle_id}/meter-readings", payload: {}, createdAt: "2026-12-19T07:00:00Z",
+    status: "pending", attempts: 0,
+  }) as never);
+}
+
+it("en ligne : écrit avant l'envoi avec la clé d'idempotence ; réponse perdue → reste en attente, même clé", async () => {
+  queueReturnsEntry();
   vi.mocked(call).mockRejectedValue(new ApiError(0, { code: "NETWORK_ERROR", message_fr: "Réseau indisponible", details: [], request_id: null }) as never);
   const client = show();
   await enterReading();
@@ -76,14 +92,23 @@ it("en ligne : envoi direct avec une clé d'idempotence ; réponse perdue → m�
   const key = (vi.mocked(call).mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey;
   expect(key).toMatch(/^[0-9a-f-]{36}$/);
   expect(vi.mocked(queueMeterReading).mock.calls[0]![6]).toBe(key);
+  expect(vi.mocked(queueMeterReading).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(call).mock.invocationCallOrder[0]!);
+  // Corps envoyé = corps que la synchronisation renverra (l'engin reste dans l'URL).
+  expect(vi.mocked(call).mock.calls[0]![2]).toMatchObject({ path: { vehicle_id: "v1" }, body: { meter_kind: "ODOMETER_KM", value: 1050.5 } });
+  expect(vi.mocked(updateEntry).mock.calls.at(-1)![0]).toMatchObject({ operationId: key, status: "pending", errorCode: "NETWORK_ERROR" });
+  expect(removeEntry).not.toHaveBeenCalled();
   client.clear();
 });
 
-it("un refus métier du serveur n'est jamais mis en file", async () => {
+it("un refus métier du serveur n'est jamais laissé en file : retiré après le refus, motif affiché au formulaire", async () => {
+  queueReturnsEntry();
   vi.mocked(call).mockRejectedValue(new ApiError(422, { code: "VALIDATION_ERROR", message_fr: "Relevé en baisse", details: [], request_id: null }) as never);
   const client = show();
   await enterReading();
-  await waitFor(() => expect(call).toHaveBeenCalledOnce());
-  expect(queueMeterReading).not.toHaveBeenCalled();
+  expect(await screen.findByText("Relevé en baisse")).toBeTruthy();
+  expect(call).toHaveBeenCalledOnce();
+  const key = (vi.mocked(call).mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey;
+  expect(vi.mocked(updateEntry).mock.calls.at(-1)![0]).toMatchObject({ operationId: key, status: "rejected", errorCode: "VALIDATION_ERROR" });
+  expect(removeEntry).toHaveBeenCalledWith({ tenantId: "espace-a", userId: "u1" }, key);
   client.clear();
 });
