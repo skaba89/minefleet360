@@ -167,12 +167,18 @@ describe.each(cases)("$name : écriture préalable", ({ path, wire, ack, submit 
     [422, "VALIDATION_ERROR"],
     [409, "IDEMPOTENCY_KEY_REUSED"],
     [403, "FORBIDDEN"],
-  ] as const)("refus %i : motif serveur remonté au formulaire, rien ne reste à rejouer en boucle", async (status, code) => {
+  ] as const)("refus %i : motif remonté au formulaire, trace « refusée » conservée, jamais rejouée (P12-04b)", async (status, code) => {
     vi.mocked(request).mockRejectedValueOnce(apiError(status, code));
     await expect(submit(accountA, directDeps)).rejects.toMatchObject({ status, code, message: "Motif serveur fictif" });
-    expect(await listForAccount(accountA)).toEqual([]);
+    const [refused] = await listForAccount(accountA);
+    expect(refused).toMatchObject({ status: "rejected", errorCode: code, errorMessage: "Motif serveur fictif", siteId: SITE, endpoint: refused!.endpoint });
     expect(await syncAccount(accountA, syncDepsFor(accountA))).toEqual({ kind: "done", synchronized: 0, rejected: 0, waiting: 0 });
     expect(request).toHaveBeenCalledOnce();
+    // Invisible pour un autre compte ou une autre société ; retirée seulement par son auteur.
+    expect(await listForAccount(accountB)).toEqual([]);
+    expect(await listForAccount(sameUserOtherTenant)).toEqual([]);
+    await removeEntry(accountA, refused!.operationId);
+    expect(await listForAccount(accountA)).toEqual([]);
   });
 
   it("refus constaté pendant la reprise : marqué refusé avec son motif, conservé visible, non rejoué", async () => {
