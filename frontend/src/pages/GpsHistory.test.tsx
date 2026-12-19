@@ -9,7 +9,8 @@ let grants: { role_code: string; scope_type: string; site_id: string | null }[] 
   { role_code: "HSE", scope_type: "TENANT", site_id: null },
 ];
 vi.mock("../auth/AuthContext", () => ({ useMe: () => ({ timezone: "Africa/Conakry", grants }) }));
-vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: "s1", sites: [], timezoneOf: () => "Africa/Conakry" }) }));
+let siteTz = "Africa/Conakry";
+vi.mock("../site/SiteContext", () => ({ useSites: () => ({ siteId: "s1", sites: [], timezoneOf: () => siteTz }) }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), call: vi.fn(), read: vi.fn() }));
 
 const track = {
@@ -37,6 +38,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   grants = [{ role_code: "HSE", scope_type: "TENANT", site_id: null }];
+  siteTz = "Africa/Conakry";
 });
 
 it("exige une finalité puis affiche zones, arrêts, interruptions et tracé", async () => {
@@ -82,6 +84,45 @@ it("P9-15 : signale les arrêts atypiques, l'horloge suspecte et le temps par zo
   expect(row.textContent).toMatch(/20 min/);
   expect(row.textContent).toMatch(/40 min non comptées/);
   expect(row.textContent).toMatch(/durée minorée par la période/);
+  client.clear();
+});
+
+it("P12-14 : distingue distance GPS et distance routière, signale les arrêts aux bords non mesurés", async () => {
+  const client = show();
+  fireEvent.change(screen.getByLabelText("Finalité"), { target: { value: "OPERATIONS_REVIEW" } });
+  fireEvent.click(screen.getByRole("button", { name: "Afficher le trajet" }));
+  expect(await screen.findByText(/Distance mesurée par GPS : 2,78 km/)).toBeTruthy();
+  expect(screen.getByText(/somme des distances géodésiques entre positions retenues successives/)).toBeTruthy();
+  expect(screen.getByText(/Distance routière : non disponible/)).toBeTruthy();
+  expect(screen.getByText(/valeurs de travail, non qualifiées/)).toBeTruthy();
+  // Arrêt 03:08 → 03:28 entre deux positions retenues hors bords : aucune mention de durée minorée.
+  expect(screen.queryByText(/durée minorée\)/)).toBeNull();
+  client.clear();
+});
+
+it("P12-14 : arrêt à travers minuit heure du site, début et fin non mesurés signalés", async () => {
+  siteTz = "Asia/Kolkata"; // UTC+05:30
+  vi.mocked(call).mockResolvedValue({
+    data: {
+      ...track,
+      points: [
+        { ...track.points[0], recorded_at: "2026-11-02T18:20:00Z", received_at: "2026-11-02T18:20:00Z" },
+        { ...track.points[0], recorded_at: "2026-11-02T18:35:00Z", received_at: "2026-11-02T18:35:00Z" },
+        { ...track.points[0], recorded_at: "2026-11-02T18:50:00Z", received_at: "2026-11-02T18:50:00Z" },
+        { ...track.points[0], recorded_at: "2026-11-02T19:05:00Z", received_at: "2026-11-02T19:05:00Z", quality: "IMPRECISE" },
+      ],
+      gaps: [],
+      stops: [{ start: "2026-11-02T18:20:00Z", end: "2026-11-02T18:50:00Z", minutes: 30, latitude: 9.49, longitude: -13.705 }],
+    },
+    etag: null,
+  } as never);
+  const client = show();
+  fireEvent.change(screen.getByLabelText("Finalité"), { target: { value: "SECURITY" } });
+  fireEvent.click(screen.getByRole("button", { name: "Afficher le trajet" }));
+  const stop = await screen.findByText(/02\/11\/2026 23:50 → 03\/11\/2026 00:20 \(30 min, durée minorée\)/);
+  // La position écartée de 19:05 n'est pas la dernière position retenue : la fin reste « non mesurée » à 18:50.
+  expect(stop.textContent).toMatch(/début non mesuré/);
+  expect(stop.textContent).toMatch(/encore immobile à la dernière position retenue/);
   client.clear();
 });
 
