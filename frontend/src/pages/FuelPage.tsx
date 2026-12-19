@@ -3,7 +3,7 @@ import { ConsumptionReview } from "../components/ConsumptionReview";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useRef } from "react";
 
-import { ApiError, call, read, type Schemas } from "../api/client";
+import { call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { AccessDenied, Badge, DataState, ErrorMessage, Pager } from "../components/common";
 import { IssueMeterFields, issueMeterKind, useVehicleMeters } from "../components/IssueMeterFields";
@@ -11,6 +11,7 @@ import { ActionForm, Options } from "../components/forms";
 import { Icon } from "../components/Icon";
 import { useConnectivity } from "../lib/connectivity";
 import { accountOf, queueFuelIssue } from "../lib/hseOfflineSync";
+import { submitFuelIssue } from "../lib/offlineFieldSubmit";
 import { can } from "../lib/permissions";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
@@ -745,19 +746,10 @@ function IssueForm({ siteId, tanks, timezoneOf, onCancel, onDone, onQueued }: { 
       onQueued();
       return;
     }
-    // Clé d'idempotence dès l'envoi direct : si la réponse se perd, la demande part dans la file avec
-    // la même clé et son rejeu renvoie la sortie déjà créée (aucun doublon).
-    const operationId = crypto.randomUUID();
-    try {
-      await call("post", "/fuel/issues", { body, idempotencyKey: operationId });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 0) {
-        await queueFuelIssue(account, selectedTank?.site_id ?? "", body, summary, new Date().toISOString(), operationId);
-        onQueued();
-        return;
-      }
-      throw error;
-    }
+    // P12-04 : la demande est écrite sur l'appareil AVANT l'envoi (même clé d'idempotence, même file). Réponse
+    // perdue, application suspendue ou session à renouveler : elle reste en attente et repart sans doublon.
+    const result = await submitFuelIssue(account, selectedTank?.site_id ?? "", body, summary);
+    if (result.kind === "queued") onQueued();
   }}>
     <label>Cuve<select required value={tankId} onChange={(e) => setTankId(e.target.value)}>{tanks.map((tank) => <option key={tank.fuel_tank_id} value={tank.fuel_tank_id}>{tank.code} · {FUEL_TYPES[tank.fuel_type]} · {liters(tank.available_liters)} disponible</option>)}</select></label>
     <label>Véhicule et conducteur<select required value={assignmentId} onChange={(e) => { setAssignmentId(e.target.value); setChosenKind(""); setEnteredValue(""); setFullTank(false); }}><option value="">Choisir une affectation active</option>{activeAssignments.map((item) => <option key={item.vehicle_assignment_id} value={item.vehicle_assignment_id}>{item.vehicle_fleet_number} — {item.driver_display_name}</option>)}</select></label>

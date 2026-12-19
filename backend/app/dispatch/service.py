@@ -10,7 +10,7 @@
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -39,6 +39,9 @@ from app.fleet.contracts import vehicle_facts
 from app.legal.contracts import contract_facts, contract_references
 from app.organization.contracts import active_site_in_scope
 from app.workforce.contracts import driver_facts
+
+if TYPE_CHECKING:
+    from app.ingestion.field_replay import MissionEventReplay
 
 RUNNING = frozenset({"EN_ROUTE_EMPTY", "LOADING", "EN_ROUTE_LOADED", "UNLOADING"})
 SUSPENDABLE = frozenset({"ASSIGNED", *RUNNING})
@@ -404,22 +407,22 @@ def _event(
     client_event_id: uuid.UUID | None,
     reason: str | None,
     source: str = "DISPATCHER",
-) -> None:
-    auth.db.add(
-        MissionEvent(
-            tenant_id=auth.tenant_id,
-            mission_id=mission.mission_id,
-            vehicle_assignment_id=mission.vehicle_assignment_id,
-            event_type=event_type,
-            from_status=from_status,
-            to_status=mission.status,
-            occurred_at=occurred_at,
-            source=source,
-            client_event_id=client_event_id,
-            actor_user_id=auth.user_id,
-            reason=reason,
-        )
+) -> MissionEvent:
+    event = MissionEvent(
+        tenant_id=auth.tenant_id,
+        mission_id=mission.mission_id,
+        vehicle_assignment_id=mission.vehicle_assignment_id,
+        event_type=event_type,
+        from_status=from_status,
+        to_status=mission.status,
+        occurred_at=occurred_at,
+        source=source,
+        client_event_id=client_event_id,
+        actor_user_id=auth.user_id,
+        reason=reason,
     )
+    auth.db.add(event)
+    return event
 
 
 def create_mission(auth: Authorized, body: MissionCreate) -> MissionOut:
@@ -580,9 +583,17 @@ def _ensure_can_cycle(auth: Authorized, mission: Mission) -> None:
 
 
 def record_event(
-    auth: Authorized, mission_id: uuid.UUID, body: MissionEventCreate, version: int
+    auth: Authorized,
+    mission_id: uuid.UUID,
+    body: MissionEventCreate,
+    version: int,
+    *,
+    journal: "MissionEventReplay | None" = None,
 ) -> MissionOut:
-    """US-2.02 à US-2.04 : avancement, suspension, reprise, réaffectation, clôture, annulation."""
+    """US-2.02 à US-2.04 : avancement, suspension, reprise, réaffectation, clôture, annulation.
+
+    `journal` (envoi sous `client_event_id`) : acceptation et renvoi tracés dans la même transaction (P12-11).
+    """
     db = auth.db
     mission = mission_in_scope(auth, mission_id, for_update=True)
     if body.client_event_id is not None:
@@ -598,7 +609,11 @@ def record_event(
         if seen is not None:
             # Renvoi après coupure réseau (RM-084) : aucun nouvel événement, état courant renvoyé.
             if seen.event_type != body.event_type:
+                if journal is not None:
+                    journal.conflict()
                 raise AppError("CONFLICT")
+            if journal is not None:
+                journal.duplicate(db, seen.mission_event_id, mission.site_id)
             out = missions_out(auth, [mission], detail=True)[0]
             db.commit()
             return out
@@ -711,7 +726,7 @@ def record_event(
 
     mission.updated_by = auth.user_id
     db.flush()  # contraintes de base (une mission en cours par véhicule/conducteur) vérifiées ici
-    _event(
+    event = _event(
         auth,
         mission,
         event_type=kind,
@@ -735,6 +750,8 @@ def record_event(
         changed_fields=changed,
     )
     db.flush()
+    if journal is not None:
+        journal.accepted(db, event.mission_event_id, mission.site_id)
     out = missions_out(auth, [mission], detail=True)[0]
     db.commit()
     return out

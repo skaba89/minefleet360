@@ -21,6 +21,7 @@ import json
 import math
 import uuid
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import pairwise
 from typing import Annotated, Any, Literal
@@ -52,16 +53,44 @@ GeofenceKind = Literal[
 MAX_WINDOW = timedelta(hours=24)
 MAX_TRACK_POINTS = 5000
 MAX_FEED_POSITIONS = 50_000
-GAP = timedelta(minutes=10)
 LATE = timedelta(minutes=5)
-STOP_RADIUS_M = 50.0
-STOP_MIN = timedelta(minutes=15)
-MAX_ACCURACY_M = 100.0
-MAX_SPEED_KMH = 150.0
 FRESH = timedelta(minutes=2)
 STALE = timedelta(minutes=30)
-# Valeur de travail (P9-15), NON QUALIFIÉE par l'exploitation : au-delà, un arrêt est signalé atypique.
-ATYPICAL_STOP_MIN = timedelta(minutes=60)
+
+
+@dataclass(frozen=True)
+class TrackThresholds:
+    """Seuils de l'analyse de trajet (P12-14) : paramètres explicites, jamais cachés dans le calcul.
+
+    Toutes les valeurs de `WORKING_THRESHOLDS` sont des **valeurs de travail NON QUALIFIÉES** par
+    l'exploitation (docs/LIVRAISON_GPS_AVANCE.md, § P12-14) : aucune n'a été validée sur des trajets terrain.
+    Elles fixent un calcul déterministe et reproductible ; les modifier change le résultat, jamais les
+    positions mesurées.
+    """
+
+    # Trou de réception : au-delà, l'intervalle ne compte ni en distance, ni en arrêt, ni en temps de zone
+    # mesuré.
+    gap: timedelta = timedelta(minutes=10)
+    # Arrêt : positions successives restées dans ce rayon autour de la mesure d'ancrage…
+    stop_radius_m: float = 50.0
+    # … pendant au moins cette durée (aucune vitesse instantanée utilisée : elle n'est pas toujours émise).
+    stop_min: timedelta = timedelta(minutes=15)
+    # Arrêt signalé « LONG_STOP » au-delà de cette durée (P9-15).
+    atypical_stop_min: timedelta = timedelta(minutes=60)
+    # Position écartée au-delà de cette précision annoncée.
+    max_accuracy_m: float = 100.0
+    # Position écartée si la vitesse implicite depuis le dernier point retenu dépasse cette valeur.
+    max_speed_kmh: float = 150.0
+
+
+WORKING_THRESHOLDS = TrackThresholds()
+# Alias historiques (importés par d'autres modules et tests) : mêmes valeurs de travail.
+GAP = WORKING_THRESHOLDS.gap
+STOP_RADIUS_M = WORKING_THRESHOLDS.stop_radius_m
+STOP_MIN = WORKING_THRESHOLDS.stop_min
+MAX_ACCURACY_M = WORKING_THRESHOLDS.max_accuracy_m
+MAX_SPEED_KMH = WORKING_THRESHOLDS.max_speed_kmh
+ATYPICAL_STOP_MIN = WORKING_THRESHOLDS.atypical_stop_min
 # Zones où un arrêt relève de l'exploitation normale ; la limite de site et la zone interdite n'en sont pas.
 OPERATIONAL_KINDS = frozenset({"LOADING_AREA", "DUMP_AREA", "WORKSHOP", "FUEL_STATION", "OTHER"})
 
@@ -196,11 +225,11 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def _precise(p: Any) -> bool:
-    return p.accuracy_m is None or p.accuracy_m <= MAX_ACCURACY_M
+def _precise(p: Any, thresholds: TrackThresholds = WORKING_THRESHOLDS) -> bool:
+    return p.accuracy_m is None or p.accuracy_m <= thresholds.max_accuracy_m
 
 
-def classify(points: list[Any]) -> list[PointQuality]:
+def classify(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS) -> list[PointQuality]:
     """Qualité de chaque point, dans l'ordre reçu ; la référence de cohérence est le dernier point retenu.
 
     Imprécis (> 100 m), même horodatage que le point retenu précédent (doublon, autre équipement par
@@ -209,7 +238,7 @@ def classify(points: list[Any]) -> list[PointQuality]:
     out: list[PointQuality] = []
     prev: Any | None = None
     for p in points:
-        if not _precise(p):
+        if not _precise(p, thresholds):
             out.append("IMPRECISE")
             continue
         if prev is not None:
@@ -221,7 +250,7 @@ def classify(points: list[Any]) -> list[PointQuality]:
                 out.append("OUT_OF_ORDER")
                 continue
             meters = haversine_m(prev.latitude, prev.longitude, p.latitude, p.longitude)
-            if meters / seconds * 3.6 > MAX_SPEED_KMH:
+            if meters / seconds * 3.6 > thresholds.max_speed_kmh:
                 out.append("IMPLAUSIBLE_JUMP")
                 continue
         out.append("OK")
@@ -229,20 +258,26 @@ def classify(points: list[Any]) -> list[PointQuality]:
     return out
 
 
-def usable(points: list[Any]) -> list[Any]:
+def usable(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS) -> list[Any]:
     """Points précis et cohérents : un saut à plus de 150 km/h depuis le dernier point retenu est écarté."""
-    return [p for p, q in zip(points, classify(points), strict=True) if q == "OK"]
+    return [p for p, q in zip(points, classify(points, thresholds), strict=True) if q == "OK"]
 
 
-def distance_km(points: list[Any]) -> float:
+def distance_km(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS) -> float:
+    """Distance parcourue d'après les mesures GPS : somme des distances géodésiques (haversine, sphère de
+    6 371 km) entre positions retenues successives ; un trou de réception n'est pas compté.
+
+    Ce n'est **ni une distance routière** (aucune source cartographique de pistes en vigueur), ni une
+    estimation : elle minore le parcours réel (tracé rectiligne entre deux mesures).
+    """
     total = 0.0
     for a, b in pairwise(points):
-        if b.recorded_at - a.recorded_at <= GAP:
+        if b.recorded_at - a.recorded_at <= thresholds.gap:
             total += haversine_m(a.latitude, a.longitude, b.latitude, b.longitude)
     return round(total / 1000, 3)
 
 
-def gaps(points: list[Any]) -> list[Gap]:
+def gaps(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS) -> list[Gap]:
     return [
         Gap(
             start=a.recorded_at,
@@ -250,14 +285,14 @@ def gaps(points: list[Any]) -> list[Gap]:
             minutes=int((b.recorded_at - a.recorded_at).total_seconds() // 60),
         )
         for a, b in pairwise(points)
-        if b.recorded_at - a.recorded_at > GAP
+        if b.recorded_at - a.recorded_at > thresholds.gap
     ]
 
 
-def stop_runs(points: list[Any]) -> list[tuple[int, int]]:
-    """Immobilisation : points successifs restés à moins de 50 m de l'ancre pendant au moins 15 minutes.
+def stop_runs(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS) -> list[tuple[int, int]]:
+    """Immobilisation : points successifs restés dans `stop_radius_m` de l'ancre pendant au moins `stop_min`.
 
-    Renvoie les index (ancre, dernier point) ; un trou de signal (> 10 min) coupe l'arrêt.
+    Renvoie les index (ancre, dernier point) ; un trou de signal (> `gap`) coupe l'arrêt. Valeurs de travail.
     """
     found: list[tuple[int, int]] = []
     i = 0
@@ -269,11 +304,11 @@ def stop_runs(points: list[Any]) -> list[tuple[int, int]]:
             and haversine_m(
                 anchor.latitude, anchor.longitude, points[j + 1].latitude, points[j + 1].longitude
             )
-            <= STOP_RADIUS_M
-            and points[j + 1].recorded_at - points[j].recorded_at <= GAP
+            <= thresholds.stop_radius_m
+            and points[j + 1].recorded_at - points[j].recorded_at <= thresholds.gap
         ):
             j += 1
-        if points[j].recorded_at - anchor.recorded_at >= STOP_MIN:
+        if points[j].recorded_at - anchor.recorded_at >= thresholds.stop_min:
             found.append((i, j))
             i = j + 1
         else:
@@ -292,28 +327,36 @@ def _stop(points: list[Any], i: int, j: int) -> Stop:
     )
 
 
-def stops(points: list[Any]) -> list[Stop]:
-    return [_stop(points, i, j) for i, j in stop_runs(points)]
+def stops(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS) -> list[Stop]:
+    return [_stop(points, i, j) for i, j in stop_runs(points, thresholds)]
 
 
-def stop_reasons(minutes: float, zone_kinds: set[str], operational_configured: bool) -> list[StopReason]:
+def stop_reasons(
+    minutes: float,
+    zone_kinds: set[str],
+    operational_configured: bool,
+    thresholds: TrackThresholds = WORKING_THRESHOLDS,
+) -> list[StopReason]:
     """Motifs déterministes d'arrêt atypique (zones de l'ancrage, durée) ; liste vide = arrêt ordinaire."""
     reasons: list[StopReason] = []
     if operational_configured and not zone_kinds & OPERATIONAL_KINDS:
         reasons.append("OUTSIDE_OPERATIONAL_ZONES")
     if "RESTRICTED" in zone_kinds:
         reasons.append("RESTRICTED_ZONE")
-    if minutes >= ATYPICAL_STOP_MIN.total_seconds() / 60:
+    if minutes >= thresholds.atypical_stop_min.total_seconds() / 60:
         reasons.append("LONG_STOP")
     return reasons
 
 
 def classified_stops(
-    points: list[Any], inside: dict[uuid.UUID, set[uuid.UUID]], kinds: dict[uuid.UUID, str]
+    points: list[Any],
+    inside: dict[uuid.UUID, set[uuid.UUID]],
+    kinds: dict[uuid.UUID, str],
+    thresholds: TrackThresholds = WORKING_THRESHOLDS,
 ) -> tuple[list[Stop], list[tuple[int, int]]]:
     """Arrêts avec zones d'ancrage et motifs d'atypie ; `kinds` = zones actives du site (id -> type)."""
     operational = any(k in OPERATIONAL_KINDS for k in kinds.values())
-    runs = stop_runs(points)
+    runs = stop_runs(points, thresholds)
     out: list[Stop] = []
     for i, j in runs:
         stop = _stop(points, i, j)
@@ -322,6 +365,7 @@ def classified_stops(
             (points[j].recorded_at - points[i].recorded_at).total_seconds() / 60,
             {kinds[z] for z in zone_ids},
             operational,
+            thresholds,
         )
         out.append(
             stop.model_copy(
@@ -336,6 +380,7 @@ def zone_times(
     inside: dict[uuid.UUID, set[uuid.UUID]],
     fences: dict[uuid.UUID, Any],
     runs: list[tuple[int, int]],
+    thresholds: TrackThresholds = WORKING_THRESHOLDS,
 ) -> list[ZoneTime]:
     """Temps mesuré, non mesuré et d'attente par zone visitée, à partir des seuls points retenus.
 
@@ -352,7 +397,7 @@ def zone_times(
         for k in range(1, len(points)):
             if flags[k - 1] and flags[k]:
                 minutes = (points[k].recorded_at - points[k - 1].recorded_at).total_seconds() / 60
-                if points[k].recorded_at - points[k - 1].recorded_at <= GAP:
+                if points[k].recorded_at - points[k - 1].recorded_at <= thresholds.gap:
                     measured += minutes
                 else:
                     unmeasured += minutes

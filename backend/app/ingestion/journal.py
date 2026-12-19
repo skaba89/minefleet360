@@ -71,6 +71,9 @@ TargetTable = Literal[
     "work_order",
     "fuel_issue",
     "vehicle_meter_reading",
+    # Événements de mission et notes d'atelier rejoués (P12-11, migration 0120).
+    "mission_event",
+    "work_order_event",
 ]
 
 # Contrats d'entrée versionnés. GPS : adaptateur choisi côté serveur (gps_payload_adapters.py).

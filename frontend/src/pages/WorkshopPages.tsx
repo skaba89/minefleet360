@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { ApiError, call, read, type Schemas } from "../api/client";
+import { call, read, type Schemas } from "../api/client";
 import { useMe } from "../auth/AuthContext";
 import { Badge, DataState, ErrorMessage, Pager } from "../components/common";
 import { ActionForm, Fact, Options } from "../components/forms";
@@ -17,6 +17,7 @@ import {
 } from "../lib/labels";
 import { useConnectivity } from "../lib/connectivity";
 import { accountOf, queueBreakdown } from "../lib/hseOfflineSync";
+import { submitBreakdown } from "../lib/offlineFieldSubmit";
 import { can } from "../lib/permissions";
 import { submitPreparedOfflineWorkOrderNote } from "../lib/offlineWorkOrderSubmit";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
@@ -203,19 +204,19 @@ function ReportForm({ onClose, onQueued }: { onClose: () => void; onQueued: () =
           onQueued();
           return;
         }
-        // Clé d'idempotence dès l'envoi direct : si la réponse se perd, le signalement part dans la file avec
-        // la même clé et son rejeu renvoie l'ordre de travail déjà créé (aucun doublon).
-        const operationId = crypto.randomUUID();
+        // P12-04 : le signalement est écrit sur l'appareil AVANT l'envoi (même clé d'idempotence, même file). Réponse
+        // perdue, application suspendue ou session à renouveler : il reste en attente et repart sans doublon.
+        // Engin introuvable dans la liste (site inconnu) : envoi direct seul, comme avant.
         let data: Schemas["WorkOrderOut"];
-        try {
-          ({ data } = await call("post", "/work-orders", { body, idempotencyKey: operationId }));
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 0 && vehicle) {
-            await queueBreakdown(account, vehicle.site_id, body, summary, new Date().toISOString(), operationId);
+        if (vehicle) {
+          const result = await submitBreakdown(account, vehicle.site_id, body, summary);
+          if (result.kind === "queued") {
             onQueued();
             return;
           }
-          throw error;
+          data = result.data;
+        } else {
+          ({ data } = await call("post", "/work-orders", { body, idempotencyKey: crypto.randomUUID() }));
         }
         void queryClient.invalidateQueries({ queryKey: ["work-orders"] });
         navigate(`/atelier/${data.work_order_id}`);
