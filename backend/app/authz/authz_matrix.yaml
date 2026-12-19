@@ -1935,6 +1935,16 @@ permissions:
       HSE: [TENANT, SITE]
       FINANCE: [TENANT, SITE]
       AUDITOR: [TENANT]
+  # Centre de pilotage IA (FINAL99 P12-08, docs/AI_GATEWAY.md) : état réel de la passerelle IA dans le processus
+  # qui répond (activée, coupe-circuit, pause, dernière issue) et statut des fonctionnalités IA. Lecture seule,
+  # sans aucune donnée de société ni secret ; réservé à la direction et à l'administrateur de la société.
+  supervision.ai.read:
+    tranche: 2a
+    kind: read
+    site_bound: false
+    routes:
+      - { method: GET, path: /ai/status, shape: singleton, success: 200 }
+    grants: { TENANT_ADMIN: [TENANT], DIRECTION: [TENANT] }
   # --- API analytique des data marts (FINAL99 P11-11, DATA_ENGINEERING_ARCHITECTURE.md §10.8) -------------
   # Lecture : routes ajoutées aux permissions des écrans sources (dispatch.indicators.read, fuel.stock.read,
   # maintenance.reliability.read). Export CSV : une permission par domaine, rôles IDENTIQUES à ceux de l'écran

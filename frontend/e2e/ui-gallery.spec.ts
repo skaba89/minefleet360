@@ -89,6 +89,15 @@ const PAGES: readonly GalleryItem[] = [
   // P11-20 : routes ajoutées au routeur depuis la galerie P8-18 (lecture supervision.* d'OPS_MANAGER).
   { role: "OPS_MANAGER", slug: "cockpits", route: "/cockpits", label: "Cockpits de direction" },
   { role: "OPS_MANAGER", slug: "rapports", route: "/rapports", label: "Rapports périodiques" },
+  // P12-07 / P12-08 : copilote (registre fermé, réponse calculée) et centre de pilotage IA (lecture seule).
+  { role: "OPS_MANAGER", slug: "copilote", route: "/copilote", label: "Copilote" },
+  {
+    role: "OPS_MANAGER", slug: "copilote-reponse", route: "/copilote", label: "Copilote — réponse calculée",
+    prepare: async (page) => {
+      await page.getByLabel("Question").selectOption("HSE_FOLLOW_UP");
+      await expect(page.locator("article[data-status]")).toBeVisible();
+    },
+  },
   { role: "OPS_MANAGER", slug: "pesees", route: "/pesees", label: "Pesées" },
   // P8-18 : routes du routeur absentes de la galerie P09-D.
   { role: "OPS_MANAGER", slug: "gps-zones", route: "/flotte-gps/zones", label: "Zones GPS" },
@@ -164,6 +173,7 @@ const PAGES: readonly GalleryItem[] = [
   },
   { role: "FINANCE", slug: "couts-rentabilite", route: "/couts", label: "Rentabilité / Coûts" },
   { role: "TENANT_ADMIN", slug: "abonnement", route: "/abonnement", label: "Abonnement" },
+  { role: "TENANT_ADMIN", slug: "pilotage-ia", route: "/pilotage-ia", label: "Pilotage IA" },
   { role: "TENANT_ADMIN", slug: "factures", route: "/factures", label: "Factures de l'abonnement" },
   { role: "TENANT_ADMIN", slug: "demarrage", route: "/demarrage", label: "Démarrage" },
   { role: "TENANT_ADMIN", slug: "administration", route: "/administration", label: "Administration" },
@@ -245,6 +255,8 @@ const PAGES: readonly GalleryItem[] = [
 const DARK_SLUGS = new Set([
   // P11-20 : pages publiques (mesurées avant connexion, en tête de liste), cockpits, rapports, qualité des données.
   "connexion", "mot-de-passe-oublie", "qualite-donnees", "cockpits", "rapports",
+  // P12-07 / P12-08.
+  "copilote-reponse", "pilotage-ia",
   "accueil", "tour-de-controle", "vehicules", "gps", "gps-zones", "atelier", "carburant", "hse", "indicateurs",
   "formulaire-mission", "etat-erreur-fiche", "smart-wheel-capteur-simule", "admin-utilisateurs", "fiche-ordre-travail",
 ]);

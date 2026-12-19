@@ -3,6 +3,9 @@
 La permission `supervision.copilot.ask` n'ouvre aucune donnée : chaque section de réponse exige la permission
 de lecture de son écran d'origine sur le site choisi. Aucun texte libre : la question est un identifiant
 validé, les seuls autres paramètres sont le site et la durée (7, 30 ou 90 jours).
+
+`GET /ai/status` (P12-08, permission `supervision.ai.read`) : centre de pilotage IA, état réel de la
+passerelle dans ce processus, en lecture, sans aucune donnée de société.
 """
 
 import uuid
@@ -12,11 +15,12 @@ from fastapi import APIRouter, Depends, Query
 
 from app.authz.dependencies import Authorized, Require, SettingsDep
 from app.authz.routing import SecuredRoute
-from app.copilot import service
-from app.copilot.schemas import CopilotAnswer, CopilotCatalog, QuestionCode
+from app.copilot import ai_status, service
+from app.copilot.schemas import AiStatusOut, CopilotAnswer, CopilotCatalog, QuestionCode
 
 router = APIRouter(tags=["copilote"], route_class=SecuredRoute)
 Ask = Annotated[Authorized, Depends(Require("supervision.copilot.ask"))]
+AiRead = Annotated[Authorized, Depends(Require("supervision.ai.read"))]
 
 
 @router.get("/copilot/questions", response_model=CopilotCatalog)
@@ -43,3 +47,9 @@ def ask(
         auth.db.rollback()
         answer.ai = service.explain_with_ai(settings, answer, facts)
     return answer
+
+
+@router.get("/ai/status", response_model=AiStatusOut)
+def read_ai_status(auth: AiRead, settings: SettingsDep) -> AiStatusOut:
+    """Centre de pilotage IA (P12-08) : état réel de la passerelle et des fonctionnalités IA, sans appel."""
+    return ai_status.read_status(auth, settings)

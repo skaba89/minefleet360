@@ -15,6 +15,7 @@ coupe-circuit et les pauses `Retry-After` sont des événements distincts.
 import http.client
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -22,13 +23,15 @@ import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from app.core.config import Settings
 
 log = logging.getLogger("app.ai_gateway")
 
 Reason = Literal["DISABLED", "BUSY", "REFUSED", "UNAVAILABLE", "INVALID_RESPONSE"]
+# Issue d'un appel parti vers la passerelle (DISABLED n'en est jamais une : rien ne part).
+Outcome = Literal["OK", "BUSY", "REFUSED", "UNAVAILABLE", "INVALID_RESPONSE"]
 
 FAILURE_THRESHOLD = 3
 COOLDOWN_S = 60.0
@@ -58,6 +61,25 @@ class Completion:
     request_id: str = ""
 
 
+@dataclass(frozen=True)
+class BreakerState:
+    open_remaining_s: int
+    paused_reason: Reason | None
+    paused_remaining_s: int
+    consecutive_failures: int
+    last_outcome: Outcome | None
+
+
+@dataclass(frozen=True)
+class GatewayState:
+    """État réel du connecteur dans CE processus (P12-08) : ni adresse, ni clé, ni contenu d'appel."""
+
+    enabled: bool
+    configured: bool
+    breaker: BreakerState
+    call_in_progress: bool
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Une redirection emporterait la clé vers un autre hôte : elle devient une erreur."""
 
@@ -81,6 +103,8 @@ class Breaker:
         self._open_until = 0.0
         self._held_until = 0.0
         self._held_reason: Reason = "BUSY"
+        # Issue du dernier appel réellement parti de ce processus (P12-08, lu par le centre de pilotage).
+        self._last_outcome: Outcome | None = None
 
     def is_open(self) -> bool:
         return time.monotonic() < self._open_until
@@ -99,6 +123,21 @@ class Breaker:
                 pause,
                 extra={"ai_event": "pause", "ai_outcome": reason, "ai_pause_s": pause},
             )
+
+    def record(self, outcome: "Outcome") -> None:
+        self._last_outcome = outcome
+
+    def snapshot(self) -> "BreakerState":
+        """État présent, sans effet de bord : rien n'est réinitialisé, aucun appel ne part."""
+        now = time.monotonic()
+        held = self._held_reason if now < self._held_until else None
+        return BreakerState(
+            open_remaining_s=max(0, math.ceil(self._open_until - now)),
+            paused_reason=held,
+            paused_remaining_s=max(0, math.ceil(self._held_until - now)) if held else 0,
+            consecutive_failures=self._failures,
+            last_outcome=self._last_outcome,
+        )
 
     def success(self) -> None:
         if self._failures >= FAILURE_THRESHOLD:
@@ -125,6 +164,16 @@ class Breaker:
 breaker = Breaker()
 # Un appel à la fois par processus : une passerelle lente n'occupe jamais plus d'un fil de l'API.
 _slot = threading.Lock()
+
+
+def state(settings: Settings) -> GatewayState:
+    """Lecture de l'état présent (centre de pilotage IA, P12-08) : aucun appel réseau, aucun secret."""
+    return GatewayState(
+        enabled=settings.ai_gateway_enabled,
+        configured=bool(settings.ai_gateway_url.strip()) and settings.ai_gateway_api_key is not None,
+        breaker=breaker.snapshot(),
+        call_in_progress=_slot.locked(),
+    )
 
 
 def _log_attempt(
@@ -266,7 +315,7 @@ def complete(settings: Settings, prompt: str, *, max_tokens: int = MAX_TOKENS) -
         raise _short_circuit("BUSY")
     request_id = uuid.uuid4().hex
     started = time.monotonic()
-    outcome: str = "OK"
+    outcome: Outcome = "OK"
     status: int | None = 200
     code: str | None = None
     try:
@@ -277,10 +326,12 @@ def complete(settings: Settings, prompt: str, *, max_tokens: int = MAX_TOKENS) -
         breaker.success()
         return Completion(text=text.strip(), model=model[:64], request_id=request_id)
     except GatewayUnavailable as exc:
-        outcome, status, code = exc.reason, exc.status, exc.code
+        # `DISABLED` ne se produit jamais ici (vérifié avant l'appel) : l'issue est celle de la passerelle.
+        outcome, status, code = cast(Outcome, exc.reason), exc.status, exc.code
         if exc.reason != "BUSY":  # saturation ou quota : la passerelle répond, elle n'est pas en panne
             breaker.failure()
         raise
     finally:
         _slot.release()
+        breaker.record(outcome)
         _log_attempt(outcome, status=status, code=code, request_id=request_id, started=started)

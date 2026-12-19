@@ -34,6 +34,8 @@ const routes = [
   "/pesees",
   "/indicateurs",
   "/qualite-donnees",
+  "/copilote",
+  "/pilotage-ia",
   "/juridique",
   "/couts",
   "/mon-compte/securite",

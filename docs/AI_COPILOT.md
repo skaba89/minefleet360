@@ -3,7 +3,7 @@
 > **Ce socle n'est pas de l'IA.** Les réponses sont calculées par l'application à partir des services
 > existants ; l'explication et les recommandations viennent de gabarits fixes. La passerelle IA
 > (`docs/AI_GATEWAY.md`) est **coupée** (`MF_AI_GATEWAY_ENABLED=false`) : la réponse le dit toujours dans
-> `ai: {available: false, reason: "DISABLED"}`. Aucun écran n'est livré dans ce lot (centre de commande à venir).
+> `ai: {available: false, reason: "DISABLED"}`. Écran : `/copilote` (P12-07, section 9).
 
 Code : `backend/app/copilot/` (registre et lecture), tests : `backend/tests/test_copilot.py`.
 
@@ -108,3 +108,35 @@ futur ne devra afficher le libellé « IA » que sur `ai.text`, et seulement si 
 2. Méthode de répartition des coûts entre contrats (#1003) : tant qu'elle n'est pas validée,
    `LOSS_MAKING_CONTRACTS` ne produit aucun chiffre.
 3. Qualification de la passerelle IA avant toute activation du champ `ai.text`.
+
+## 9. P12-07 — Interface du copilote (`/copilote`)
+
+Écran `frontend/src/pages/CopilotPage.tsx`, tests `CopilotPage.test.tsx` (Vitest) et `e2e-demo/copilote.spec.ts`
+(Playwright, job `demo-journeys`, exécuté en CI seulement). Aucune route ni aucun calcul nouveau côté serveur :
+l'écran lit `GET /copilot/questions` puis `GET /copilot/ask`.
+
+- **Accès** : menu « Copilote » (domaine « Performance & coûts ») affiché seulement avec `supervision.copilot.ask` ;
+  accès direct sans la permission → « Vous n'avez pas accès à cette page. », aucun appel au serveur.
+- **Aucune saisie libre** : une liste déroulante des 8 questions du registre (une question non lisible avec les droits
+  du compte porte la mention « non lisible avec vos droits » et reste choisissable : la réponse dit alors
+  `NOT_AUTHORIZED`), un site (« Tous mes sites » ou un site du compte, initialisé avec le site choisi en haut de page)
+  et une période de 7, 30 ou 90 jours. Rien n'est demandé tant qu'aucune question n'est choisie.
+- **Parties de la question** (registre) : titre, route source et permission exigée de chaque partie.
+- **Réponse** : statut (`ANSWERED` « Réponse calculée », `NOT_AUTHORIZED` « Non autorisé pour ce périmètre »,
+  `METHOD_NOT_VALIDATED` « Méthode non validée — aucun chiffre produit »), période exacte, sites, fraîcheur
+  (« Calculé le … », `generated_at`), mention `computed_by`, explication (gabarits fixes), puis chaque section :
+  chiffres (valeur et unité, état « Calculé / Partiel / Données manquantes / Méthode non validée », période, source et
+  lien vers l'écran d'origine, définition), tableaux (source, cellule absente « — », tableau tronqué signalé),
+  sources de la section (route et permission), limites. Une valeur absente reste « — », jamais zéro (même règle
+  `figureValue` que les rapports).
+- **Parties masquées** : bloc « Parties masquées » listant les titres (`hidden_sections`) avec le badge « Masquée »,
+  sans aucune valeur.
+- **Écrans sources** : tuiles de liens (cibles de 44 px) vers l'écran de chaque chiffre et de chaque recommandation ;
+  les recommandations renvoient vers l'écran où un humain agit, rien n'est déclenché.
+- **Mention IA** : tant que `ai.available` est faux, l'écran affiche **« Calcul déterministe — IA non activée »** (en
+  tête de page et dans la réponse). La case « Demander une reformulation IA » n'apparaît que si le registre annonce
+  `ai.available=true` ; le libellé « Reformulation IA » n'est affiché que sur `ai.text` reçu. Toute autre raison
+  (`BUSY`, `UNFAITHFUL`…) est dite en clair.
+- **Présentation** : composants et jetons existants (aucun ajout à `styles.css`) ; tableaux à défilement interne sur
+  téléphone, thème sombre par les jetons, cibles tactiles de 44 px (règles existantes ≤ 700 px). Routes ajoutées à la
+  galerie UI (`copilote`, `copilote-reponse`, thème sombre) et à `e2e/responsive.spec.ts`.
