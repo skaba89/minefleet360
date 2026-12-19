@@ -37,7 +37,7 @@ from app.core.errors import AppError
 from app.core.http import StrictModel
 from app.fleet.contracts import vehicle_facts
 from app.fleet.gps_models import FleetGpsPosition
-from app.organization.contracts import active_site_in_scope
+from app.organization.contracts import active_site_in_scope, site_in_scope
 
 router = APIRouter(tags=["géolocalisation"], route_class=SecuredRoute)
 GeofenceRead = Annotated[Authorized, Depends(Require("fleet.geofence.read"))]
@@ -470,7 +470,8 @@ def _geofence_out(row: Any) -> GeofenceOut:
 def list_geofences(
     auth: GeofenceRead, site_id: uuid.UUID | None = None, include_inactive: bool = False
 ) -> list[GeofenceOut]:
-    if site_id is not None and not auth.scope.covers_site(site_id):
+    # Même 404 pour un site inexistant, d'une autre société (RLS) ou hors portée (MATRICE_RBAC §1.1.6).
+    if site_id is not None and site_in_scope(auth.db, auth.scope, site_id) is None:
         raise AppError("NOT_FOUND")
     rows = auth.db.execute(
         text(
@@ -730,7 +731,9 @@ def geofence_events(
     period_end: Annotated[AwareDatetime | None, Query(alias="to")] = None,
 ) -> list[GeofenceEvent]:
     """Entrées et sorties de zones de tous les engins d'un site sur la fenêtre (24 h max)."""
-    if not auth.scope.covers_site(site_id):
+    # Site inexistant, d'une autre société (RLS) ou hors portée : même 404 que la route de trajet,
+    # jamais une liste vide qui laisserait croire à un site sans événement (P12-14b).
+    if site_in_scope(auth.db, auth.scope, site_id) is None:
         raise AppError("NOT_FOUND")
     start, end = _window(auth, period_start, period_end)
     rows = list(

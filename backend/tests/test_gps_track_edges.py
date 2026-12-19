@@ -4,7 +4,9 @@
 - un arrêt et un temps de zone qui traversent minuit **heure du site** (fuseau non UTC) restent d'un seul
   tenant, calculés sur les instants UTC, sans découpage ni décalage ;
 - un trou de réception coupe l'arrêt et n'est jamais compté comme temps mesuré ;
-- périmètre : société différente, site hors portée et identifiant d'un engin d'une autre société (IDOR) → 404.
+- périmètre : société différente, site hors portée, engin d'une autre société (IDOR) → 404 ;
+- filtre `site_id` (flux de zone, zones, dernières positions, flux SSE) : site inexistant, d'une autre société
+  ou hors des sites autorisés → 404 au corps identique (P12-14b).
 
 Fixtures synthétiques uniquement (coordonnées et équipements fictifs).
 """
@@ -16,7 +18,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from app.core.config import get_settings
-from tests.conftest import API, Api, TenantFixture
+from tests.conftest import API, Account, Api, TenantFixture
 from tests.test_gps_track_intelligence import LOAD, _fence, _insert, _vehicle
 
 SITE_TZ = "Asia/Kolkata"  # UTC+05:30 : minuit local ≠ minuit UTC
@@ -149,15 +151,59 @@ def test_track_scope_and_idor_never_leak(api: Api, client: TestClient) -> None:
         denied = client.get(f"{API}/vehicles/{vehicle}/gps/track", headers=headers, params=params)
         assert denied.status_code == 404, denied.text
         assert "stops" not in denied.text and "zone_times" not in denied.text
-    # Flux de zone : site hors portée → 404 ; site d'une autre société → RLS, aucun événement, réponse
-    # identique à celle d'un identifiant inexistant (pas d'oracle d'existence).
-    scoped = client.get(f"{API}/gps/geofence-events", headers=ops_s2.headers, params=feed_params)
-    assert scoped.status_code == 404, scoped.text
-    foreign = client.get(f"{API}/gps/geofence-events", headers=other_ops.headers, params=feed_params)
-    unknown = client.get(
-        f"{API}/gps/geofence-events",
-        headers=other_ops.headers,
-        params={**params, "site_id": "00000000-0000-4000-8000-000000000000"},
-    )
-    assert (foreign.status_code, foreign.json()) == (unknown.status_code, unknown.json())
-    assert foreign.status_code in (200, 404) and (foreign.status_code == 404 or foreign.json() == [])
+    # Flux de zone (P12-14b) : site inexistant, d'une autre société ou hors des sites autorisés → même 404
+    # que la route de trajet, corps identique (pas d'oracle d'existence, jamais une liste vide trompeuse).
+    feed = "/gps/geofence-events"
+    _assert_same_404_for_foreign_sites(client, t, other, ops, ops_s2, other_ops, feed, params)
+
+
+def _strip(body: dict[str, object]) -> dict[str, object]:
+    return {k: v for k, v in body.items() if k != "request_id"}
+
+
+def _assert_same_404_for_foreign_sites(
+    client: TestClient,
+    t: TenantFixture,
+    other: TenantFixture,
+    ops: Account,
+    ops_s2: Account,
+    other_ops: Account,
+    path: str,
+    params: dict[str, str],
+) -> None:
+    """Règle commune MATRICE_RBAC §1.1.6 sur un filtre `site_id` de requête : 404 identique partout."""
+    unknown_site = "00000000-0000-4000-8000-000000000000"
+    cases = {
+        "inexistant (portée société)": (ops.headers, unknown_site),
+        "autre société (portée société)": (ops.headers, str(other.sites["S1"])),
+        "hors des sites autorisés": (ops_s2.headers, str(t.sites["S1"])),
+        "site de A vu depuis B": (other_ops.headers, str(t.sites["S1"])),
+        "inexistant (portée site)": (ops_s2.headers, unknown_site),
+    }
+    bodies: dict[str, dict[str, object]] = {}
+    for label, (headers, site) in cases.items():
+        resp = client.get(f"{API}{path}", headers=headers, params={**params, "site_id": site})
+        assert resp.status_code == 404, (path, label, resp.text)
+        bodies[label] = _strip(resp.json())
+    assert len({repr(b) for b in bodies.values()}) == 1, (path, bodies)
+
+
+def test_site_filters_of_gps_reads_answer_the_same_404(api: Api, client: TestClient) -> None:
+    """P12-14b : autres lectures GPS filtrées par `site_id` de requête, même règle que le flux de zone."""
+    t, other = api.tenant(), api.tenant()
+    ops = api.user(t, "OPS_MANAGER")
+    ops_s2 = api.user(t, "OPS_MANAGER", "SITE", "S2")
+    other_ops = api.user(other, "OPS_MANAGER")
+    for path in ("/geofences", "/vehicles/gps/latest"):
+        own = client.get(f"{API}{path}", headers=ops.headers, params={"site_id": str(t.sites["S1"])})
+        assert own.status_code == 200, (path, own.text)
+        _assert_same_404_for_foreign_sites(client, t, other, ops, ops_s2, other_ops, path, {})
+    # Flux SSE : le refus intervient avant tout démarrage du streaming.
+    for headers, site in (
+        (ops.headers, str(other.sites["S1"])),
+        (ops.headers, "00000000-0000-4000-8000-000000000000"),
+        (ops_s2.headers, str(t.sites["S1"])),
+    ):
+        stream = client.stream("GET", f"{API}/vehicles/gps/stream", headers=headers, params={"site_id": site})
+        with stream as r:
+            assert r.status_code == 404, site

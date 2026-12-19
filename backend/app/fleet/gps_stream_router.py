@@ -29,6 +29,7 @@ from app.fleet.gps_notification_listener import gps_notification_hub
 from app.fleet.gps_schemas import GpsLatestPositionOut
 from app.fleet.gps_source_read import active_sources
 from app.identity.models import AuthSession, UserAccount
+from app.organization.contracts import site_in_scope
 from app.organization.models import Tenant
 
 router = APIRouter(tags=["géolocalisation"], route_class=SecuredRoute)
@@ -162,7 +163,8 @@ async def gps_stream(
     La vérification 401/403 est effectuée avant la réponse streaming. Pendant
     le flux, la session et les droits sont revalidés par une session SQL courte.
     """
-    if site_id is not None and not auth.scope.covers_site(site_id):
+    # Site inexistant, d'une autre société (RLS) ou hors portée : même 404, avant tout streaming.
+    if site_id is not None and site_in_scope(auth.db, auth.scope, site_id) is None:
         raise AppError("NOT_FOUND")
     # Pas d'attente longue, pas de streaming démarré avec HTTP 200 si saturé.
     try:
