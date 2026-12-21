@@ -14,7 +14,10 @@ jobs:
     runs-on: ubuntu-24.04
     # Suite complète mesurée de 14 min 30 à 19 min 34 le 14/12/2026 selon la machine : à 20 min, un job sans
     # aucun test en échec a été annulé à 98 % (#987).
-    timeout-minutes: 30
+    # 21/12/2026 : 10 398 tests, job de 20 min 38 à 28 min 21 sur 11 exécutions réussies ; sur main 539c0d9a, la
+    # suite entière a réussi en 29 min 05 et le job a été annulé à 30 min (run 50816362476). Plafond porté à 45 min
+    # (≈ 1,6 × le maximum réussi). Suite à donner : répartir la suite en plusieurs jobs plutôt que relever encore.
+    timeout-minutes: 45
     services:
       db:
         image: postgis/postgis:16-3.4
