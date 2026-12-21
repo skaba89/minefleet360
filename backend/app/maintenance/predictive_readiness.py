@@ -21,7 +21,9 @@ Définitions (période d'observation : de la première donnée de la portée à 
   (démonstration, recette) ; le critère `PROVENANCE` reste donc non rempli tant que cette marque n'existe pas.
 
 Tous les seuils sont des VALEURS DE TRAVAIL NON QUALIFIÉES (aucune validation métier ni statistique) ; ils
-sont renvoyés dans `parameters` avec cette mention. Lecture seule : rien n'est écrit, rien n'est audité.
+sont renvoyés dans `parameters` avec cette mention. Les seuils de profondeur, de régularité des relevés et de
+part des engins réguliers sont comparés avant arrondi de présentation. Lecture seule : rien n'est écrit,
+rien n'est audité.
 
 Isolation : RLS forcée (tenant courant) et sites de la permission `maintenance.reliability.read` ; un site
 hors portée ou d'une autre société → 404. Ce module n'expose aucune route (contrat OpenAPI inchangé) :
@@ -46,11 +48,13 @@ from app.fleet.models import VehicleMeterReading
 from app.maintenance.models import WorkOrder
 from app.organization.contracts import site_in_scope
 
-METHOD_VERSION = "predictive-readiness-v1"
+METHOD_VERSION = "predictive-readiness-v2"
 PERMISSION = "maintenance.reliability.read"
 EXCLUDED = ("REJECTED", "CANCELLED")
 WORKING_VALUE = "valeur de travail NON QUALIFIÉE"
 DAY_SECONDS = Decimal(86400)
+MICROSECOND = timedelta(microseconds=1)
+DAY_MICROSECONDS = timedelta(days=1) // MICROSECOND
 
 STATUS_DATA_ABSENT = "PREDICTIVE_NOT_QUALIFIED_DATA_ABSENT"
 STATUS_NO_MODEL = "PREDICTIVE_NOT_QUALIFIED_NO_MODEL"
@@ -179,13 +183,19 @@ def _days(delta: timedelta) -> Decimal:
     return (Decimal(delta.total_seconds()) / DAY_SECONDS).quantize(Decimal("0.01"))
 
 
-def median_gap_days(times: tuple[datetime, ...]) -> Decimal | None:
-    """Écart médian, en jours, entre relevés consécutifs triés ; None sous 2 relevés."""
+def _median_gap_microseconds(times: tuple[datetime, ...]) -> Decimal | None:
+    """Médiane exacte (y compris les demi-microsecondes), sans arrondi intermédiaire."""
     ordered = sorted(times)
     if len(ordered) < 2:
         return None
-    gaps = [_days(b - a) for a, b in pairwise(ordered)]
-    return Decimal(median(gaps)).quantize(Decimal("0.01"))
+    gaps = [Decimal((b - a) // MICROSECOND) for a, b in pairwise(ordered)]
+    return Decimal(median(gaps))
+
+
+def median_gap_days(times: tuple[datetime, ...]) -> Decimal | None:
+    """Écart médian en jours, arrondi uniquement pour présentation ; None sous 2 relevés."""
+    gap = _median_gap_microseconds(times)
+    return (gap / DAY_MICROSECONDS).quantize(Decimal("0.01")) if gap is not None else None
 
 
 def _parameters(params: ReadinessParameters) -> dict[str, Any]:
@@ -235,10 +245,13 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
     active = [v for v in facts.vehicles if v.active]
     regular = 0
     for vehicle in active:
-        gap = median_gap_days(readings[vehicle.vehicle_id])
-        if gap is not None and gap <= params.max_median_reading_gap_days:
+        gap = _median_gap_microseconds(readings[vehicle.vehicle_id])
+        if gap is not None and gap <= params.max_median_reading_gap_days * DAY_MICROSECONDS:
             regular += 1
     regular_share = (Decimal(regular) / Decimal(len(active))).quantize(Decimal("0.001")) if active else None
+    # Comparaison rationnelle exacte : le ratio arrondi affiché ne décide jamais de la réussite.
+    numerator, denominator = params.min_regular_meter_share.as_integer_ratio()
+    regular_share_met = bool(active) and regular * denominator >= numerator * len(active)
 
     train = sum(1 for f in labelled if split_at is not None and f.reported_at < split_at)
     validation = sum(1 for f in labelled if split_at is not None and f.reported_at >= split_at)
@@ -250,10 +263,11 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
             history_days,
             params.min_history_days,
             "jours",
-            history_days is not None and history_days >= params.min_history_days,
+            history is not None and history.days >= params.min_history_days,
             "aucune panne ni relevé d'horamètre dans la portée"
             if history_days is None
-            else f"{history_days} jours observés pour {params.min_history_days} demandés",
+            else f"{history_days} jours observés (arrondis) pour {params.min_history_days} demandés ; "
+            "seuil évalué avant arrondi",
             missing_data=history_days is None,
         ),
         Criterion(
@@ -295,11 +309,11 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
             regular_share,
             params.min_regular_meter_share,
             "part (0 à 1)",
-            regular_share is not None and regular_share >= params.min_regular_meter_share,
+            regular_share_met,
             "aucun engin actif dans la portée"
             if regular_share is None
             else f"{regular} engins réguliers sur {len(active)} actifs "
-            f"(écart médian ≤ {params.max_median_reading_gap_days} jours)",
+            f"(écart médian ≤ {params.max_median_reading_gap_days} jours, seuils évalués avant arrondi)",
             missing_data=regular_share is None,
         ),
         Criterion(
