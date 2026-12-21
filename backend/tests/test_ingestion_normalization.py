@@ -317,6 +317,39 @@ def test_verrou_contre_deux_executions_simultanees(
     assert normalize(tenant, "GPS_POSITION", now=_later()).status == "UP_TO_DATE"
 
 
+def test_gps_etat_intermediaire_juste_quand_un_point_intermediaire_arrive_plus_tard(
+    client: TestClient,
+    w: World,  # noqa: F811
+) -> None:
+    """P13 : lots dans l'ordre de réception ; un point déjà normalisé n'est jamais réécrit en sautant un
+    point intermédiaire reçu mais pas encore traité (segment faux si l'exécution s'arrête entre deux lots)."""
+    tenant, site, vehicle = _setup(client, w)
+    base = datetime.now(UTC) - timedelta(minutes=30)
+    arrival = {3: 0, 4: 0, 0: 60, 1: 60, 2: 120}  # 3 et 4 reçus d'abord, puis 0 et 1, enfin 2
+    track = _track(base, base, 5)
+    ids = _points(
+        tenant,
+        site,
+        vehicle,
+        [
+            (rec, base + timedelta(minutes=1, seconds=arrival[i]), lat, acc)
+            for i, (rec, _, lat, acc) in enumerate(track)
+        ],
+    )
+    partial = normalize(tenant, "GPS_POSITION", batch_size=2, max_rows=4, now=_later())
+    assert (partial.status, partial.rows_read) == ("PARTIAL", 4)
+    rows = {row.gps_position_id: row for row in _gps(tenant)}
+    assert set(rows) == {ids[0], ids[1], ids[3], ids[4]}
+    # Le point 3 a pour précédent le point 2 (reçu, non encore traité), pas le point 1 : segment de 30 s.
+    assert rows[ids[3]].prev_retained_position_id == ids[2]
+    assert rows[ids[3]].segment_s == 30
+    final = normalize(tenant, "GPS_POSITION", batch_size=2, now=_later())
+    assert final.status == "UP_TO_DATE"
+    chain = _gps(tenant)
+    assert [r.gps_position_id for r in chain] == ids
+    assert [r.prev_retained_position_id for r in chain] == [None, *ids[:4]]
+
+
 def test_execution_a_blanc_et_bornes(client: TestClient, w: World) -> None:  # noqa: F811
     tenant, site, vehicle = _setup(client, w)
     base = datetime.now(UTC) - timedelta(minutes=30)
