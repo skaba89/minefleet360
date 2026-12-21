@@ -17,10 +17,10 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { ENTERPRISE_THEME_STORAGE_KEY } from "../src/lib/enterpriseTheme";
-import { account, platformAccount, type Account } from "./fixtures";
+import { account, apiLogin, dispatcherSite, platformAccount, preparePair, type Account } from "./fixtures";
 import { redactions } from "./gallery-mask";
 
 const destination = resolve("artifacts", "ui-gallery");
@@ -583,6 +583,63 @@ async function runGallery(page: Page, viewport: Viewport, items: readonly Galler
   }
   expect(findings).toHaveLength(items.length);
 }
+
+/**
+ * P13-01 : la galerie crée elle-même, par l'API, une mission ouverte et un ordre de travail ouvert (valeurs
+ * fictives uniques) dans l'espace des fiches. Avant, `/missions` et `/atelier` (filtre « ouvertes » par défaut)
+ * dépendaient des données laissées par les autres parcours CI ; aucun seed n'en crée. Si ces parcours avaient
+ * tout clôturé, la galerie échouait (« aucune fiche à ouvrir », run 50481442687).
+ */
+async function prepareOpenDetailRecords(request: APIRequestContext): Promise<void> {
+  const post = async (url: string, headers: Record<string, string>, data: unknown) => {
+    const resp = await request.post(url, { headers, data });
+    expect(resp.ok(), `${url} : ${await resp.text()}`).toBeTruthy();
+    return resp.json();
+  };
+  const dispatcher = account("DISPATCHER", DETAIL_WORKSPACE);
+  const dispatcherHeaders = await apiLogin(request, dispatcher);
+  const site = await dispatcherSite(request, dispatcherHeaders);
+  const admin = await apiLogin(request, account("TENANT_ADMIN", DETAIL_WORKSPACE));
+  const ops = await apiLogin(request, account("OPS_MANAGER", DETAIL_WORKSPACE));
+  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const place = (code: string, kind: string) =>
+    post("/api/v1/site-locations", admin, { site_id: site, code, name: `Lieu galerie ${code}`, kind });
+  const origin = await place(`GCH${suffix}`, "LOADING_POINT");
+  const destination = await place(`GDE${suffix}`, "DUMP_POINT");
+  const material = await post("/api/v1/materials", admin, { code: `GM${suffix}`, name: `Matériau galerie ${suffix}` });
+  const pair = await preparePair(request, DETAIL_WORKSPACE, site, { eligible: true });
+  const vehicle = (
+    await (await request.get("/api/v1/vehicles", { headers: ops, params: { fleet_number: pair.fleetNumber } })).json()
+  ).items[0];
+  const driver = (
+    await (await request.get("/api/v1/drivers", { headers: ops, params: { q: pair.driverOption.split(" — ")[1]! } })).json()
+  ).items[0];
+  const assignment = await post("/api/v1/vehicle-assignments", ops, {
+    vehicle_id: vehicle.vehicle_id,
+    driver_id: driver.driver_id,
+    valid_from: new Date().toISOString(),
+  });
+  // Mission planifiée, laissée ouverte : la liste par défaut l'affiche.
+  await post("/api/v1/missions", ops, {
+    vehicle_assignment_id: assignment.vehicle_assignment_id,
+    origin_location_id: origin.site_location_id,
+    destination_location_id: destination.site_location_id,
+    material_id: material.material_id,
+    planned_start: new Date().toISOString(),
+  });
+  // Ordre de travail signalé, non immobilisant, laissé ouvert.
+  await post("/api/v1/work-orders", dispatcherHeaders, {
+    vehicle_id: vehicle.vehicle_id,
+    symptom_code: "ENGINE",
+    priority: "LOW",
+    immobilize: false,
+  });
+}
+
+test.beforeAll(async ({ request }) => {
+  if (process.env.MF_UI_GALLERY !== "1") return;
+  await prepareOpenDetailRecords(request);
+});
 
 const useViewport = (viewport: Viewport) => test.use({
   viewport: { width: viewport.width, height: viewport.height },
