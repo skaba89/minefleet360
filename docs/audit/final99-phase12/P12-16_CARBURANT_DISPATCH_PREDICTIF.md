@@ -141,3 +141,23 @@ métriques acceptées (précision, rappel, délai d'anticipation, fausses alerte
    bases, avant tout jeu d'entraînement.
 5. Dispatching : choisir un calculateur d'itinéraire et donner des coordonnées aux lieux de chargement avant
    tout ETA ; valider la fenêtre de 12 h. Carburant : valider les seuils P06-C / P9-13 et le délai fournisseur.
+
+
+## 5. P13-08a — précision des seuils (version v2)
+
+La méthode `predictive-readiness-v2` conserve les seuils de travail et les unités de v1,
+mais les décisions utilisent la durée réelle, la médiane des intervalles en microsecondes
+(y compris une demi-microseconde) et le ratio exact des engins actifs. L'arrondi à deux
+décimales pour les jours et à trois décimales pour la part reste une présentation, jamais
+une décision. Une valeur affichée égale au seuil peut donc légitimement être accompagnée
+de `met: false` : le motif indique que le seuil est évalué avant arrondi.
+
+Exemples de frontières : 365 jours moins 1 seconde, médiane de 7 jours plus 0,5 µs,
+et 399 engins réguliers sur 499 (arrondi à 0,800 mais part réelle inférieure à 0,8).
+Les bornes exactes demeurent inclusives. Trois tests de régression sont ajoutés
+à `backend/tests_unit/test_predictive_readiness_rules.py`.
+
+Cette correction ne crée aucune route, migration ou permission et ne change ni les règles
+de portée RLS ni les données. Le prédictif reste **NON QUALIFIÉ**, sans modèle entraîné.
+La qualification des seuils, l'exposition du service et les données représentatives
+restent à valider séparément.

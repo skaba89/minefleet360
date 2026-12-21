@@ -177,3 +177,43 @@ def test_invalid_inputs_are_refused() -> None:
         ReadinessParameters(min_history_days=0)
     with pytest.raises(ValueError):
         ReadinessParameters(min_regular_meter_share=Decimal("1.2"))
+
+
+def test_history_depth_just_below_threshold_does_not_round_up_to_pass() -> None:
+    v = uuid.uuid4()
+    at = CUTOFF - timedelta(days=365) + timedelta(seconds=1)
+    result = assess(ReadinessFacts(CUTOFF, (Failure(v, "ENGINE", at, True),)))
+    criterion = _criteria(result)["HISTORY_DEPTH"]
+    assert criterion.value == Decimal("365.00")  # arrondi de présentation, pas un seuil satisfait
+    assert not criterion.met
+    assert "avant arrondi" in criterion.reason
+
+
+def test_meter_gap_threshold_is_checked_before_rounding_the_median() -> None:
+    v = uuid.uuid4()
+    start = CUTOFF - timedelta(days=30)
+    # Trois mesures : 7 j et 7 j + 1 µs. La vraie médiane excède 7 j de 0,5 µs.
+    times = (start, start + timedelta(days=7), start + timedelta(days=14, microseconds=1))
+    assert median_gap_days(times) == Decimal("7.00")
+    result = assess(ReadinessFacts(CUTOFF, (), (VehicleMeters(v, True, times),)))
+    assert result.regular_meter_vehicles == 0
+    assert not _criteria(result)["METER_REGULARITY"].met
+    # La borne exacte reste inclusive.
+    exact = (start, start + timedelta(days=7), start + timedelta(days=14))
+    result = assess(ReadinessFacts(CUTOFF, (), (VehicleMeters(v, True, exact),)))
+    assert result.regular_meter_vehicles == 1
+    assert _criteria(result)["METER_REGULARITY"].met
+
+
+def test_regular_meter_share_does_not_round_up_to_pass() -> None:
+    start = CUTOFF - timedelta(days=30)
+    times = (start, start + timedelta(days=7))
+    vehicles = tuple(VehicleMeters(uuid.UUID(int=i + 1), True, times if i < 399 else ()) for i in range(499))
+    result = assess(ReadinessFacts(CUTOFF, (), vehicles))
+    criterion = _criteria(result)["METER_REGULARITY"]
+    assert result.regular_meter_vehicles == 399
+    assert criterion.value == Decimal("0.800")  # exactement 399/499 < 0,8
+    assert not criterion.met
+    # Seuil inclusif : exactement 4/5.
+    result = assess(ReadinessFacts(CUTOFF, (), vehicles[:4] + (vehicles[-1],)))
+    assert _criteria(result)["METER_REGULARITY"].met
