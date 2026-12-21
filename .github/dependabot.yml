@@ -51,6 +51,14 @@ updates:
       time: "06:00"
       timezone: "Europe/Paris"
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "typescript"
+        # Report documenté (P13-03, #1099) : openapi-typescript 7.13.0, dernière version publiée au 2026-12-21,
+        # exige TypeScript ^5 (npm ci → ERESOLVE) et appelle l'API du compilateur (ts.factory, createPrinter) que
+        # le paquet typescript 7 n'expose plus. Les mises à jour mineures et correctives de la 5.x restent proposées.
+        # À retirer quand openapi-typescript acceptera TypeScript 6 ou 7 : vérifier chaque mois
+        # `npm view openapi-typescript@latest peerDependencies`, puis migrer délibérément.
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         update-types:
