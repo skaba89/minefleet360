@@ -251,3 +251,14 @@ parallèle n'est créé.
 - Découpage en voyages (départ / arrivée entre deux arrêts) et rapport journalier **par journée du site** :
   nécessitent un contrat de réponse ou une route nouvelle (sérialisation par le coordinateur).
 - Distance routière : seulement après activation d'un réseau de pistes **en vigueur** par site (voir P9-15).
+
+
+### P13-07a — début d'arrêt non mesuré après coupure GPS
+
+Le serveur coupe déjà les arrêts sur chaque trou de réception. L'affichage signalait la
+fin non mesurée avant une coupure, mais pas le début non mesuré au premier point retenu
+après une coupure. `stopEdges` distingue désormais ce bord (`STARTS_AFTER_GAP`) et conserve
+les autres motifs ; un arrêt encadré par deux coupures signale les deux bords. La durée
+mesurée, les coordonnées et le contrat API restent intacts : aucune interpolation ni
+estimation supplémentaire. Deux tests unitaires et un test d'affichage couvrent ces
+scénarios. Les seuils restent des valeurs de travail NON QUALIFIÉES terrain.

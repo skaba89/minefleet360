@@ -32,6 +32,20 @@ describe("stopEdges", () => {
     expect(stopEdges(points, gaps, [{ start: iso(5), end: iso(25) }])).toEqual([["ENDS_BEFORE_GAP"]]);
   });
 
+  it("signale un début d'arrêt juste après une interruption, même s'il ne touche pas les bords du trajet", () => {
+    const points = [p(0), p(40), p(50), p(60), p(70)];
+    const gaps = [{ start: iso(0), end: iso(40) }];
+    expect(stopEdges(points, gaps, [{ start: iso(40), end: iso(60) }])).toEqual([["STARTS_AFTER_GAP"]]);
+  });
+
+  it("signale les deux bords d'un arrêt entre deux interruptions, sans prolonger sa durée", () => {
+    const points = [p(0), p(40), p(50), p(60), p(100), p(110)];
+    const gaps = [{ start: iso(0), end: iso(40) }, { start: iso(60), end: iso(100) }];
+    expect(stopEdges(points, gaps, [{ start: iso(40), end: iso(60) }])).toEqual([
+      ["STARTS_AFTER_GAP", "ENDS_BEFORE_GAP"],
+    ]);
+  });
+
   it("ne signale rien pour un arrêt mesuré de bout en bout, y compris à travers minuit", () => {
     const points = [p(0), p(5), p(25), p(40)];
     // 23:55 → 00:15 UTC : la date change, l'arrêt reste mesuré aux deux bouts.
