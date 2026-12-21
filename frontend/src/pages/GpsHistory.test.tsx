@@ -126,6 +126,32 @@ it("P12-14 : arrêt à travers minuit heure du site, début et fin non mesurés 
   client.clear();
 });
 
+it("P13-07a : signale le début non mesuré d'un arrêt après une coupure GPS sans modifier sa durée", async () => {
+  const at = ["03:00", "03:40", "03:50", "04:00", "04:10"].map((time) => `2026-11-02T${time}:00Z`);
+  vi.mocked(call).mockResolvedValue({
+    data: {
+      ...track,
+      points: at.map((timestamp, i) => ({
+        ...track.points[0],
+        recorded_at: timestamp,
+        received_at: timestamp,
+        latitude: i === 4 ? 9.5 : 9.49,
+        quality: "OK",
+      })),
+      gaps: [{ start: at[0], end: at[1], minutes: 40 }],
+      stops: [{ start: at[1], end: at[3], minutes: 20, latitude: 9.49, longitude: -13.705 }],
+    },
+    etag: null,
+  } as never);
+  const client = show();
+  fireEvent.change(screen.getByLabelText("Finalité"), { target: { value: "OPERATIONS_REVIEW" } });
+  fireEvent.click(screen.getByRole("button", { name: "Afficher le trajet" }));
+  const stop = await screen.findByText(/20 min, durée minorée\)/);
+  expect(stop.textContent).toMatch(/après une interruption de réception : début non mesuré/);
+  expect(stop.textContent).not.toMatch(/fin non mesurée/);
+  client.clear();
+});
+
 it("n'affiche rien sans le droit d'historique", () => {
   grants = [{ role_code: "DISPATCHER", scope_type: "SITE", site_id: "s1" }];
   const client = show();
