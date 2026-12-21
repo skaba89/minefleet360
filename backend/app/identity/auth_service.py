@@ -438,17 +438,26 @@ def accept_invitation(
     db.commit()
 
 
-def request_password_reset(
-    db: Session, *, code: str, email: str, clock: Clock, settings: Settings, limiters: AuthLimiters
-) -> EmailMessage | None:
-    """US-1.10 A1 : réponse identique (202) que le compte existe ou non."""
-    now = clock.now()
+def admit_password_reset(
+    *, code: str, email: str, now: datetime, settings: Settings, limiters: AuthLimiters
+) -> None:
+    """US-1.10 A1, partie synchrone : seul le limiteur, sans lecture de base (aucun oracle temporel).
+
+    Ce qui dépend de l'existence du compte (recherche, jeton, audit, courriel) se fait après la réponse :
+    mesuré le 21-12, le faire avant ajoutait ~8,5 ms médians quand le compte existe (P13-13).
+    """
     ip_key = f"reset-ip:{_client_key()}"
     pair_key = f"reset:{code.strip().lower()}:{email.strip().lower()}"
     if limiters.tokens.is_blocked(ip_key, now) or limiters.tokens.is_blocked(pair_key, now):
         raise _rate_limited(settings)
     limiters.tokens.record_failure(ip_key, now)  # compte chaque demande : limite le volume par source
     limiters.tokens.record_failure(pair_key, now)
+
+
+def request_password_reset(
+    db: Session, *, code: str, email: str, now: datetime, settings: Settings
+) -> EmailMessage | None:
+    """US-1.10 A1, partie différée (après la réponse 202) : jeton et audit si le compte est actif."""
     code = code.strip().lower()
     if code == settings.platform_tenant_code:
         return None

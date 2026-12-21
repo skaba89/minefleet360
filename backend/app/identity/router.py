@@ -1,17 +1,21 @@
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Header, Query, Request, Response, status
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized, ClockDep, DbSession, Require, SettingsDep, load_grants
 from app.authz.routing import SecuredRoute
 from app.core.config import Settings
+from app.core.db import new_session
 from app.core.email import EmailMessage, EmailSender
 from app.core.errors import AppError
 from app.core.http import IfMatch, Page, Pagination, etag
 from app.core.logging import security_logger
+from app.core.request_context import RequestMeta, get_request_meta, set_request_meta
 from app.identity import auth_service, mfa_service, service
 from app.identity.auth_service import AuthLimiters, IssuedChallenge, IssuedSession
 from app.identity.contracts import mfa_notice, revoke_sessions
@@ -214,18 +218,48 @@ def accept_invitation(
 def password_reset_request(
     body: ResetRequest,
     background_tasks: BackgroundTasks,
-    db: DbSession,
     clock: ClockDep,
     settings: SettingsDep,
     limiters: LimitersDep,
     email: EmailDep,
 ) -> dict[str, str]:
-    message = auth_service.request_password_reset(
-        db, code=body.workspace_code, email=body.email, clock=clock, settings=settings, limiters=limiters
+    now = clock.now()
+    auth_service.admit_password_reset(
+        code=body.workspace_code, email=body.email, now=now, settings=settings, limiters=limiters
     )
-    if message is not None:
-        background_tasks.add_task(_deliver_quietly, email, message)
+    # Recherche du compte, jeton, audit et courriel après la réponse : même durée, compte existant ou non.
+    background_tasks.add_task(
+        _password_reset_after_response,
+        body.workspace_code,
+        body.email,
+        now,
+        settings,
+        email,
+        get_request_meta(),
+    )
     return {"message_fr": "Si un compte correspond, un lien de réinitialisation a été envoyé."}
+
+
+def _password_reset_after_response(
+    code: str,
+    address: str,
+    now: datetime,
+    settings: Settings,
+    sender: EmailSender,
+    meta: RequestMeta | None,
+) -> None:
+    """Session propre (celle de la requête est fermée) ; l'audit garde l'IP et l'identifiant de la requête."""
+    set_request_meta(meta)
+    try:
+        with new_session() as db:
+            message = auth_service.request_password_reset(
+                db, code=code, email=address, now=now, settings=settings
+            )
+    except SQLAlchemyError:
+        security_logger.error("password_reset_request_failed")
+        return
+    if message is not None:
+        _deliver_quietly(sender, message)
 
 
 def _deliver_quietly(sender: EmailSender, message: EmailMessage) -> None:
