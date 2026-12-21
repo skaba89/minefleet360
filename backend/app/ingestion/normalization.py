@@ -316,27 +316,37 @@ def _gps_batch(
             {"t": tenant_id, "v": vehicle_id, "t0": t0},
         ).one_or_none()
         lower: Key = (anchor.recorded_at, anchor.gps_position_id) if anchor else (t0 - GPS_LATE_WINDOW, NIL)
-        # Chaîne : points de l'engin depuis l'ancre, reçus avant l'horizon ; au-delà du dernier point du lot,
-        # seulement ceux déjà normalisés (à réécrire s'ils changent) : les autres viendront dans leur lot.
+        # Chaîne : points de l'engin depuis l'ancre, reçus avant l'horizon, jusqu'au dernier point du lot
+        # ou, au-delà, jusqu'au dernier point déjà normalisé (à réécrire s'il change). Les points
+        # intermédiaires pas encore normalisés restent dans la chaîne comme contexte : sans eux, un point
+        # déjà normalisé serait réécrit avec un précédent erroné jusqu'au lot suivant (les lots suivent
+        # l'ordre de réception, pas d'enregistrement). Ils ne sont pas écrits ici : ils viendront dans
+        # leur lot.
         points = db.execute(
             text(
-                f"SELECT {_GPS_COLUMNS} FROM fleet_gps_position p"  # noqa: S608 — colonnes constantes
+                f"SELECT {_GPS_COLUMNS}, n.gps_position_id IS NOT NULL AS normalized"  # noqa: S608
+                " FROM fleet_gps_position p"
                 " LEFT JOIN gps_position_normalized n"
                 " ON n.tenant_id = p.tenant_id AND n.gps_position_id = p.gps_position_id"
                 " WHERE p.tenant_id = :t AND p.vehicle_id = :v AND (p.recorded_at, p.gps_position_id) >="
                 " (:la, :li)"
-                " AND p.received_at <= :h AND (p.recorded_at <= :tmax OR n.gps_position_id IS NOT NULL)"
+                " AND p.received_at <= :h AND p.recorded_at <= GREATEST(:tmax, ("
+                "  SELECT max(m.recorded_at) FROM gps_position_normalized m"
+                "  WHERE m.tenant_id = :t AND m.vehicle_id = :v))"
                 " ORDER BY p.recorded_at, p.gps_position_id"
             ),
             {"t": tenant_id, "v": vehicle_id, "la": lower[0], "li": lower[1], "h": horizon, "tmax": t_max},
         ).all()
+        normalized = {p.gps_position_id for p in points if p.normalized}
         for item in gps_chain(points):
             # L'ancre n'est pas réécrite (son précédent est hors chaîne) ; sans ancre, le contexte antérieur
-            # au
-            # premier point du lot sert seulement de référence.
+            # au premier point du lot sert seulement de référence.
             if anchor is not None and item["id"] == anchor.gps_position_id:
                 continue
             if anchor is None and item["recorded"] < t0:
+                continue
+            # Contexte postérieur au lot, pas encore normalisé : sera écrit dans son propre lot.
+            if item["recorded"] > t_max and item["id"] not in normalized:
                 continue
             rows.append(item)
     written = 0
