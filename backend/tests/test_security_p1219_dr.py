@@ -298,3 +298,10 @@ def test_every_published_image_carries_an_sbom_and_a_signed_provenance() -> None
     assert build["with"]["push"] is True
     runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert 'cosign sign --yes "$IMAGE_REF"' in runs and "cosign verify \\" in runs
+    # P13-13 (W1) : le SBOM est attesté par le workflow et revérifié contre son identité exacte.
+    assert 'cosign attest --yes --type spdxjson --predicate "$sbom" "$IMAGE_REF"' in runs
+    assert "cosign verify-attestation --type spdxjson" in runs
+    sbom_name = "Vérifier le SBOM SPDX signé (auto-contrôle)"
+    sbom_check = next(s for s in job["steps"] if s.get("name") == sbom_name)
+    assert "release-images.yml@" in sbom_check["env"]["WORKFLOW_IDENTITY"]
+    assert '--certificate-identity "$WORKFLOW_IDENTITY"' in sbom_check["run"]

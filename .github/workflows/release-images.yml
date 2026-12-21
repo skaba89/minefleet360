@@ -165,3 +165,31 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-identity "$WORKFLOW_IDENTITY" "$IMAGE_REF" >/dev/null
           echo "Attestation SLSA v1 vérifiée : $IMAGE_REF" >> "$GITHUB_STEP_SUMMARY"
+
+      # P13-13 (W1 de P12-19) : le SBOM SPDX produit par BuildKit est publié avec l'image mais n'était pas signé ;
+      # rien ne garantissait qu'il venait de ce workflow. Il est extrait, contrôlé (document SPDX non vide), puis
+      # attesté en keyless et revérifié contre l'identité exacte du workflow.
+      - name: Publier le SBOM SPDX signé (keyless)
+        env:
+          IMAGE_REF: ${{ steps.digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          sbom="$(mktemp)"
+          trap 'rm -f "$sbom"' EXIT
+          docker buildx imagetools inspect "$IMAGE_REF" --format '{{json .SBOM.SPDX}}' > "$sbom"
+          jq -e '(.spdxVersion | type == "string") and (.packages | type == "array" and length > 0)' "$sbom" >/dev/null
+          cosign attest --yes --type spdxjson --predicate "$sbom" "$IMAGE_REF"
+
+      - name: Vérifier le SBOM SPDX signé (auto-contrôle)
+        env:
+          IMAGE_REF: ${{ steps.digest.outputs.digest }}
+          WORKFLOW_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release-images.yml@${{ github.ref }}
+        run: |
+          set -euo pipefail
+          packages="$(cosign verify-attestation --type spdxjson \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "$WORKFLOW_IDENTITY" "$IMAGE_REF" \
+            | jq -rs '[.[] | .payload | @base64d | fromjson | .predicate.packages | length] | max')"
+          test "$packages" -gt 0
+          echo "SBOM SPDX signé vérifié ($packages paquets) : $IMAGE_REF" >> "$GITHUB_STEP_SUMMARY"
