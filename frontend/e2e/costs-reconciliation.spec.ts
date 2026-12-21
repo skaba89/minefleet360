@@ -149,7 +149,8 @@ for (const role of ["DIRECTION", "FINANCE", "OPS_MANAGER", "WORKSHOP_CHIEF", "HS
     const hidden = page.getByText(/carte\(s\) de ce cockpit masquée\(s\)/);
     await expect(hidden).toHaveCount(body.hidden_cards > 0 ? 1 : 0);
     if (body.available.length > 1) {
-      const options = page.getByLabel("Cockpit", { exact: true }).locator("option");
+      // Libellé englobant : son nom accessible inclut le cockpit choisi, d'où le filtre par début de texte.
+      const options = page.locator("label").filter({ hasText: /^\s*Cockpit(?!s)/ }).locator("select option");
       await expect(options).toHaveText(body.available.map((c) => c.title));
     }
   });
