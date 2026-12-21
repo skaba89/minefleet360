@@ -51,17 +51,22 @@ annulé).
 | Kit d'inspection | localStorage | sites, checklists, engins (sans personne) | à la déconnexion ; ignoré après 7 jours |
 | Journal de synchronisation | localStorage (clé = identifiant de compte) | heures et codes, aucun texte libre (`SAFE_DETAIL`) | non effacé (diagnostic) |
 
-Il n'y a pas de défaut au regard des décisions déjà prises. Les risques résiduels sont **à accepter ou à
-traiter par décision du propriétaire**, sans changement dans cette revue :
+Il n'y a pas de défaut au regard des décisions déjà prises. Pour les trois risques résiduels, le propriétaire
+a délégué le choix le 21-12. Décisions prises :
 
-1. Après une **expiration** de session (sans déconnexion volontaire), le profil terrain reste sur la tablette.
-   Il contient le nom affiché du dernier utilisateur, sans limite d'âge. Le kit d'inspection reste aussi, mais
-   il est ignoré après 7 jours.
-2. Les saisies hors ligne en attente sont stockées **en clair** dans IndexedDB, y compris celles d'autres
-   comptes, conservées volontairement pour leur auteur. La protection repose sur l'appareil : verrouillage,
-   chiffrement du système, compte de session. C'est à inscrire dans la procédure de terrain.
-3. Il n'y a pas d'en-tête `Clear-Site-Data` à la déconnexion. Il serait incompatible avec la conservation
-   voulue des saisies d'autres comptes.
+1. **Profil terrain après expiration de session : corrigé (#1120).** Il est daté à chaque session en ligne et
+   effacé au-delà de 7 jours, comme le kit d'inspection. Le nom affiché ne reste donc plus indéfiniment sur
+   une tablette partagée.
+2. **Saisies hors ligne en clair dans IndexedDB : conservé, avec une règle de terrain.** Chiffrer sans réseau
+   oblige à garder la clé sur le même appareil : la protection serait illusoire et le mode hors ligne serait
+   cassé. La protection exigée relève de l'appareil. **Règle de terrain** pour une tablette partagée :
+   - verrouillage par code ;
+   - chiffrement du système activé (défaut Android récent) ;
+   - pas de compte personnel du système sur la tablette ;
+   - déconnexion volontaire en fin de poste. Elle efface les données du compte, alors que l'expiration de
+     session les garde.
+3. **Pas de `Clear-Site-Data` à la déconnexion : conservé.** Il effacerait aussi les saisies non envoyées des
+   autres comptes de la tablette, que la décision n° 12 protège.
 
 ## 4. Ce qui n'est pas couvert par cette revue
 
