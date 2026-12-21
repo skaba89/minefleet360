@@ -502,7 +502,11 @@ import os, sys
 with open(os.path.join(os.environ["FAKE_ROOT"], "cosign.log"), "a") as log:
     log.write(" ".join(sys.argv[1:]) + "\n")
 unsigned = os.environ.get("FAKE_UNSIGNED", "")
-sys.exit(1 if unsigned and unsigned in sys.argv[-1] else 0)
+if unsigned and unsigned in sys.argv[-1]:
+    sys.exit(1)
+# P13-13 (W2) : image signée, mais publiée avant #1114, donc sans SBOM SPDX attesté.
+no_sbom = os.environ.get("FAKE_NO_SBOM", "")
+sys.exit(1 if no_sbom and "spdxjson" in sys.argv and no_sbom in sys.argv[-1] else 0)
 '''
 
 FAKE_CURL = r'''#!/bin/sh
@@ -671,8 +675,10 @@ class StagingReleaseScriptTests(unittest.TestCase):
         self.assertIn("PostgreSQL", result.stdout)
         self.assertIn("france.pmtiles", result.stdout)
         for letter in "abcd":
-            self.assertEqual(out["cosign.log"].count(f"sha256:{letter * 64}"), 2, letter)
+            # Signature, provenance SLSA et SBOM SPDX signé (P13-13, W2) pour chaque image.
+            self.assertEqual(out["cosign.log"].count(f"sha256:{letter * 64}"), 3, letter)
         self.assertIn("verify-attestation --type https://slsa.dev/provenance/v1", out["cosign.log"])
+        self.assertIn("verify-attestation --type spdxjson", out["cosign.log"])
         for verb in (" pull ", " up ", " run ", "pg_dump", "load ", "tag "):
             self.assertNotIn(verb, f" {out['docker.log']} ")
 
@@ -682,6 +688,29 @@ class StagingReleaseScriptTests(unittest.TestCase):
         self.assertIn("Cosign signature not verified", result.stderr)
         self.assertNotIn("pg_dump", out["docker.log"])
         self.assertNotIn(" up ", f" {out['docker.log']} ")
+
+    def test_release_image_without_signed_sbom_is_refused_only_when_required(self) -> None:
+        missing = {"FAKE_NO_SBOM": "a" * 64}
+        result, out = self.run_script("apply", extra_env={**missing, "MF_SIGNED_SBOM": "require"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FAIL: signed SPDX SBOM not verified", result.stderr)
+        self.assertNotIn("pg_dump", out["docker.log"])
+        self.assertNotIn(" up ", f" {out['docker.log']} ")
+        result, _ = self.run_script("plan", approval=False, extra_env=missing)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARN: no signed SPDX SBOM", result.stdout)
+
+    def test_rollback_image_without_signed_sbom_never_blocks(self) -> None:
+        env = {"FAKE_NO_SBOM": "d" * 64, "MF_SIGNED_SBOM": "require"}
+        result, _ = self.run_script("plan", approval=False, extra_env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARN: no signed SPDX SBOM", result.stdout)
+
+    def test_invalid_signed_sbom_mode_is_refused(self) -> None:
+        result, out = self.run_script("plan", approval=False, extra_env={"MF_SIGNED_SBOM": "oui"})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("MF_SIGNED_SBOM must be warn or require", result.stderr)
+        self.assertEqual(out["cosign.log"], "")
 
     def test_signed_path_requires_cosign(self) -> None:
         if shutil.which("cosign"):
