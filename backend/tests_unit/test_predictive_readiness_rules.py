@@ -215,5 +215,5 @@ def test_regular_meter_share_does_not_round_up_to_pass() -> None:
     assert criterion.value == Decimal("0.800")  # exactement 399/499 < 0,8
     assert not criterion.met
     # Seuil inclusif : exactement 4/5.
-    result = assess(ReadinessFacts(CUTOFF, (), vehicles[:4] + (vehicles[-1],)))
+    result = assess(ReadinessFacts(CUTOFF, (), (*vehicles[:4], vehicles[-1])))
     assert _criteria(result)["METER_REGULARITY"].met
