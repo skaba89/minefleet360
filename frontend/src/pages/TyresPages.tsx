@@ -450,7 +450,7 @@ function MountForm({ tyre, onCancel, onSubmit }: { tyre: Tyre; onCancel: () => v
       </label>
       <label>
         Position (ex. AV-G, AR-D-EXT)
-        <input required pattern="[A-Za-z0-9-]{1,16}" value={position} onChange={(e) => setPosition(e.target.value)} />
+        <input required pattern="[A-Za-z0-9\-]{1,16}" value={position} onChange={(e) => setPosition(e.target.value)} />
       </label>
       <Meters value={m} set={setM} />
       <p className="muted small">Au moins un compteur est exigé : il sert au calcul du coût au km ou à l'heure.</p>

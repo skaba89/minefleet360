@@ -215,7 +215,7 @@ export function VehiclePreventivePlans({ vehicleId, siteId }: { vehicleId: strin
           <div className="filters">
             <label>
               Code du plan
-              <input required maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9_.-]*" value={code} onChange={(event) => setCode(event.target.value)} />
+              <input required maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" value={code} onChange={(event) => setCode(event.target.value)} />
             </label>
             <label>
               Jours

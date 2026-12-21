@@ -76,6 +76,9 @@ export function WeighingForm({
       submitLabel={submitLabel}
       onCancel={onCancel}
       onDone={onDone}
+      // P13-12 : tant que les ponts-bascules chargent, la liste n'affiche que « — Choisir — » (valeur vide) et le
+      // navigateur bloquerait l'envoi sans message : bouton inactif et raison affichée jusqu'au chargement.
+      blockedReason={bridges.isPending ? "Chargement des ponts-bascules…" : null}
       onSubmit={() =>
         onSubmit({
           weighbridge_location_id: form.weighbridge_location_id,
@@ -106,7 +109,7 @@ export function WeighingForm({
       )}
       <label>
         Numéro du ticket
-        <input required pattern="[A-Za-z0-9/_\-]{1,40}" maxLength={40} value={form.ticket_number} onChange={set("ticket_number")} />
+        <input required pattern="[A-Za-z0-9\/_\-]{1,40}" maxLength={40} value={form.ticket_number} onChange={set("ticket_number")} />
       </label>
       <label>
         Source
