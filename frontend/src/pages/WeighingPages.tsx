@@ -19,6 +19,7 @@ import {
 import { can } from "../lib/permissions";
 import { formatDateTime, utcToZonedInput, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
+import { AnalyticsPanel } from "../components/AnalyticsPanel";
 import { CycleStatistics } from "./CycleStatistics";
 
 type Ticket = Schemas["WeighingOut"];
@@ -451,6 +452,8 @@ export function IndicatorsPage() {
         </table>
       </DataState>
       <CycleStatistics siteId={siteId} start={start} end={end} />
+      <AnalyticsPanel fact="production" />
+      <AnalyticsPanel fact="rotations" />
     </section>
   );
 }

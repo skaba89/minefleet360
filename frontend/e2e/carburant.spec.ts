@@ -207,3 +207,33 @@ test("inventaire physique : correction de stock journalisée et dépassement ref
   });
   expect(invalid.status()).toBe(409);
 });
+
+test("analyse jour par jour : lue par le vrai serveur, affichée et exportée depuis l'écran carburant", async ({ page }) => {
+  const manager = account("OPS_MANAGER", "fictif-minier");
+  await uiLogin(page, manager);
+  await page.goto("/carburant");
+  const panel = page.getByRole("region", { name: "Sorties de carburant par engin et par jour" });
+  await expect(panel).toBeVisible();
+  const served = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/analytics/fuel");
+  await panel.getByRole("button", { name: "Afficher l'analyse jour par jour" }).click();
+  const response = await served;
+  expect(response.status(), await response.text()).toBe(200);
+  const body = (await response.json()) as { total: number; items: { fleet_number: string | null }[] };
+  // Ce que l'écran affiche est exactement ce que le serveur a renvoyé (aucune ligne inventée ni perdue).
+  if (body.total === 0) {
+    await expect(panel.getByText("Aucune ligne sur cette période et ce périmètre.")).toBeVisible();
+  } else {
+    await expect(panel.getByRole("table").locator("tbody tr")).toHaveCount(body.items.length);
+    await expect(panel.getByText(new RegExp(`— ${body.total} élément`))).toBeVisible();
+  }
+  await expect(panel.getByText(/^Grain : /)).toBeVisible();
+
+  const download = page.waitForEvent("download");
+  await panel.getByRole("button", { name: "Exporter (CSV)" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^analytique-fuel-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}-.+\.csv$/);
+  const content = await (await file.createReadStream()).toArray();
+  const text = Buffer.concat(content as Buffer[]).toString("utf-8").replace(/^\uFEFF/, "");
+  expect(text.split(/\r?\n/)[0]).toMatch(/^"day";"site_code";"fleet_number"/);
+  expect(text.split(/\r?\n/).filter((line) => line.trim() !== "").length - 1).toBe(Math.min(body.total, 5000));
+});
