@@ -116,3 +116,52 @@ test("réconciliation du stockage documentaire : panneau DIRECTION, dégradation
   const denied = await request.get("/api/v1/legal-contracts/storage-reconciliation", { headers: auditorHeaders });
   expect(denied.status()).toBe(403);
 });
+
+// P13-09 — Cockpits, recette par rôle sur le vrai serveur : la page affiche exactement les cartes calculées par
+// le serveur pour CE rôle (valeur, « — » pour une donnée absente, « Méthode non validée »), rien de plus, et les
+// rôles sans audience sont refusés sans lecture. Rangé ici, car la liste des specs exécutées en CI est fixée dans
+// un workflow réservé ; à déplacer dans son propre fichier par le coordinateur.
+type CockpitCard = { code: string; status: string; value: string | null; unit: string | null; digits: number };
+type CockpitBody = { available: { code: string; title: string }[]; cockpit: string | null; cards: CockpitCard[]; hidden_cards: number };
+
+/** Même règle que `cardValue` (CockpitsPage.tsx) : jamais un zéro inventé, jamais un chiffre sans méthode. */
+function expectedValue(card: CockpitCard): string {
+  if (card.status === "METHOD_NOT_VALIDATED") return "Méthode non validée";
+  if (card.value == null) return "—";
+  const text = Number(card.value).toLocaleString("fr-FR", { maximumFractionDigits: card.digits });
+  return `${card.status === "PARTIAL" ? "≥ " : ""}${text}${card.unit ? ` ${card.unit}` : ""}`;
+}
+
+for (const role of ["DIRECTION", "FINANCE", "OPS_MANAGER", "WORKSHOP_CHIEF", "HSE", "AUDITOR", "DISPATCHER"]) {
+  test(`cockpits ${role} : la page montre exactement les cartes calculées par le serveur pour ce rôle`, async ({ page }) => {
+    await uiLogin(page, account(role, "fictif-minier"));
+    const served = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/cockpits");
+    await page.goto("/cockpits");
+    const response = await served;
+    expect(response.status(), await response.text()).toBe(200);
+    const body = (await response.json()) as CockpitBody;
+    expect(body.available.length, "au moins un cockpit pour un rôle d'audience").toBeGreaterThan(0);
+    const cards = page.locator(".metric-card[data-card]");
+    await expect(cards).toHaveCount(body.cards.length);
+    for (const card of body.cards) {
+      await expect(page.locator(`.metric-card[data-card="${card.code}"] strong`)).toHaveText(expectedValue(card));
+    }
+    const hidden = page.getByText(/carte\(s\) de ce cockpit masquée\(s\)/);
+    await expect(hidden).toHaveCount(body.hidden_cards > 0 ? 1 : 0);
+    if (body.available.length > 1) {
+      const options = page.getByLabel("Cockpit", { exact: true }).locator("option");
+      await expect(options).toHaveText(body.available.map((c) => c.title));
+    }
+  });
+}
+
+for (const role of ["HR", "TENANT_ADMIN"]) {
+  test(`cockpits ${role} : accès refusé, aucune lecture du serveur`, async ({ page }) => {
+    await uiLogin(page, account(role, "fictif-minier"));
+    let read = false;
+    page.on("request", (r) => { if (new URL(r.url()).pathname === "/api/v1/cockpits") read = true; });
+    await page.goto("/cockpits");
+    await expect(page.getByRole("alert").filter({ hasText: "Vous n'avez pas accès à cette page." })).toBeVisible();
+    expect(read).toBe(false);
+  });
+}
