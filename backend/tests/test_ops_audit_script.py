@@ -120,3 +120,43 @@ def test_release_workflow_signs_and_verifies_buildx_provenance() -> None:
     assert "cosign attest --yes --type https://slsa.dev/provenance/v1" in body
     assert "cosign verify-attestation --type https://slsa.dev/provenance/v1" in body
     assert '--certificate-identity "$WORKFLOW_IDENTITY"' in body
+
+
+# P13-13 (W2) : contrôle du SBOM signé dans staging-release.sh, exécuté réellement avec un faux cosign.
+RELEASE = SCRIPT.parent / "staging-release.sh"
+
+
+def _run_verify_sbom(tmp_path: Path, *, cosign_ok: bool, mode: str) -> subprocess.CompletedProcess[str]:
+    body = RELEASE.read_text(encoding="utf-8")
+    start = body.index("cosign_identity=")
+    end = body.index("database_identity() {")
+    fake = tmp_path / "cosign"
+    # Faux cosign : « verify-attestation --type spdxjson … » réussit ou échoue selon le cas, le reste réussit.
+    status = 0 if cosign_ok else 1
+    fake.write_text(f'#!/bin/sh\n[ "$3" = spdxjson ] && exit {status}\nexit 0\n', encoding="utf-8")
+    fake.chmod(0o755)
+    call = 'verify_sbom "img@sha256:abc" "$signed_sbom_mode"'
+    script = f"set -euo pipefail\nMF_SIGNED_SBOM={mode}\n{body[start:end]}\n{call}\n"
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    # Entrée de confiance : extrait du script du dépôt et faux cosign écrit par le test (noqa justifiée).
+    return subprocess.run(  # noqa: S603
+        ["/bin/bash", "-c", script], capture_output=True, text=True, env=env, check=False
+    )
+
+
+def test_release_requires_signed_sbom_only_when_asked(tmp_path: Path) -> None:
+    assert _run_verify_sbom(tmp_path, cosign_ok=True, mode="require").returncode == 0
+    refused = _run_verify_sbom(tmp_path, cosign_ok=False, mode="require")
+    assert refused.returncode == 1 and "FAIL: signed SPDX SBOM not verified" in refused.stderr
+    warned = _run_verify_sbom(tmp_path, cosign_ok=False, mode="warn")
+    assert warned.returncode == 0 and "WARN: no signed SPDX SBOM" in warned.stdout
+    assert _run_verify_sbom(tmp_path, cosign_ok=False, mode="oui").returncode == 2
+
+
+def test_rollback_images_are_never_refused_for_a_missing_sbom() -> None:
+    body = RELEASE.read_text(encoding="utf-8")
+    rollback_loop = body[body.index('for image in "$(env_value "$rollback_env" MF_API_IMAGE)"') :]
+    rollback_loop = rollback_loop[: rollback_loop.index("done")]
+    assert 'verify_sbom "$image" warn' in rollback_loop
+    release_loop = body[body.index('for image in "$(env_value "$release_env" MF_API_IMAGE)"') :]
+    assert 'verify_sbom "$image" "$signed_sbom_mode"' in release_loop[: release_loop.index("done")]

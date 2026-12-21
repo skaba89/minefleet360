@@ -129,6 +129,29 @@ verify_provenance() {
   echo "OK: signature and SLSA provenance verified for ${image##*@sha256:}" | cut -c1-80
 }
 
+# P13-13 (W2) : SBOM SPDX signé par release-images.yml (publié avec chaque image depuis #1114). Les images
+# antérieures n'en portent pas : MF_SIGNED_SBOM=require l'exige pour la version à installer ; par défaut (warn)
+# son absence est signalée sans bloquer. La version de retour arrière n'est jamais refusée pour ce seul motif.
+signed_sbom_mode="${MF_SIGNED_SBOM:-warn}"
+if [[ "$signed_sbom_mode" != warn && "$signed_sbom_mode" != require ]]; then
+  echo "FAIL: MF_SIGNED_SBOM must be warn or require" >&2
+  exit 2
+fi
+verify_sbom() {
+  local image="$1" mode="$2"
+  if cosign verify-attestation --type spdxjson \
+      --certificate-oidc-issuer "$cosign_issuer" \
+      --certificate-identity-regexp "$cosign_identity" "$image" >/dev/null 2>&1; then
+    echo "OK: signed SPDX SBOM verified for ${image##*@sha256:}" | cut -c1-80
+    return 0
+  fi
+  if [[ "$mode" == require ]]; then
+    echo "FAIL: signed SPDX SBOM not verified for $image" >&2
+    return 1
+  fi
+  echo "WARN: no signed SPDX SBOM for ${image##*@sha256:} (image built before #1114?)" | cut -c1-110
+}
+
 database_identity() {
   local ids
   ids="$(compose ps -q db)"
@@ -191,10 +214,13 @@ verify_image_labels() {
 }
 
 if (( fallback == 0 )); then
-  for image in \
-      "$(env_value "$release_env" MF_API_IMAGE)" "$(env_value "$release_env" MF_WEB_IMAGE)" \
-      "$(env_value "$rollback_env" MF_API_IMAGE)" "$(env_value "$rollback_env" MF_WEB_IMAGE)"; do
+  for image in "$(env_value "$release_env" MF_API_IMAGE)" "$(env_value "$release_env" MF_WEB_IMAGE)"; do
     verify_provenance "$image"
+    verify_sbom "$image" "$signed_sbom_mode"
+  done
+  for image in "$(env_value "$rollback_env" MF_API_IMAGE)" "$(env_value "$rollback_env" MF_WEB_IMAGE)"; do
+    verify_provenance "$image"
+    verify_sbom "$image" warn
   done
 else
   for component in api web; do
