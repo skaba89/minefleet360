@@ -6,6 +6,11 @@
  * serveur : toute synchronisation exige une session rétablie pour le même compte.
  */
 const KEY = "minefleet-field-profile-v1";
+/**
+ * P13-13 : sur une tablette partagée, le profil (avec le nom affiché) ne survit pas indéfiniment à une session expirée.
+ * Même durée que le kit d'inspection ; chaque session en ligne le réenregistre et relance le délai.
+ */
+export const FIELD_PROFILE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 
 export interface FieldSite {
   site_id: string;
@@ -52,7 +57,7 @@ function valid(value: unknown): value is FieldProfile {
   );
 }
 
-export function saveFieldProfile(profile: FieldProfile): void {
+export function saveFieldProfile(profile: FieldProfile, now: number = Date.now()): void {
   try {
     const store = storage();
     if (!store) return;
@@ -63,6 +68,7 @@ export function saveFieldProfile(profile: FieldProfile): void {
       store.setItem(KEY, JSON.stringify({
         workspace_code, user_account_id, display_name, timezone,
         sites: sites.map(({ site_id, code, name, timezone }) => ({ site_id, code, name, timezone })),
+        saved_at: new Date(now).toISOString(),
       }));
     } else store.removeItem(KEY);
   } catch {
@@ -70,16 +76,24 @@ export function saveFieldProfile(profile: FieldProfile): void {
   }
 }
 
-export function loadFieldProfile(): FieldProfile | null {
+export function loadFieldProfile(now: number = Date.now()): FieldProfile | null {
   try {
     const raw = storage()?.getItem(KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!valid(parsed) || parsed.sites.length === 0) return null;
+    const stamp = (parsed as { saved_at?: unknown }).saved_at;
+    // Profil antérieur à P13-13 (sans date) : daté de cette lecture, il expire donc au plus tard dans 7 jours.
+    const savedAt = typeof stamp === "string" && Number.isFinite(Date.parse(stamp)) ? Date.parse(stamp) : now;
+    const age = now - savedAt;
+    if (age < 0 || age > FIELD_PROFILE_MAX_AGE_MS) {
+      try { storage()?.removeItem(KEY); } catch { /* absent ou illisible : rien n'est rendu */ }
+      return null;
+    }
     const { workspace_code, user_account_id, display_name, timezone, sites } = parsed;
     const minimal = { workspace_code, user_account_id, display_name, timezone, sites: sites.map(({ site_id, code, name, timezone }) => ({ site_id, code, name, timezone })) };
     // Scrub legacy extra fields without allowing a failed write to expose them.
-    try { storage()?.setItem(KEY, JSON.stringify(minimal)); } catch { /* read remains safe */ }
+    try { storage()?.setItem(KEY, JSON.stringify({ ...minimal, saved_at: new Date(savedAt).toISOString() })); } catch { /* read remains safe */ }
     return minimal;
   } catch {
     return null;
