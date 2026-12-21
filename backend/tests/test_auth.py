@@ -1,13 +1,22 @@
 """US-1.05, US-1.08, US-1.09, US-1.10, US-1.02 (effet sur les sessions) — authentification."""
 
+import asyncio
+import json
+import logging
 import uuid
 from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
+from app.audit.models import AuditEvent
 from app.core.config import get_settings
+from app.core.db import new_session
 from app.core.email import MemoryEmailSender
+from app.core.tenancy import set_tenant_context
+from app.identity import auth_service
 from tests.conftest import API, PASSWORD, Api, bearer, last_token
 
 
@@ -316,3 +325,91 @@ def test_us110_a4_reset_requests_are_rate_limited(client: TestClient, api: Api) 
         for _ in range(get_settings().login_max_failures + 1)
     ]
     assert statuses[-1] == 429 and set(statuses[:-1]) == {202}
+
+
+def _post_raw(app: object, path: str, body: dict, events: list[str]) -> int:  # type: ignore[type-arg]
+    """Appel ASGI direct : note quand la réponse part, avant les tâches différées (TestClient les attend)."""
+    raw = json.dumps(body).encode()
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"testserver"), (b"content-type", b"application/json")],
+        "client": ("203.0.113.7", 1234),
+        "server": ("testserver", 80),
+    }
+    status_code = 0
+
+    async def receive() -> dict:  # type: ignore[type-arg]
+        return {"type": "http.request", "body": raw, "more_body": False}
+
+    async def send(message: dict) -> None:  # type: ignore[type-arg]
+        nonlocal status_code
+        if message["type"] == "http.response.start":
+            status_code = message["status"]
+        if message["type"] == "http.response.body" and not message.get("more_body"):
+            events.append("réponse envoyée")
+
+    asyncio.run(app(scope, receive, send))  # type: ignore[operator]
+    return status_code
+
+
+def test_p1313_reset_request_answers_before_any_account_lookup(
+    client: TestClient, api: Api, outbox: MemoryEmailSender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Oracle temporel (P13-13) : la 202 part avant la recherche du compte, existant ou non ; le lien suit."""
+    t = api.tenant()
+    hr = api.user(t, "HR")
+    events: list[str] = []
+    deferred = auth_service.request_password_reset
+
+    def spy(*args: object, **kwargs: object) -> object:
+        events.append("recherche du compte")
+        return deferred(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(auth_service, "request_password_reset", spy)
+    for address in (hr.email, "absent@example.com"):
+        events.clear()
+        body = {"workspace_code": t.code, "email": address}
+        assert _post_raw(client.app, f"{API}/auth/password/reset-request", body, events) == 202
+        assert events == ["réponse envoyée", "recherche du compte"], address
+    assert last_token(outbox, hr.email)
+    # L'audit de la demande est écrit par la tâche différée, avec l'IP de la requête d'origine.
+    with new_session() as db:
+        set_tenant_context(db, t.tenant_id)
+        ip = db.execute(
+            select(AuditEvent.ip_address).where(
+                AuditEvent.tenant_id == t.tenant_id, AuditEvent.action == "user.password_reset_request"
+            )
+        ).scalar_one()
+    assert str(ip) == "203.0.113.7"
+
+
+def test_p1313_reset_request_database_failure_after_response_stays_silent(
+    client: TestClient,
+    api: Api,
+    outbox: MemoryEmailSender,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    t = api.tenant()
+    hr = api.user(t, "HR")
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise OperationalError("SELECT 1", {}, Exception("base indisponible (simulée)"))
+
+    monkeypatch.setattr(auth_service, "request_password_reset", broken)
+    before = len(outbox.outbox)
+    with caplog.at_level(logging.ERROR, logger="minefleet.security"):
+        resp = client.post(
+            f"{API}/auth/password/reset-request", json={"workspace_code": t.code, "email": hr.email}
+        )
+    assert resp.status_code == 202
+    assert len(outbox.outbox) == before
+    assert "password_reset_request_failed" in caplog.text
