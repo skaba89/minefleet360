@@ -174,7 +174,7 @@ export function PlatformCreateTenantPage() {
         onDone={() => navigate("/plateforme/societes")}
         onCancel={() => navigate("/plateforme/societes")}>
         <label>Code unique (minuscules et tirets)
-          <input required pattern="[a-z0-9-]{3,32}" maxLength={32} value={form.code} onChange={change("code")} />
+          <input required pattern="[a-z0-9\-]{3,32}" maxLength={32} value={form.code} onChange={change("code")} />
         </label>
         <label>Raison sociale
           <input required minLength={2} maxLength={200} value={form.legal_name} onChange={change("legal_name")} />

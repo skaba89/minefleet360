@@ -602,7 +602,7 @@ function TemplateForm({ onCancel, onDone }: { onCancel: () => void; onDone: () =
     >
       <label>
         Code (une nouvelle version est créée si le code existe)
-        <input required pattern="[A-Za-z0-9_-]{1,48}" value={code} onChange={(e) => setCode(e.target.value)} />
+        <input required pattern="[A-Za-z0-9_\-]{1,48}" value={code} onChange={(e) => setCode(e.target.value)} />
       </label>
       <label>
         Nom

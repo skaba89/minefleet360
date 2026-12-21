@@ -411,7 +411,7 @@ export function FuelPage() {
         {selectedPumpId && <p className="muted small">Ces seuils sont enregistrés sur la pompe et appliqués par le serveur lors de l’ouverture d’un dossier.</p>}
         {selectedPumpId && canRecordPumpMeter && <form aria-label="Nouveau relevé de pompe" onSubmit={(event) => { event.preventDefault(); void submitPumpReading(); }} className="toolbar">
           <label>Compteur cumulé (L)<input aria-label="Compteur cumulé (L)" type="number" min="0" step="0.001" required value={meterValue} onChange={(event) => setMeterValue(event.target.value)} /></label>
-          <label>Référence de relevé<input aria-label="Référence de relevé" required maxLength={80} pattern="[A-Za-z0-9/_ .:-]{1,80}" value={meterReference} onChange={(event) => setMeterReference(event.target.value)} /></label>
+          <label>Référence de relevé<input aria-label="Référence de relevé" required maxLength={80} pattern="[A-Za-z0-9\/_ .:\-]{1,80}" value={meterReference} onChange={(event) => setMeterReference(event.target.value)} /></label>
           <button type="submit" disabled={meterSaving}>{meterSaving ? "Enregistrement…" : "Enregistrer le relevé"}</button>
         </form>}
         {selectedPumpId && <DataState loading={pumpReconciliations.isLoading} error={pumpReconciliations.error} empty={(pumpReconciliations.data?.items.length ?? 0) === 0} emptyText="Aucun intervalle de rapprochement. Deux relevés sont nécessaires.">
@@ -596,7 +596,7 @@ function SupplierForm({ siteId, onCancel, onDone }: { siteId: string | null; onC
   const [name, setName] = useState("");
   return <ActionForm title="Créer un fournisseur de carburant" submitLabel="Créer le fournisseur" onCancel={onCancel} onDone={onDone} onSubmit={() => call("post", "/fuel/suppliers", { body: { site_id: site, code: code.trim(), name: name.trim() } })}>
     <label>Site<select required value={site} onChange={(e) => setSite(e.target.value)}><option value="">Choisir un site</option>{sites.map((item) => <option key={item.site_id} value={item.site_id}>{item.code} — {item.name}</option>)}</select></label>
-    <label>Code fournisseur<input required maxLength={32} pattern="[A-Za-z0-9_-]{1,32}" value={code} onChange={(e) => setCode(e.target.value)} /></label>
+    <label>Code fournisseur<input required maxLength={32} pattern="[A-Za-z0-9_\-]{1,32}" value={code} onChange={(e) => setCode(e.target.value)} /></label>
     <label>Raison sociale<input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>
   </ActionForm>;
 }
@@ -657,7 +657,7 @@ function TankForm({ siteId, onCancel, onDone }: { siteId: string | null; onCance
   const [threshold, setThreshold] = useState("");
   return <ActionForm title="Créer une cuve" submitLabel="Créer la cuve" onCancel={onCancel} onDone={onDone} onSubmit={() => call("post", "/fuel/tanks", { body: { site_id: site, code: code.trim(), fuel_type: type, capacity_liters: Number(capacity), low_stock_threshold_liters: threshold ? Number(threshold) : null } })}>
     <label>Site<select required value={site} onChange={(e) => setSite(e.target.value)}><option value="">Choisir un site</option>{sites.map((s) => <option key={s.site_id} value={s.site_id}>{s.code} — {s.name}</option>)}</select></label>
-    <label>Code de cuve<input required maxLength={32} pattern="[A-Za-z0-9_-]{1,32}" value={code} onChange={(e) => setCode(e.target.value)} /></label>
+    <label>Code de cuve<input required maxLength={32} pattern="[A-Za-z0-9_\-]{1,32}" value={code} onChange={(e) => setCode(e.target.value)} /></label>
     <label>Carburant<select value={type} onChange={(e) => setType(e.target.value as FuelType)}><Options map={FUEL_TYPES} /></select></label>
     <label>Capacité (L)<input required type="number" min="0.001" max="2000000" step="0.001" value={capacity} onChange={(e) => setCapacity(e.target.value)} /></label>
     <label>Seuil d'alerte bas (L)<input type="number" min="0.001" max={capacity || undefined} step="0.001" value={threshold} onChange={(e) => setThreshold(e.target.value)} /><span className="muted small">Laissez vide pour désactiver l'alerte.</span></label>
@@ -799,7 +799,7 @@ function PumpCreateForm({ tanks, onCancel, onDone }: { tanks: Tank[]; onCancel: 
     <label>Cuve de rattachement<select required value={tankId} onChange={(event) => setTankId(event.target.value)}>
       {tanks.map((tank) => <option key={tank.fuel_tank_id} value={tank.fuel_tank_id}>{tank.code} · {FUEL_TYPES[tank.fuel_type]}</option>)}
     </select></label>
-    <label>Code pompe<input required maxLength={32} pattern="[A-Za-z0-9_-]{1,32}" value={code} onChange={(event) => setCode(event.target.value)} /></label>
+    <label>Code pompe<input required maxLength={32} pattern="[A-Za-z0-9_\-]{1,32}" value={code} onChange={(event) => setCode(event.target.value)} /></label>
     <label>Nom pompe<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
     <div className="actions"><button type="submit" disabled={saving || !tankId}>{saving ? "Création…" : "Créer la pompe"}</button><button type="button" onClick={onCancel}>Annuler</button></div>
   </form>;

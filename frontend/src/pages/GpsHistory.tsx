@@ -330,7 +330,7 @@ function GeofenceForm({ onCancel, onDone }: { onCancel: () => void; onDone: () =
       </label>
       <label>
         Code
-        <input required pattern="[A-Za-z0-9_-]{1,48}" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+        <input required pattern="[A-Za-z0-9_\-]{1,48}" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
       </label>
       <label>
         Nom

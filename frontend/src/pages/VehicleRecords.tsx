@@ -345,7 +345,7 @@ function DocumentForm({ vehicleId, onCancel, onDone }: { vehicleId: string; onCa
       </label>
       <label>
         Référence (numéro du document)
-        <input required pattern="[A-Za-z0-9 /._\-]{1,60}" maxLength={60} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
+        <input required pattern="[A-Za-z0-9 \/._\-]{1,60}" maxLength={60} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
       </label>
       <label>
         Organisme émetteur (facultatif)
