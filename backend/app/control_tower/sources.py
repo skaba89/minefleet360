@@ -64,6 +64,8 @@ from app.organization.models import Site, Tenant
 from app.workforce.models import Driver, DriverLicense, DriverQualification
 
 _UUID = UUID(as_uuid=True)
+# Signal : 16 colonnes hétérogènes (Select variadique de SQLAlchemy 2.1), réunies par UNION ALL.
+SignalRows = Select[*tuple[Any, ...]]
 # Registres append-only sans modèle ORM (migrations 0098 à 0106) : colonnes lues ici uniquement.
 _REVIEW = table(
     "iot_wheel_review_event",
@@ -120,7 +122,7 @@ def _signal(
     due_at: Any = None,
     provenance: Any = None,
     target: Any = None,
-) -> Select[Any]:
+) -> SignalRows:
     """Colonnes communes et typées, dans un ordre fixe : condition de l'UNION ALL."""
 
     def typed(value: Any, kind: Any) -> Any:
