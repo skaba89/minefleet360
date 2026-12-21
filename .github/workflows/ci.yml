@@ -236,6 +236,28 @@ jobs:
           echo "Durées : source synthétique $(( source_done - started )) s ; chiffrement + coffre $(( vault_done - source_done )) s ; remise en service $(( finished - vault_done )) s"
           python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); assert r["faits"]["resultat"] == "REMISE_EN_SERVICE_CONTROLEE", r' \
             "$dr/nominal/rapport.json"
+          # P13-13 (W3 de P12-19) : trace datée du temps de remise en service à chaque exécution, sans relire le journal.
+          cp -- "$dr/nominal/rapport.json" "${RUNNER_TEMP}/rapport-remise-en-service.json"
+          python3 - "$dr/nominal/rapport.json" "$(( finished - started ))" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1], encoding="utf-8"))
+          print("### Remise en service sur hôte neuf (CI, source synthétique)")
+          print(f"- Résultat : `{r['faits']['resultat']}`")
+          print(f"- Durée des étapes de remise en service : {r['duree_totale_secondes']} s")
+          print(f"- Durée totale de l'étape (source, coffre, remise en service) : {sys.argv[2]} s")
+          print()
+          print("| Étape | Statut | Secondes |")
+          print("|---|---|---|")
+          for step in r["etapes"]:
+              print(f"| {step['etape']} | {step['statut']} | {step['secondes']} |")
+          PY
+      - name: Conserver le rapport de remise en service (30 jours)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rapport-remise-en-service
+          path: ${{ runner.temp }}/rapport-remise-en-service.json
+          retention-days: 30
+          if-no-files-found: error
       - name: Refuser projet existant, port pris, empreinte altérée et tête Alembic différente
         run: |
           # Chaque refus est attendu (code 3) : -e est rétabli après les quatre essais.
