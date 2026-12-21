@@ -55,10 +55,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "MF_OWNER_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "MF_APP_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "MF_JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
-          echo "MF_BOOTSTRAP_PASSWORD=Fictif-$(openssl rand -hex 24)Aa1!" >> "$GITHUB_ENV"
+          # P13-13 : masqués avant export, sinon le bloc « env: » de chaque étape suivante les affiche en clair.
+          owner_password="$(openssl rand -hex 24)"
+          app_password="$(openssl rand -hex 24)"
+          jwt_secret="$(openssl rand -hex 48)"
+          bootstrap_password="Fictif-$(openssl rand -hex 24)Aa1!"
+          for value in "$owner_password" "$app_password" "$jwt_secret" "$bootstrap_password"; do
+            echo "::add-mask::$value"
+          done
+          {
+            printf 'MF_OWNER_PASSWORD=%s\n' "$owner_password"
+            printf 'MF_APP_PASSWORD=%s\n' "$app_password"
+            printf 'MF_JWT_SECRET=%s\n' "$jwt_secret"
+            printf 'MF_BOOTSTRAP_PASSWORD=%s\n' "$bootstrap_password"
+          } >> "$GITHUB_ENV"
 
       - name: Bootstrap restricted DB roles
         env:
@@ -338,10 +348,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "MF_OWNER_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "MF_APP_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "MF_JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
-          echo "MF_BOOTSTRAP_PASSWORD=Fictif-$(openssl rand -hex 24)Aa1!" >> "$GITHUB_ENV"
+          # P13-13 : masqués avant export, sinon le bloc « env: » de chaque étape suivante les affiche en clair.
+          owner_password="$(openssl rand -hex 24)"
+          app_password="$(openssl rand -hex 24)"
+          jwt_secret="$(openssl rand -hex 48)"
+          bootstrap_password="Fictif-$(openssl rand -hex 24)Aa1!"
+          for value in "$owner_password" "$app_password" "$jwt_secret" "$bootstrap_password"; do
+            echo "::add-mask::$value"
+          done
+          {
+            printf 'MF_OWNER_PASSWORD=%s\n' "$owner_password"
+            printf 'MF_APP_PASSWORD=%s\n' "$app_password"
+            printf 'MF_JWT_SECRET=%s\n' "$jwt_secret"
+            printf 'MF_BOOTSTRAP_PASSWORD=%s\n' "$bootstrap_password"
+          } >> "$GITHUB_ENV"
 
       - name: Bootstrap restricted DB roles
         env:
