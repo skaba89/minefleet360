@@ -270,6 +270,31 @@ def test_fuel_api_scope_bounds_and_csv(client: TestClient, api: Api) -> None:
     assert events[0]["after_data"]["fact"] == "fuel" and events[0]["after_data"]["rows"] == len(items)
 
 
+def test_csv_export_without_site_is_filtered_row_by_row_for_a_site_account(
+    client: TestClient, api: Api
+) -> None:
+    """P13-13 : export SANS `site_id` par un compte limité à un site → seules les lignes de ses sites."""
+    now = datetime.now(UTC)
+    tenant, vehicle, _ = _fuel_tenant(client, api, now)
+    today = now.astimezone(CONAKRY).date()
+    period = {"from": (today - timedelta(days=1)).isoformat(), "to": (today + timedelta(days=1)).isoformat()}
+
+    def export(headers: dict[str, str]) -> tuple[str, list[str]]:
+        resp = client.get(f"{API}/analytics/fuel/export", headers=headers, params=period)
+        assert resp.status_code == 200, resp.text
+        lines = resp.text.lstrip("\ufeff").strip().splitlines()
+        assert resp.headers["X-Export-Rows"] == str(len(lines) - 1)
+        return resp.text, lines[1:]
+
+    _, every = export(tenant.admin.headers)
+    assert every and all(line.split(";")[1] == '"MINE"' for line in every)
+    text, port_rows = export(api.user(tenant, "OPS_MANAGER", "SITE", "PORT").headers)
+    assert port_rows == [] and "POMPE-VEH-01" not in text and '"MINE"' not in text
+    _, mine_rows = export(api.user(tenant, "FUEL_MANAGER", "SITE", "MINE").headers)
+    assert mine_rows == every
+    assert vehicle not in text
+
+
 def test_export_is_bounded_and_flags_truncation(
     client: TestClient, api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
