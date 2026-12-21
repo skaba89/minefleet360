@@ -1,5 +1,5 @@
 # Site vitrine : build Astro puis service statique par Caddy (non root, port 8080).
-FROM node:26.13.1-alpine AS build
+FROM node:26.15.1-alpine AS build
 WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 ARG PUBLIC_SITE_INDEXABLE=false
