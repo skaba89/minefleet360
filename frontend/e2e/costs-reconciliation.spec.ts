@@ -132,7 +132,7 @@ function expectedValue(card: CockpitCard): string {
   return `${card.status === "PARTIAL" ? "≥ " : ""}${text}${card.unit ? ` ${card.unit}` : ""}`;
 }
 
-for (const role of ["DIRECTION", "FINANCE", "OPS_MANAGER", "WORKSHOP_CHIEF", "HSE", "AUDITOR", "DISPATCHER"]) {
+for (const role of ["DIRECTION", "FINANCE", "OPS_MANAGER", "WORKSHOP_CHIEF", "HSE", "AUDITOR", "DISPATCHER", "FUEL_MANAGER"]) {
   test(`cockpits ${role} : la page montre exactement les cartes calculées par le serveur pour ce rôle`, async ({ page }) => {
     await uiLogin(page, account(role, "fictif-minier"));
     const served = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/cockpits");
@@ -156,7 +156,7 @@ for (const role of ["DIRECTION", "FINANCE", "OPS_MANAGER", "WORKSHOP_CHIEF", "HS
   });
 }
 
-for (const role of ["HR", "TENANT_ADMIN"]) {
+for (const role of ["HR", "TENANT_ADMIN", "DRIVER", "MECHANIC", "STOREKEEPER"]) {
   test(`cockpits ${role} : accès refusé, aucune lecture du serveur`, async ({ page }) => {
     await uiLogin(page, account(role, "fictif-minier"));
     let read = false;

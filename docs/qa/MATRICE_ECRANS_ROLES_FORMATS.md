@@ -16,7 +16,7 @@ Abréviations : PLAT = PLATFORM_ADMIN, ADM = TENANT_ADMIN, DIR = DIRECTION, OPS 
 
 | Écran | Galerie | Sombre | 360/768 | URL directe | Parcours (spec : rôles) |
 |---|---|---|---|---|---|
-| `/` | OPS | oui | DIR OPS DSP | 14 rôles | `terrain/hse-offline` : DSP HSE |
+| `/` | OPS | oui | DIR OPS DSP CHF MEC MAG CAR | 14 rôles | `terrain/hse-offline` : DSP HSE |
 | `/connexion` | anonyme | oui | — | — | — |
 | `/activation` | anonyme | — | — | — | `saas-lifecycle` : comptes créés par le test |
 | `/reinitialisation` | anonyme | — | — | — | — |
@@ -31,45 +31,45 @@ Abréviations : PLAT = PLATFORM_ADMIN, ADM = TENANT_ADMIN, DIR = DIRECTION, OPS 
 | `/demarrage` | ADM | — | — | — | `saas-lifecycle` : comptes créés par le test |
 | `/plateforme/nouvelle-societe` | PLAT | — | — | 14 rôles | `platform-tenants` : comptes créés par le test<br>`saas-lifecycle` : comptes créés par le test |
 | `/plateforme/etat` | PLAT | — | — | 14 rôles | — |
-| `/tour-de-controle` | OPS | oui | OPS | 13 rôles | — |
-| `/cockpits` | OPS | oui | DIR OPS DSP | — | `costs-reconciliation` : ADM DIR OPS DSP RH ATL HSE FIN AUD |
-| `/rapports` | OPS | oui | DIR OPS | — | — |
-| `/copilote` | OPS | oui | OPS | 13 rôles | — |
+| `/tour-de-controle` | OPS | oui | OPS MEC MAG CAR | 13 rôles | — |
+| `/cockpits` | OPS | oui | DIR OPS DSP CAR | — | `costs-reconciliation` : ADM DIR OPS DSP RH CHF ATL MEC MAG CAR HSE FIN AUD |
+| `/rapports` | OPS | oui | DIR OPS CAR | — | — |
+| `/copilote` | OPS | oui | OPS CAR | 13 rôles | — |
 | `/pilotage-ia` | ADM | oui | ADM | 13 rôles | — |
-| `/vehicules` | OPS | oui | OPS | 13 rôles | `terrain/meter-offline` : ADM DSP<br>`atelier` : OPS DSP ATL<br>`pneus` : ATL<br>`saas-lifecycle` : comptes créés par le test<br>`saisie` : ADM RH AUD<br>`vehicule-documents` : ADM OPS DSP |
-| `/flotte-gps` | OPS | oui | OPS | 13 rôles | — |
+| `/vehicules` | OPS | oui | OPS MEC MAG CAR | 13 rôles | `terrain/meter-offline` : ADM DSP<br>`atelier` : OPS DSP ATL<br>`pneus` : ATL<br>`saas-lifecycle` : comptes créés par le test<br>`saisie` : ADM RH AUD<br>`vehicule-documents` : ADM OPS DSP |
+| `/flotte-gps` | OPS | oui | OPS MEC MAG CAR | 13 rôles | — |
 | `/flotte-gps/zones` | OPS | oui | OPS | 13 rôles | `gps-zones-policy` : OPS DSP |
 | `/flotte-gps/alertes` | OPS | — | OPS | 13 rôles | `gps-alerts` : OPS DSP<br>`gps-zones-policy` : OPS DSP |
-| `/mon-suivi` | OPS | — | — | 13 rôles | — |
-| `/vehicules/echeances` | OPS | — | OPS | 13 rôles | `vehicule-documents` : ADM OPS DSP |
+| `/mon-suivi` | OPS | — | CHF | 13 rôles | — |
+| `/vehicules/echeances` | OPS | — | OPS MEC MAG CAR | 13 rôles | `vehicule-documents` : ADM OPS DSP |
 | `/vehicules/:vehicleId` | OPS | oui | OPS | — | `terrain/meter-offline` : ADM DSP<br>`atelier` : OPS DSP ATL<br>`pneus` : ATL<br>`vehicule-documents` : ADM OPS DSP |
-| `/conducteurs` | OPS | — | OPS | 13 rôles | `saisie` : ADM RH AUD |
+| `/conducteurs` | OPS | — | OPS CAR | 13 rôles | `saisie` : ADM RH AUD |
 | `/conducteurs/:driverId` | OPS | — | OPS | — | — |
-| `/affectations` | OPS | — | OPS DSP | 13 rôles | `affectations` : OPS DSP |
+| `/affectations` | OPS | — | OPS DSP CAR | 13 rôles | `affectations` : OPS DSP |
 | `/missions` | OPS | oui | OPS DSP | 13 rôles | `terrain/mission-offline` : ADM OPS DSP<br>`missions` : ADM OPS DSP AUD<br>`pesees` : ADM OPS DSP RH |
 | `/missions/:missionId` | OPS | — | — | — | `terrain/mission-offline` : ADM OPS DSP<br>`pesees` : ADM OPS DSP RH |
-| `/atelier` | OPS | oui | OPS DSP | 13 rôles | `terrain/breakdown-offline` : ADM OPS DSP |
-| `/maintenance` | OPS | — | OPS | 13 rôles | `preventive` : OPS DSP ATL |
-| `/carburant` | OPS | oui | OPS DSP | 13 rôles | `carburant` : ADM OPS DSP RH |
-| `/pieces` | OPS | — | OPS | 13 rôles | `parts-purchase-orders` : OPS DSP ATL<br>`parts-replenishment` : OPS DSP ATL |
-| `/juridique` | ADM | — | ADM | 13 rôles | `costs-reconciliation` : ADM DIR OPS DSP RH ATL HSE FIN AUD<br>`insurance-policies` : DSP FIN AUD<br>`legal-contracts` : ADM DSP<br>`legal-document-cycle` : ADM DIR DSP |
+| `/atelier` | OPS | oui | OPS DSP MEC | 13 rôles | `terrain/breakdown-offline` : ADM OPS DSP |
+| `/maintenance` | OPS | — | OPS MEC | 13 rôles | `preventive` : OPS DSP ATL |
+| `/carburant` | OPS | oui | OPS DSP CAR | 13 rôles | `carburant` : ADM OPS DSP RH |
+| `/pieces` | OPS | — | OPS MAG | 13 rôles | `parts-purchase-orders` : OPS DSP ATL<br>`parts-replenishment` : OPS DSP ATL |
+| `/juridique` | ADM | — | ADM | 13 rôles | `costs-reconciliation` : ADM DIR OPS DSP RH CHF ATL MEC MAG CAR HSE FIN AUD<br>`insurance-policies` : DSP FIN AUD<br>`legal-contracts` : ADM DSP<br>`legal-document-cycle` : ADM DIR DSP |
 | `/atelier/fiabilite` | OPS | — | OPS | 13 rôles | `reliability` : OPS DSP ATL |
 | `/atelier/:workOrderId` | OPS | oui | — | — | — |
-| `/hse` | OPS | oui | OPS DSP HSE | 13 rôles | `terrain/hse-offline` : DSP HSE<br>`hse-corrective-actions` : DSP ATL HSE |
-| `/hse/inspections` | OPS | — | OPS HSE | 13 rôles | `hse-inspections` : DSP HSE |
+| `/hse` | OPS | oui | OPS DSP CHF MEC CAR HSE | 13 rôles | `terrain/hse-offline` : DSP HSE<br>`hse-corrective-actions` : DSP ATL HSE |
+| `/hse/inspections` | OPS | — | OPS CHF MEC CAR HSE | 13 rôles | `hse-inspections` : DSP HSE |
 | `/hse/inspections/:inspectionId` | OPS | — | HSE | — | — |
 | `/hse/checklists` | HSE | — | HSE | 13 rôles | — |
 | `/hse/:incidentId` | OPS | — | OPS | — | `hse-corrective-actions` : DSP ATL HSE |
-| `/iot` | OPS | oui | OPS | — | `iot-anomaly-journey` : ADM ATL<br>`iot-history` : ADM |
-| `/pneus` | OPS | — | OPS | 13 rôles | `pneus` : ATL |
+| `/iot` | OPS | oui | OPS MEC | — | `iot-anomaly-journey` : ADM ATL<br>`iot-history` : ADM |
+| `/pneus` | OPS | — | OPS MEC MAG | 13 rôles | `pneus` : ATL |
 | `/pneus/:tyreId` | OPS | — | OPS | — | — |
-| `/couts` | FIN | — | DIR OPS FIN | 13 rôles | `costs-reconciliation` : ADM DIR OPS DSP RH ATL HSE FIN AUD |
+| `/couts` | FIN | — | DIR OPS FIN | 13 rôles | `costs-reconciliation` : ADM DIR OPS DSP RH CHF ATL MEC MAG CAR HSE FIN AUD |
 | `/pesees` | OPS | — | OPS | 13 rôles | `pesees-actions` : ADM OPS DSP |
 | `/mine` | OPS | — | OPS | — | — |
 | `/indicateurs` | OPS | oui | DIR OPS | 13 rôles | — |
 | `/qualite-donnees` | OPS | oui | OPS | 13 rôles | — |
 | `/objectifs-sites` | OPS | — | OPS | — | — |
-| `/mes-saisies` | OPS | — | OPS DSP | — | `terrain/mission-offline` : ADM OPS DSP<br>`terrain/shared-device-offline` : DSP HSE |
+| `/mes-saisies` | OPS | — | OPS DSP CHF MEC CAR | — | `terrain/mission-offline` : ADM OPS DSP<br>`terrain/shared-device-offline` : DSP HSE |
 | `/mon-compte/securite` | OPS | — | OPS | 13 rôles | — |
 | `/mon-compte/sessions` | OPS | — | ADM OPS | 13 rôles | — |
 | `/administration` | ADM | — | ADM | 13 rôles | `administration` : ADM DSP AUD |
