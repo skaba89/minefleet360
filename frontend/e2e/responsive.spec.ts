@@ -28,6 +28,13 @@ const ROUTES: Record<string, string[]> = {
   // Rôle de terrain, périmètre d'un seul site : les écrans qu'il ouvre au téléphone.
   DISPATCHER: ["/", "/missions", "/affectations", "/mes-saisies", "/carburant", "/atelier", "/hse", "/cockpits"],
   "TENANT_ADMIN:annexes": ["/administration/sous-traitants", "/administration", "/mon-compte/sessions"],
+  // Rôles de terrain du seed (site MINE-A) : écrans de leur menu réel (ROLE_PAGE_ACTION_MATRIX.md).
+  DRIVER: ["/", "/mon-suivi", "/hse", "/hse/inspections", "/mes-saisies"],
+  MECHANIC: ["/", "/tour-de-controle", "/vehicules", "/vehicules/echeances", "/flotte-gps", "/atelier", "/maintenance",
+    "/iot", "/pneus", "/hse", "/hse/inspections", "/mes-saisies"],
+  STOREKEEPER: ["/", "/tour-de-controle", "/vehicules", "/vehicules/echeances", "/flotte-gps", "/pneus", "/pieces"],
+  FUEL_MANAGER: ["/", "/tour-de-controle", "/vehicules", "/vehicules/echeances", "/flotte-gps", "/conducteurs",
+    "/affectations", "/carburant", "/hse", "/hse/inspections", "/cockpits", "/rapports", "/copilote", "/mes-saisies"],
 };
 
 const OPEN_FORMS: Record<string, [string, string][]> = {

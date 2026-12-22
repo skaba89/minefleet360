@@ -49,7 +49,7 @@ démonstration gelée (`0c144291`) n'est pas utilisée.
 
 | Étape | Société | Sites et rôles | Contrôle attendu |
 |---|---|---|---|
-| R1 | `fictif-minier` | 2 sites (`MINE-A`, `PORT-B` à fuseau décalé) ; comptes du seed : DIRECTION, OPS_MANAGER, DISPATCHER (site), HR, WORKSHOP_CHIEF, HSE, FINANCE, AUDITOR ; **à créer par TENANT_ADMIN pendant la recette** : DRIVER, MECHANIC, STOREKEEPER, FUEL_MANAGER (site) | chaque rôle se connecte avec MFA, voit ses menus et seulement ses sites ; cockpits = cartes du serveur ; heures affichées dans le fuseau du site |
+| R1 | `fictif-minier` | 2 sites (`MINE-A`, `PORT-B` à fuseau décalé) ; comptes du seed : DIRECTION, OPS_MANAGER, HR, WORKSHOP_CHIEF, HSE, FINANCE, AUDITOR (société) ; DISPATCHER, DRIVER, MECHANIC, STOREKEEPER, FUEL_MANAGER (site `MINE-A`) | chaque rôle se connecte avec MFA, voit ses menus et seulement ses sites ; cockpits = cartes du serveur ; heures affichées dans le fuseau du site |
 | R2 | `fictif-transport` | 2 sites (`DEPOT-1`, `ATELIER-2`) ; TENANT_ADMIN, OPS_MANAGER, DISPATCHER | mêmes contrôles ; IoT à activer pour cette société seulement (`minefleet iot-entitlement`), puis vérifier qu'il reste fermé pour `fictif-minier` |
 | R3 | croisé | comptes de R1 contre identifiants de R2, et l'inverse | 404 neutre ou 403 sur toute lecture et écriture croisées (`isolation-probe.py`) |
 | R4 | `fictif-minier` | DISPATCHER au téléphone | mission, pesée, carburant, panne, incident HSE saisis hors ligne puis synchronisés sans doublon |
@@ -79,7 +79,6 @@ Chaque étape produit une preuve datée (capture, sortie de commande, SHA en ser
 |---|---|---|
 | Conditions 4 à 7 du §2 | le pilote | actions humaines ou matérielles listées ci-dessus |
 | Recette en retard sur `main` | toute preuve REC de la phase 13 | mise à jour avec accord, puis `MF_SIGNED_SBOM=require` |
-| Comptes de test sans DRIVER, MECHANIC, STOREKEEPER, FUEL_MANAGER | le contrôle téléphone de ces rôles en CI | ajouter des comptes fictifs au seed (fichier partagé) |
 | Supervision jamais éprouvée | condition 8 | exercice d'alerte sur la recette |
 | Registre FINAL99 non réconcilié pour la phase 13 | le suivi | fichier réservé au coordinateur (#1110) |
 

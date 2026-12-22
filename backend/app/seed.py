@@ -51,7 +51,23 @@ TENANTS = (
         ),
     ),
 )
-ROLES = ("OPS_MANAGER", "DISPATCHER", "HR", "WORKSHOP_CHIEF", "HSE", "DIRECTION", "FINANCE", "AUDITOR")
+ROLES = (
+    "OPS_MANAGER",
+    "DISPATCHER",
+    "HR",
+    "WORKSHOP_CHIEF",
+    "HSE",
+    "DIRECTION",
+    "FINANCE",
+    "AUDITOR",
+    # P13-12 : rôles de terrain, pour éprouver leurs écrans en CI (téléphone, accès, menus).
+    "DRIVER",
+    "MECHANIC",
+    "STOREKEEPER",
+    "FUEL_MANAGER",
+)
+# Rôles créés sur le premier site seulement (DISPATCHER et DRIVER n'admettent que cette portée).
+SITE_ROLES = frozenset({"DISPATCHER", "DRIVER", "MECHANIC", "STOREKEEPER", "FUEL_MANAGER"})
 VEHICLES = (("RIGID_DUMP_TRUCK", 4), ("WHEEL_LOADER", 2), ("HYDRAULIC_EXCAVATOR", 1), ("LIGHT_VEHICLE", 3))
 
 
@@ -221,7 +237,7 @@ def seed(clock: Clock | None = None, settings: Settings | None = None) -> SeedRe
 
         actors: dict[str, _Actor] = {}
         for role in ROLES:
-            scope, site_id = ("SITE", site_ids[0]) if role == "DISPATCHER" else ("TENANT", None)
+            scope, site_id = ("SITE", site_ids[0]) if role in SITE_ROLES else ("TENANT", None)
             email = f"{role.lower()}@{code}.example.com"
             auth = admin.auth("identity.user.create")
             try:

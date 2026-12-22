@@ -15,7 +15,7 @@ def test_us130_seed_loads_fictitious_data_once(client: TestClient) -> None:
     assert report.counts == {
         "tenants": 2,
         "sites": 4,
-        "users": 16,
+        "users": 24,
         "vehicles": 20,
         "drivers": 16,
         "licenses": 16,
