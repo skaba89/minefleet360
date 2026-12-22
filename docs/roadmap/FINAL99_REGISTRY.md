@@ -330,3 +330,62 @@ App.tsx, Layout.tsx → P12-07/08 ; authz + schema.d.ts → P12-07/08 puis P12-1
 | P12-18 Performance | P1 | NON COMMENCÉ | — | P12-05 (pas de charge sur VPS saturé) | — |
 | P12-19 DR et sécurité | P1 | NON COMMENCÉ | — | second hôte | — |
 | P12-20 Enterprise et UX | P1 | NON COMMENCÉ | — | P12-18, P12-19 | — |
+
+### Clôture de la phase 12 (réconciliée le 22-12-2026)
+
+Le tableau ci-dessus garde l'état du 19-12. État final, preuve par PR fusionnée (9/9 contrôles) ou document :
+
+| Lot | Statut final | Preuve | Reste |
+|---|---|---|---|
+| P12-01 Présentation | **LIVRÉ** | démonstration `0c144291` installée le 21-12, `demo verify` 41/41 ([P13-14](../audit/final99-phase13/P13-14_EXPLOITATION_2026-12-21.md)) | — |
+| P12-02 Hors ligne iPhone | BLOQUÉ (terrain) | — | essai sur appareil du propriétaire |
+| P12-03 Hors ligne Android | BLOQUÉ (terrain) | émulation CI (Pixel 7) | 2 appareils physiques |
+| P12-04 Généralisation hors ligne | **FUSIONNÉ** | #1085, #1090 | qualification terrain (P12-02/03) |
+| P12-05 Capacité OVH | **FAIT** | #1084 ; suivi #1112 | nettoyages partagés sur accord |
+| P12-06 DSIG AI Gateway | BLOQUÉ (vitesse du modèle) | audit [P13-10](../audit/final99-phase13/P13-10_P13-11_IA_IOT_2026-12-22.md) : contrat compatible, 0,41 jeton/s sur Contabo | propriétaire et hébergeur |
+| P12-07 Copilote (interface) | **FUSIONNÉ** | #1088 | — |
+| P12-08 Centre de pilotage IA | **FUSIONNÉ** | #1088 | — |
+| P12-09 RAG documentaire | NON COMMENCÉ | — | après P12-06 |
+| P12-10 OCR | NON COMMENCÉ | — | après P12-06 |
+| P12-11 Ingestion | **FUSIONNÉ** | #1089 (Alembic 0120) | — |
+| P12-12 Data marts | **FUSIONNÉ** | #1087 (Alembic 0121) ; écran #1123 | — |
+| P12-13 Rentabilité | BLOQUÉ (méthode) | #1003 | décision financière |
+| P12-14 GPS | **FUSIONNÉ** | #1086, #1092 | seuils à qualifier par l'exploitation |
+| P12-15 IoT / Smart Wheel | AUDITÉ | [P13-11](../audit/final99-phase13/P13-10_P13-11_IA_IOT_2026-12-22.md) | banc matériel |
+| P12-16 Carburant, dispatch, prédictif | PARTIEL | #1094 (mesure des données, sans modèle), #1106 | données représentatives |
+| P12-17 Observabilité | EN TEST | sondes actives sur la recette | alerte éprouvée par incident injecté |
+| P12-18 Performance | NON COMMENCÉ | — | hôte de banc (swap saturé) |
+| P12-19 DR et sécurité | PARTIEL | #1093 ; restauration isolée 23,2 s et 26 s | second hôte |
+| P12-20 Enterprise et UX | **FUSIONNÉ** | #1091 ; réconcilié en P13-15 (#1127) | — |
+
+## Phase 13 — Enterprise Recovery, Functional Completion & QA (21 et 22 décembre 2026)
+
+Baseline du 21-12 matin : `main` rouge (galerie dépendante de l'ordre), recette `11fff2b4` (0119), démonstration
+`0c144291` gelée. Lots partagés avec une autre session (#1110). Fusion autorisée seulement à 9/9 contrôles sur la
+tête exacte. Score officiel **89/100**, verdict **NO-GO commercial** : inchangés. Audit détaillé :
+[AUDIT_P13_ETAT_2026-12-21.md](../audit/final99-phase13/AUDIT_P13_ETAT_2026-12-21.md).
+
+| Lot | Statut | PR / preuve | Reste |
+|---|---|---|---|
+| P13-01 tenant-isolation | **FAIT** | #1103, #1108, #1111 | — |
+| P13-02 dépendances backend | **FAIT** | #1096, #1101 | — |
+| P13-03 TypeScript 7 | **FAIT** (report documenté) | #1102 | quand openapi-typescript acceptera TS 7 |
+| P13-04 autres mises à jour | **FAIT** | #1095, #1097, #1098, #1100, #1104, #1105 | — |
+| P13-05 hors ligne | PARTIEL | #1120 ; #1130 (4 tests datés qui auraient cassé le 22-12 et le 25-12) | qualification physique : NOT_RUN |
+| P13-06 données | PARTIEL | #1121 ; #1123 (écran d'analyse et export) | EXPLAIN sur base dimensionnée |
+| P13-07 GPS et dispatching | PARTIEL | #1107, #1121 | traceur physique : NOT_RUN |
+| P13-08 carburant et maintenance | PARTIEL | #1106 | modèle prédictif : données représentatives |
+| P13-09 tour de contrôle et rapports | **FAIT** (testable) | #1123, #1124 (cockpits = cartes du serveur pour 8 rôles, refus sans lecture) | méthode de marge : direction |
+| P13-10 IA DSIG | AUDITÉ | #1129 | activation : propriétaire |
+| P13-11 IoT et Smart Wheel | AUDITÉ | #1129 | banc matériel : NOT_RUN |
+| P13-12 UX et recette | **FAIT** (testable) | #1111, #1125, #1126, #1128 ; matrice [MATRICE_ECRANS_ROLES_FORMATS.md](../qa/MATRICE_ECRANS_ROLES_FORMATS.md) | essai sur vrai téléphone |
+| P13-13 sécurité | **FAIT** (testable) | #1109, #1114–#1120 | audit externe : propriétaire |
+| P13-14 exploitation et DR | PARTIEL | #1112, #1113, #1115 | second hôte, essai de charge : NOT_RUN |
+| P13-15 livraison et pilote | **FAIT** (documentaire) | #1127 ([DOSSIER_LIVRAISON_PILOTE.md](../enterprise/DOSSIER_LIVRAISON_PILOTE.md)) | décisions humaines |
+
+Défauts corrigés pendant la phase : D1–D7 (audit du 21-12), puis **D8** (P2) : quatre tests hors ligne à date
+fixe, dont un a rendu `frontend` rouge sur toutes les branches le 22-12 à 07:00 UTC (#1130 ; recherche des autres
+cas par horloge avancée de 30, 90 et 365 jours). Aucun P0 ni P1 ouvert sur le périmètre testé.
+
+Mise à jour de la recette vers `main` : **en attente de l'accord du propriétaire**, après la démonstration du 22-12.
+Index des preuves et plan de release : [INDEX_PREUVES_ET_RELEASE_P13.md](../audit/final99-phase13/INDEX_PREUVES_ET_RELEASE_P13.md).
