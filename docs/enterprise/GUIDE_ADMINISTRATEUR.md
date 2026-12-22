@@ -130,6 +130,12 @@ hors du serveur : sans elle, les copies sont illisibles ([DEPLOIEMENT_OVH.md §8
   arrière), comme dans [MISE_A_JOUR_RECETTE_0113_VERS_TETE.md §1](../ops/MISE_A_JOUR_RECETTE_0113_VERS_TETE.md).
 - **Appareils hors ligne** : ne jamais livrer une version dont la base locale IndexedDB est plus ancienne que celle
   déjà ouverte sur les appareils ([OFFLINE_FIELD_ACCEPTANCE.md, lot 15](../OFFLINE_FIELD_ACCEPTANCE.md)).
+- **SBOM signé (phase 13)** : chaque image publiée depuis `main` porte une attestation SBOM SPDX signée sans clé
+  et vérifiée à la publication ([#1114](https://github.com/skaba89/minefleet360/pull/1114)). Le script de mise à
+  jour la contrôle : `MF_SIGNED_SBOM=warn` (défaut) la signale si elle manque, `MF_SIGNED_SBOM=require` refuse la
+  mise à jour avant toute modification ; le retour arrière ne bloque jamais sur ce point
+  ([#1116](https://github.com/skaba89/minefleet360/pull/1116)). Passer la recette en `require` une fois installée
+  une image postérieure au 21-12-2026 (la recette `11fff2b4` n'en a pas).
 - **Production** : aucun script de mise à jour de production n'existe à ce jour. C'est un point à outiller et à
   faire approuver avant tout client réel.
 

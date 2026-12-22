@@ -57,6 +57,15 @@ une **proposition de correspondance** à confirmer avec chaque client.
 | Encaissement et moyens de paiement | Aucun : la facturation interne ne fait pas d'encaissement. | [PROTOCOLE_PILOTE.md §1](../ops/PROTOCOLE_PILOTE.md) |
 | Seuils métier GPS (arrêt, trou de réception, vitesse, précision) | Valeurs de travail **NON QUALIFIÉES**, à valider par l'exploitation. | [LIVRAISON_GPS_AVANCE.md](../LIVRAISON_GPS_AVANCE.md) |
 
+## Analyse jour par jour et export (phase 13)
+
+Les écrans **Indicateurs** (production, rotations), **Carburant** et **Fiabilité du parc** (maintenance,
+disponibilité) proposent un panneau « Afficher l'analyse jour par jour », fermé par défaut. Il lit les mêmes
+chiffres que l'écran d'origine (rapprochement prouvé par les tests `test_analytics_api.py` et
+`test_mart_rotation.py`), sur une période choisie, avec la provenance et la fraîcheur des données. Les heures sont
+affichées dans le fuseau du site. L'export CSV est limité à 5 000 lignes, au périmètre de sites du compte, et
+réservé aux rôles qui ont le droit d'export ([#1123](https://github.com/skaba89/minefleet360/pull/1123)).
+
 ## Saisies hors ligne : ce qu'elles garantissent réellement
 
 **Saisies concernées** : déclaration d'incident HSE, inspection HSE, relevé de compteur, signalement de panne,
@@ -90,6 +99,11 @@ demande de sortie de carburant, ticket de pesée et étapes de mission (fonction
 - **Purge locale** : à l'expiration de la session, une saisie non enregistrée de plus de 7 jours (selon l'heure de
   l'appareil) est supprimée. Une déconnexion volontaire supprime les saisies de ce compte, après confirmation.
 - Android peut effacer le stockage local (stockage plein, application peu utilisée).
+- **Tablette partagée (phase 13, 21-12)** : le profil terrain (nom affiché, rôle, site) gardé pour l'usage hors
+  ligne expire après **7 jours** ([#1120](https://github.com/skaba89/minefleet360/pull/1120)). Les saisies en
+  attente restent sur l'appareil **sans chiffrement applicatif** : la règle de terrain est un appareil verrouillé
+  par code, le chiffrement du système activé, aucun compte personnel sur la tablette, et une déconnexion volontaire
+  en fin de poste ([revue P13-13](../audit/final99-phase13/P13-13_REVUE_SECURITE_2026-12-21.md)).
 - Hors périmètre : modification de stocks quantifiés hors ligne, mutations financières, résolution automatique
   des conflits.
 
