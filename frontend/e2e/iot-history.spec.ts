@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { account, apiLogin, uiLogin } from "./fixtures";
 
 test("historique IoT : consultation autorisée et fermeture", async ({ page, request }) => {
-  const admin = account("TENANT_ADMIN");
+  // Espace où le parcours d’anomalie (exécuté juste avant, même API :8002) active l’IoT et crée les capteurs.
+  const admin = account("TENANT_ADMIN", "fictif-transport");
   const headers = await apiLogin(request, admin);
   const response = await request.get("/api/v1/iot/sensors", { headers });
   expect(response.status()).toBe(200);
