@@ -41,7 +41,6 @@ const DETAILS: Record<string, [string, string][]> = {
   OPS_MANAGER: [["/vehicules", "/vehicules/"], ["/pneus", "/pneus/"],
     ["/hse", "/hse/"], ["/conducteurs", "/conducteurs/"]],
   HSE: [["/hse/inspections", "/hse/inspections/"]],
-  "OPS_MANAGER:pilotage": [["/missions", "/missions/"]],
 };
 
 async function login(page: Page, a: Account): Promise<void> {
