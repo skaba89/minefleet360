@@ -47,7 +47,7 @@ Abréviations : PLAT = PLATFORM_ADMIN, ADM = TENANT_ADMIN, DIR = DIRECTION, OPS 
 | `/conducteurs/:driverId` | OPS | — | OPS | — | — |
 | `/affectations` | OPS | — | OPS DSP | 13 rôles | `affectations` : OPS DSP |
 | `/missions` | OPS | oui | OPS DSP | 13 rôles | `terrain/mission-offline` : ADM OPS DSP<br>`missions` : ADM OPS DSP AUD<br>`pesees` : ADM OPS DSP RH |
-| `/missions/:missionId` | OPS | — | OPS | — | `terrain/mission-offline` : ADM OPS DSP<br>`pesees` : ADM OPS DSP RH |
+| `/missions/:missionId` | OPS | — | — | — | `terrain/mission-offline` : ADM OPS DSP<br>`pesees` : ADM OPS DSP RH |
 | `/atelier` | OPS | oui | OPS DSP | 13 rôles | `terrain/breakdown-offline` : ADM OPS DSP |
 | `/maintenance` | OPS | — | OPS | 13 rôles | `preventive` : OPS DSP ATL |
 | `/carburant` | OPS | oui | OPS DSP | 13 rôles | `carburant` : ADM OPS DSP RH |
@@ -60,7 +60,7 @@ Abréviations : PLAT = PLATFORM_ADMIN, ADM = TENANT_ADMIN, DIR = DIRECTION, OPS 
 | `/hse/inspections/:inspectionId` | OPS | — | HSE | — | — |
 | `/hse/checklists` | HSE | — | HSE | 13 rôles | — |
 | `/hse/:incidentId` | OPS | — | OPS | — | `hse-corrective-actions` : DSP ATL HSE |
-| `/iot` | OPS | oui | OPS | — | `iot-anomaly-journey` : ADM ATL |
+| `/iot` | OPS | oui | OPS | — | `iot-anomaly-journey` : ADM ATL<br>`iot-history` : ADM |
 | `/pneus` | OPS | — | OPS | 13 rôles | `pneus` : ATL |
 | `/pneus/:tyreId` | OPS | — | OPS | — | — |
 | `/couts` | FIN | — | DIR OPS FIN | 13 rôles | `costs-reconciliation` : ADM DIR OPS DSP RH ATL HSE FIN AUD |
@@ -86,8 +86,6 @@ Aucun.
 
 ## Specs présentes mais non exécutées en CI
 
-- `e2e/iot-history.spec.ts`
-- `e2e/objectifs-sites.spec.ts`
 - `e2e/premium-login-responsive.spec.ts`
 - `e2e/premium-login.spec.ts`
 
