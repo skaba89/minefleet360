@@ -40,8 +40,12 @@ function locks(busy = false): DirectSubmitDeps["locks"] {
   };
 }
 
+// Dates relatives à l'horloge réelle : la purge de fin de session efface les saisies de plus de 7 jours
+// (OUTBOX_RETENTION_MS). Une date fixe aurait fait échouer ces tests à partir du 25-12-2026.
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
 function directDeps(busy = false): DirectSubmitDeps {
-  return { update: updateEntry, remove: removeEntry, locks: locks(busy), now: () => Date.parse("2026-12-18T07:01:00Z") };
+  return { update: updateEntry, remove: removeEntry, locks: locks(busy), now: () => Date.now() };
 }
 
 function syncDeps(send: SyncDeps["send"]): SyncDeps {
@@ -50,7 +54,7 @@ function syncDeps(send: SyncDeps["send"]): SyncDeps {
 
 const submit = (send: (key: string) => Promise<Incident>, deps = directDeps()) =>
   submitThroughOutbox(
-    (operationId) => queueIncident(account, body, "2026-12-18T07:00:00.000Z", operationId),
+    (operationId) => queueIncident(account, body, minutesAgo(1), operationId),
     send,
     (i) => ({ id: i.hse_incident_id, reference: i.reference }),
     deps,
@@ -144,7 +148,7 @@ describe("envoi direct avec journal préalable", () => {
 
 describe("rejeu pendant que le serveur traite encore la même clé", () => {
   it("IDEMPOTENCY_IN_PROGRESS laisse la saisie en attente au lieu de la marquer refusée", async () => {
-    await queueIncident(account, body, "2026-12-18T07:00:00.000Z");
+    await queueIncident(account, body, minutesAgo(1));
     const result = await syncAccount(account, syncDeps(() => Promise.reject(apiError(409, "IDEMPOTENCY_IN_PROGRESS"))));
     expect(result).toMatchObject({ kind: "done", synchronized: 0, rejected: 0 });
     const [entry] = await listForAccount(account);
@@ -152,7 +156,7 @@ describe("rejeu pendant que le serveur traite encore la même clé", () => {
   });
 
   it("un autre 409 reste un refus définitif", async () => {
-    await queueIncident(account, body, "2026-12-18T07:00:00.000Z");
+    await queueIncident(account, body, minutesAgo(1));
     await syncAccount(account, syncDeps(() => Promise.reject(apiError(409, "IDEMPOTENCY_KEY_REUSED"))));
     const [entry] = await listForAccount(account);
     expect(entry?.status).toBe("rejected");
@@ -201,7 +205,7 @@ describe("P12-04b : saisie refusée lors d'un envoi direct", () => {
     const inspection = { site_id: SITE, template_id: "t1", target_type: "VEHICLE", answers: [] } as unknown as Parameters<typeof queueInspection>[1];
     await expect(
       submitThroughOutbox(
-        (operationId) => queueInspection(account, inspection, "Checklist fictive", "2026-12-18T07:00:00.000Z", operationId),
+        (operationId) => queueInspection(account, inspection, "Checklist fictive", minutesAgo(1), operationId),
         () => Promise.reject(apiError(422, "VALIDATION_ERROR")),
         () => ({ id: "x", reference: "y" }),
         directDeps(),

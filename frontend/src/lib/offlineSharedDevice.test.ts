@@ -88,10 +88,14 @@ afterEach(() => {
   setAccessToken(null);
 });
 
+// Saisies datées par rapport à l'horloge réelle : la purge de fin de session efface ce qui a plus de 7 jours
+// (OUTBOX_RETENTION_MS). Une date fixe faisait échouer le test 7 jours plus tard (22-12-2026, toutes branches).
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
 async function seedBothAccounts() {
-  await queueIncident(accountA, incident(SITE_A1, "A site 1"), "2026-12-15T07:00:00.000Z");
-  await queueIncident(accountA, incident(SITE_A2, "A site 2"), "2026-12-15T07:01:00.000Z");
-  await queueIncident(accountB, incident(SITE_B1, "B site 1"), "2026-12-15T07:02:00.000Z");
+  await queueIncident(accountA, incident(SITE_A1, "A site 1"), minutesAgo(62));
+  await queueIncident(accountA, incident(SITE_A2, "A site 2"), minutesAgo(61));
+  await queueIncident(accountB, incident(SITE_B1, "B site 1"), minutesAgo(60));
 }
 
 const titles = (entries: { payload: Record<string, unknown> }[]) => entries.map((e) => e.payload.title).sort();
