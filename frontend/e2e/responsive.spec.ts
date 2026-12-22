@@ -21,6 +21,13 @@ const ROUTES: Record<string, string[]> = {
   TENANT_ADMIN: ["/administration/sites", "/administration/utilisateurs", "/administration/journal",
     "/administration/lieux-matieres", "/administration/documents-exiges", "/juridique", "/pilotage-ia"],
   FINANCE: ["/couts"],
+  // P13-12 : écrans jusque-là vus seulement par la galerie (1 rôle) ; groupes séparés, chacun dans son délai.
+  "OPS_MANAGER:pilotage": ["/tour-de-controle", "/cockpits", "/rapports", "/qualite-donnees", "/objectifs-sites",
+    "/mine", "/mes-saisies", "/iot", "/flotte-gps/alertes", "/vehicules/echeances", "/mon-compte/sessions"],
+  DIRECTION: ["/", "/cockpits", "/rapports", "/indicateurs", "/couts"],
+  // Rôle de terrain, périmètre d'un seul site : les écrans qu'il ouvre au téléphone.
+  DISPATCHER: ["/", "/missions", "/affectations", "/mes-saisies", "/carburant", "/atelier", "/hse", "/cockpits"],
+  "TENANT_ADMIN:annexes": ["/administration/sous-traitants", "/administration", "/mon-compte/sessions"],
 };
 
 const OPEN_FORMS: Record<string, [string, string][]> = {
@@ -34,6 +41,7 @@ const DETAILS: Record<string, [string, string][]> = {
   OPS_MANAGER: [["/vehicules", "/vehicules/"], ["/pneus", "/pneus/"],
     ["/hse", "/hse/"], ["/conducteurs", "/conducteurs/"]],
   HSE: [["/hse/inspections", "/hse/inspections/"]],
+  "OPS_MANAGER:pilotage": [["/missions", "/missions/"]],
 };
 
 async function login(page: Page, a: Account): Promise<void> {
@@ -104,11 +112,12 @@ for (const viewport of VIEWPORTS) {
     test.use({ viewport: { width: viewport.width, height: viewport.height }, isMobile: true, hasTouch: viewport.touch });
     for (const [role, routes] of Object.entries(ROUTES)) {
   test(`écrans ${role}`, async ({ page, request }) => {
+    // Clé « RÔLE:groupe » : même compte, autre lot d'écrans.
     test.setTimeout(240_000);
     // Cibles tactiles et zoom iOS vérifiés au format téléphone ; débordements à toutes les largeurs.
     const touchTargets = viewport.width <= 700;
     const checked: string[] = [];
-    const a = account(role);
+    const a = account(role.split(":")[0]!);
     await apiLogin(request, a);
     await login(page, a);
     const report: string[] = [];
