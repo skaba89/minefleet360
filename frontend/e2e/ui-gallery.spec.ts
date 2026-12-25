@@ -25,7 +25,7 @@ import { redactions } from "./gallery-mask";
 
 const destination = resolve("artifacts", "ui-gallery");
 const WORKSPACE = "fictif-transport";
-/** Espace où les parcours CI précédents créent missions, ordres de travail, incidents, inspections et pneus. */
+/** Espace où la galerie crée ses propres missions, ordres de travail, incidents, inspections et pneus. */
 const DETAIL_WORKSPACE = "fictif-minier";
 /** Au chargement, l'application tente de restaurer la session : 401 attendu sans cookie (aucune autre erreur admise). */
 const ANONYMOUS_REFRESH = "HTTP 401 /api/v1/auth/refresh";
@@ -585,7 +585,7 @@ async function runGallery(page: Page, viewport: Viewport, items: readonly Galler
 }
 
 /**
- * P13-01 : la galerie crée elle-même, par l'API, une mission ouverte et un ordre de travail ouvert (valeurs
+ * P13-01, P14-02 : la galerie crée elle-même, par l'API, chaque fiche qu'elle ouvre (valeurs
  * fictives uniques) dans l'espace des fiches. Avant, `/missions` et `/atelier` (filtre « ouvertes » par défaut)
  * dépendaient des données laissées par les autres parcours CI ; aucun seed n'en crée. Si ces parcours avaient
  * tout clôturé, la galerie échouait (« aucune fiche à ouvrir », run 50481442687).
@@ -633,6 +633,38 @@ async function prepareOpenDetailRecords(request: APIRequestContext): Promise<voi
     symptom_code: "ENGINE",
     priority: "LOW",
     immobilize: false,
+  });
+  // P14-02 : la galerie tourne sur sa propre base ; incident, inspection et pneu ne viennent plus des autres parcours.
+  const hse = await apiLogin(request, account("HSE", DETAIL_WORKSPACE));
+  await post("/api/v1/hse/incidents", hse, {
+    site_id: site,
+    category: "NEAR_MISS",
+    severity: "LOW",
+    title: `Presque-accident galerie ${suffix}`,
+    description: "Situation fictive créée pour ouvrir une fiche incident dans la galerie.",
+    occurred_at: new Date().toISOString(),
+  });
+  const template = await post("/api/v1/hse/checklist-templates", hse, {
+    code: `GAL-${suffix}`,
+    name: `Prise de poste galerie ${suffix}`,
+    target_type: "PRE_SHIFT",
+    items: [{ key: "epi", label: "EPI portés (casque, gilet, chaussures)", critical: true }],
+  });
+  await post("/api/v1/hse/inspections", dispatcherHeaders, {
+    site_id: site,
+    hse_checklist_template_id: template.hse_checklist_template_id,
+    performed_at: new Date().toISOString(),
+    answers: [{ item_key: "epi", result: "COMPLIANT" }],
+  });
+  await post("/api/v1/tyres", await apiLogin(request, account("WORKSHOP_CHIEF", DETAIL_WORKSPACE)), {
+    site_id: site,
+    serial_number: `SN-GAL-${suffix}`,
+    brand: "MarqueFictive",
+    model: "Minier galerie",
+    size: "27.00R49",
+    category: "ALL_POSITION",
+    initial_tread_mm: "80",
+    scrap_tread_mm: "10",
   });
 }
 
