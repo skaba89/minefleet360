@@ -94,7 +94,8 @@ class MaintenanceRow(BaseModel):
     labour_minutes: int
     parts_issues_valued: int
     parts_issues_unvalued: int
-    # None : plusieurs devises le même jour (aucune somme entre devises).
+    # None : plusieurs devises le même jour (aucune somme entre devises) ou aucune sortie valorisée (inconnu).
+    # Partiel si `parts_issues_unvalued` > 0.
     parts_cost_known: Decimal | None
     parts_currency: str | None
     rule_version: str

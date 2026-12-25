@@ -136,7 +136,8 @@ FACTS: dict[str, FactSpec] = {
             (
                 "Site actuel de l'engin (pas l'historique des affectations).",
                 "Main-d'œuvre et pièces des OT clôturés ce jour ; le coût complet les date autrement.",
-                "Coût pièces absent si plusieurs devises le même jour.",
+                "Coût pièces absent si plusieurs devises le même jour, ou si aucune sortie n'est valorisée "
+                "(inconnu, pas zéro).",
             ),
         ),
         FactSpec(

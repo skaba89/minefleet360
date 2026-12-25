@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -65,6 +65,16 @@ class MartRow:
         return out
 
 
+def _unknown_cost(mart: str, row: dict[str, Any]) -> dict[str, Any]:
+    """Coût pièces d'un jour dont AUCUNE sortie n'est valorisée : inconnu (None), pas zéro.
+
+    La vue 0116 rend 0 dans ce cas (somme vide) ; un jour sans sortie de pièces garde son vrai 0.
+    """
+    if mart == "maintenance" and row["parts_issues_unvalued"] and not row["parts_issues_valued"]:
+        row["parts_cost_known"] = None
+    return row
+
+
 def read_mart(
     db: Session,
     mart: str,
@@ -83,7 +93,11 @@ def read_mart(
         raise ValueError(f"période invalide ({MAX_DAYS} jours au plus)")
     sites = None if site_ids is None else set(site_ids)
     rows = db.execute(text(_QUERIES[mart]), {"start": start, "end": end}).mappings().all()
-    return [MartRow(mart, dict(row)) for row in rows if sites is None or row["site_id"] in sites]
+    return [
+        MartRow(mart, _unknown_cost(mart, dict(row)))
+        for row in rows
+        if sites is None or row["site_id"] in sites
+    ]
 
 
 # --- Lecture paginée et filtrée (API analytique P11-11) ----------------------------------------------------
@@ -216,7 +230,8 @@ def read_mart_page(
 ) -> MartPage:
     """Page d'un fait sur [start, end] (jours locaux), contexte société déjà posé ; `site_ids` None = société.
 
-    Lignes de la vue telles quelles (sans `tenant_id`), plus `site_code` et `fleet_number` ou `material_code`.
+    Lignes de la vue telles quelles (sans `tenant_id`), plus `site_code` et `fleet_number` ou
+    `material_code` ; seule exception : le coût pièces inconnu (`_unknown_cost`).
     """
     if mart not in _PAGED:
         raise ValueError(f"fait inconnu : {mart}")
@@ -232,7 +247,7 @@ def read_mart_page(
         "offset": offset,
     }
     query = text(_PAGED[mart]).bindparams(bindparam("sites", type_=_UUIDS))
-    rows = [dict(row) for row in db.execute(query, params).mappings().all()]
+    rows = [_unknown_cost(mart, dict(row)) for row in db.execute(query, params).mappings().all()]
     if rows:
         total = int(rows[0]["total_rows"])
     elif offset == 0:
