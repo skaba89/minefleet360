@@ -36,6 +36,11 @@ def active_site_in_scope(db: Session, scope: PermissionScope, site_id: uuid.UUID
     return site if site is not None and site.status == "ACTIVE" else None
 
 
+def is_demo_tenant(db: Session, tenant_id: uuid.UUID) -> bool:
+    """Société marquée démonstration : toutes ses données sont fictives."""
+    return db.execute(select(Tenant.is_demo).where(Tenant.tenant_id == tenant_id)).scalar_one()
+
+
 def site_timezone(db: Session, site_id: uuid.UUID) -> ZoneInfo:
     """Fuseau d'affichage et de calcul des échéances : celui du site, sinon celui du tenant (H4)."""
     row = db.execute(

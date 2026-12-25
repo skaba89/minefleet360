@@ -10,6 +10,7 @@ import { label, VEHICLE_STATUS } from "../lib/labels";
 import { can } from "../lib/permissions";
 import { useSites } from "../site/SiteContext";
 import { AnalyticsPanel } from "../components/AnalyticsPanel";
+import { PredictiveReadinessPanel } from "./PredictiveReadinessPanel";
 
 const PERIODS: Record<string, string> = { "30": "30 jours", "90": "90 jours", "180": "180 jours", "365": "365 jours" };
 const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -168,6 +169,7 @@ export function ReliabilityPage() {
           </DataState>
           <AnalyticsPanel fact="maintenance" />
           <AnalyticsPanel fact="availability" />
+          <PredictiveReadinessPanel />
         </>
       )}
     </section>

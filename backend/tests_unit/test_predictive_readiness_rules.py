@@ -217,3 +217,35 @@ def test_regular_meter_share_does_not_round_up_to_pass() -> None:
     # Seuil inclusif : exactement 4/5.
     result = assess(ReadinessFacts(CUTOFF, (), (*vehicles[:4], vehicles[-1])))
     assert _criteria(result)["METER_REGULARITY"].met
+
+
+def test_duplicate_readings_at_the_same_instant_do_not_make_a_meter_regular() -> None:
+    # Relevé saisi deux fois ou corrigé au même instant : l'écart nul ne doit pas faire baisser la médiane.
+    v = uuid.uuid4()
+    times = tuple(CUTOFF - timedelta(days=d) for d in (90, 90, 60, 60, 30, 30))
+    assert median_gap_days(times) == Decimal("30.00")
+    assert median_gap_days((CUTOFF, CUTOFF)) is None  # un seul instant observé
+    result = assess(ReadinessFacts(CUTOFF, (), (VehicleMeters(v, True, times),)))
+    assert result.regular_meter_vehicles == 0
+
+
+def test_labelled_vehicle_moved_out_of_scope_is_not_counted_as_present() -> None:
+    # Engins transférés depuis : leurs pannes restent dans la portée, pas eux (jamais « 2 engins sur 1 »).
+    here, moved = uuid.uuid4(), uuid.uuid4()
+    at = CUTOFF - timedelta(days=10)
+    facts = ReadinessFacts(
+        CUTOFF,
+        (Failure(here, "ENGINE", at, True), Failure(moved, "ENGINE", at, True)),
+        (VehicleMeters(here, True),),
+    )
+    criterion = _criteria(assess(facts))["VEHICLES_WITH_LABELS"]
+    assert criterion.value == 2
+    assert criterion.reason == "2 engins étiquetés, dont 1 absents de la portée actuelle (1 engins)"
+
+
+def test_demo_data_is_never_taken_for_real_data() -> None:
+    rich = _rich_facts(provenance_known=True)
+    result = assess(ReadinessFacts(rich.cutoff, rich.failures, rich.vehicles, True, demo_data=True))
+    criterion = _criteria(result)["PROVENANCE"]
+    assert not criterion.met and "démonstration" in criterion.reason
+    assert result.status == STATUS_DATA_ABSENT

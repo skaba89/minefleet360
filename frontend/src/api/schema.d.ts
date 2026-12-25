@@ -2534,6 +2534,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance/predictive-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Predictive Readiness
+         * @description Données disponibles pour un futur modèle : diagnostic en lecture seule, aucune prédiction.
+         */
+        get: operations["get_predictive_readiness_api_v1_maintenance_predictive_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maintenance/reliability": {
         parameters: {
             query?: never;
@@ -11305,6 +11325,46 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** PredictiveReadinessOut */
+        PredictiveReadinessOut: {
+            /** Active Vehicles */
+            active_vehicles: number;
+            /** By Symptom */
+            by_symptom: components["schemas"]["SymptomCountOut"][];
+            /** Criteria */
+            criteria: components["schemas"]["ReadinessCriterionOut"][];
+            /**
+             * Cutoff
+             * Format: date-time
+             */
+            cutoff: string;
+            /** History Start */
+            history_start: string | null;
+            /** Labelled Failures */
+            labelled_failures: number;
+            /** Method Version */
+            method_version: string;
+            /**
+             * Model Available
+             * @constant
+             */
+            model_available: false;
+            /** Prerequisites */
+            prerequisites: components["schemas"]["ReadinessPrerequisiteOut"][];
+            /** Reported Failures */
+            reported_failures: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PREDICTIVE_NOT_QUALIFIED_DATA_ABSENT" | "PREDICTIVE_NOT_QUALIFIED_NO_MODEL";
+            /** Status Label */
+            status_label: string;
+            /** Thresholds Qualification */
+            thresholds_qualification: string;
+            /** Vehicles In Scope */
+            vehicles_in_scope: number;
+        };
         /** PreventiveApprovalChoiceOut */
         PreventiveApprovalChoiceOut: {
             /**
@@ -12233,6 +12293,25 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ReadinessCriterionOut */
+        ReadinessCriterionOut: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+            /** Met */
+            met: boolean;
+            /** Missing Data */
+            missing_data: boolean;
+            /** Reason */
+            reason: string;
+            /** Threshold */
+            threshold: string | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: string | null;
+        };
         /** ReadinessDecisionOut */
         ReadinessDecisionOut: {
             /**
@@ -12280,6 +12359,18 @@ export interface components {
             code: string;
             /** Segment Id */
             segment_id: string | null;
+        };
+        /** ReadinessPrerequisiteOut */
+        ReadinessPrerequisiteOut: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "ABSENT";
         };
         /**
          * ReadinessReportCreate
@@ -13928,6 +14019,17 @@ export interface components {
              * Format: uuid
              */
             user_account_id: string;
+        };
+        /** SymptomCountOut */
+        SymptomCountOut: {
+            /** Labelled */
+            labelled: number;
+            /** Reported */
+            reported: number;
+            /** Symptom Code */
+            symptom_code: string;
+            /** Vehicles With Labels */
+            vehicles_with_labels: number;
         };
         /** TankCreate */
         TankCreate: {
@@ -21879,6 +21981,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MechanicOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_predictive_readiness_api_v1_maintenance_predictive_readiness_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PredictiveReadinessOut"];
                 };
             };
             /** @description Validation Error */

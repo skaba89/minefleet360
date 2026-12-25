@@ -745,6 +745,8 @@ permissions:
     # P11-11 : faits maintenance et disponibilité de l'API analytique (mêmes données agrégées par engin-jour).
     routes:
       - { method: GET, path: /maintenance/reliability, shape: collection, success: 200 }
+      # P14-07 : données disponibles pour un futur modèle, mêmes agrégats atelier ; aucune prédiction.
+      - { method: GET, path: /maintenance/predictive-readiness, shape: collection, success: 200 }
       - { method: GET, path: /analytics/maintenance, shape: collection, success: 200 }
       - { method: GET, path: /analytics/availability, shape: collection, success: 200 }
     grants: &reliability_readers
