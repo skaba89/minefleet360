@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { account, apiLogin, openMissionAndWorkOrder, uiPlatformLogin, type Account } from "./fixtures";
+import { account, apiLogin, openMissionAndWorkOrder, platformAccount, type Account } from "./fixtures";
 
 /**
  * Écrans à la largeur d'un téléphone d'entrée de gamme (360 px) : aucune barre de défilement horizontale de la
@@ -26,7 +26,7 @@ const ROUTES: Record<string, string[]> = {
     "/mine", "/mes-saisies", "/iot", "/flotte-gps/alertes", "/vehicules/echeances", "/mon-compte/sessions"],
   DIRECTION: ["/", "/cockpits", "/rapports", "/indicateurs", "/couts"],
   // Rôle de terrain, périmètre d'un seul site : les écrans qu'il ouvre au téléphone.
-  DISPATCHER: ["/", "/missions", "/affectations", "/mes-saisies", "/carburant", "/atelier", "/hse", "/cockpits"],
+  DISPATCHER: ["/", "/missions", "/affectations", "/mes-saisies", "/atelier", "/hse", "/cockpits"],
   "TENANT_ADMIN:annexes": ["/administration/sous-traitants", "/administration", "/mon-compte/sessions"],
   // Rôles de terrain du seed (site MINE-A) : écrans de leur menu réel (ROLE_PAGE_ACTION_MATRIX.md).
   DRIVER: ["/", "/mon-suivi", "/hse", "/hse/inspections", "/mes-saisies"],
@@ -41,6 +41,9 @@ const ROUTES: Record<string, string[]> = {
     "/plateforme/support", "/plateforme/nouvelle-societe", "/plateforme/etat"],
   "OPS_MANAGER:fiches": [],
 };
+
+/** Accès direct sans droit ni entrée de menu : refus propre attendu, jamais compté comme écran vérifié. */
+const REFUSED: Record<string, string[]> = { DISPATCHER: ["/carburant"] };
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
@@ -63,7 +66,7 @@ const PREPARE: Record<string, (request: APIRequestContext, workspace: string) =>
   "OPS_MANAGER:fiches": openMissionAndWorkOrder,
 };
 
-async function login(page: Page, a: Account): Promise<void> {
+async function login(page: Page, a: Omit<Account, "role">): Promise<void> {
   await page.goto("/connexion");
   await page.getByLabel("Code de l'espace de travail").fill(a.workspace);
   await page.getByLabel("Adresse e-mail").fill(a.email);
@@ -137,7 +140,7 @@ for (const viewport of VIEWPORTS) {
     const touchTargets = viewport.width <= 700;
     const checked: string[] = [];
     const anonymous = role === "PUBLIC";
-    if (role === "PLATFORM_ADMIN") await uiPlatformLogin(page);
+    if (role === "PLATFORM_ADMIN") await login(page, { workspace: "mf-platform", ...platformAccount() });
     else if (!anonymous) {
       const a = account(role.split(":")[0]!);
       await apiLogin(request, a);
@@ -158,6 +161,11 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator("h1").first(), `${route} : titre absent`).toBeVisible();
       if (anonymous || role === "PLATFORM_ADMIN") await expect(page).toHaveURL(new RegExp(`${route}$`));
       await check(route);
+    }
+    for (const route of REFUSED[role] ?? []) {
+      await page.goto(route);
+      await expect(page.getByText("Vous n'avez pas accès à cette page."), `${route} : refus attendu`).toBeVisible();
+      await check(`${route} (refus)`);
     }
     // Menu déplié, formulaires ouverts et fiches détaillées (premier élément de chaque liste).
     if (!anonymous) {
@@ -184,7 +192,7 @@ for (const viewport of VIEWPORTS) {
     }
     expect(report, report.join("\n")).toEqual([]);
     // Garde-fou : formulaires et fiches réellement ouverts (pas d'écran sauté silencieusement).
-    const extra = (OPEN_FORMS[role]?.length ?? 0) + (DETAILS[role]?.length ?? 0);
+    const extra = (OPEN_FORMS[role]?.length ?? 0) + (DETAILS[role]?.length ?? 0) + (REFUSED[role]?.length ?? 0);
     expect(checked.length).toBe(routes.length + (anonymous ? 0 : 1) + extra);
   });
     }

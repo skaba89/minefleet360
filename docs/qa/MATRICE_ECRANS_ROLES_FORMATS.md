@@ -50,7 +50,7 @@ Abréviations : PLAT = PLATFORM_ADMIN, ADM = TENANT_ADMIN, DIR = DIRECTION, OPS 
 | `/missions/:missionId` | OPS | — | OPS | — | `terrain/mission-offline` : ADM OPS DSP<br>`pesees` : ADM OPS DSP RH |
 | `/atelier` | OPS | oui | OPS DSP MEC | 13 rôles | `terrain/breakdown-offline` : ADM OPS DSP |
 | `/maintenance` | OPS | — | OPS MEC | 13 rôles | `preventive` : OPS DSP ATL |
-| `/carburant` | OPS | oui | OPS DSP CAR | 13 rôles | `carburant` : ADM OPS DSP RH |
+| `/carburant` | OPS | oui | OPS CAR | 13 rôles | `carburant` : ADM OPS DSP RH |
 | `/pieces` | OPS | — | OPS MAG | 13 rôles | `parts-purchase-orders` : OPS DSP ATL<br>`parts-replenishment` : OPS DSP ATL |
 | `/juridique` | ADM | — | ADM | 13 rôles | `costs-reconciliation` : ADM DIR OPS DSP RH CHF ATL MEC MAG CAR HSE FIN AUD<br>`insurance-policies` : DSP FIN AUD<br>`legal-contracts` : ADM DSP<br>`legal-document-cycle` : ADM DIR DSP |
 | `/atelier/fiabilite` | OPS | — | OPS | 13 rôles | `reliability` : OPS DSP ATL |
