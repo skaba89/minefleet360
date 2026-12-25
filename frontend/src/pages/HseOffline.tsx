@@ -17,6 +17,7 @@ import {
   type QuarantineReason,
   type QuarantineSummary,
 } from "../lib/offline-outbox";
+import { NO_WEB_LOCKS_TEXT, webLocksAvailable } from "../lib/offline-sync-lock";
 import { endpointKind, entryDetails, entryLink, entryTitle, entryTitleWithoutFreeText, erasedAfter, registerQueue } from "../lib/offlineEntryInfo";
 import { onForegroundOrReconnect, useConnectivity } from "../lib/connectivity";
 import { recordSyncAttempt, type SyncTrigger } from "../lib/offlineSyncDiagnostics";
@@ -242,7 +243,7 @@ export function OfflineIncidentQueue({
         detail: result.kind === "done" ? `${result.synchronized} envoyée(s), ${result.rejected} refusée(s), ${result.waiting} en attente` : result.kind,
       });
       if (result.kind === "reauthenticate") setMessage("Session expirée : reconnectez-vous pour synchroniser.");
-      else if (result.kind === "locked") setMessage("Synchronisation déjà en cours dans un autre onglet.");
+      else if (result.kind === "locked") setMessage(webLocksAvailable() ? "Synchronisation déjà en cours dans un autre onglet." : NO_WEB_LOCKS_TEXT);
       else {
         setMessage(null);
         if (result.synchronized > 0) notify.current?.();

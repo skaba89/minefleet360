@@ -20,6 +20,16 @@ interface DbData {
 
 const clone = <T,>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
 
+let commitFailure: Error | null = null;
+
+/** Stockage plein constaté à la validation : toute transaction d'écriture est annulée jusqu'à l'appel de la fonction rendue. */
+export function failWritesAtCommit(error: Error = new DOMException("Quota exceeded", "QuotaExceededError")): () => void {
+  commitFailure = error;
+  return () => {
+    commitFailure = null;
+  };
+}
+
 class FakeRequest<T = unknown> {
   result!: T;
   error: Error | null = null;
@@ -97,6 +107,13 @@ class FakeTransaction {
   private maybeCommit(): void {
     if (this.finished || this.pending > 0) return;
     this.finished = true;
+    if (commitFailure && this.mode === "readwrite") {
+      // Quota dépassé à la validation : les requêtes ont réussi, puis la transaction est annulée (événement « abort » seul).
+      this.error = commitFailure;
+      for (const [name, rows] of this.snapshot) this.db.data.stores.get(name)!.rows = rows;
+      this.onabort?.();
+      return;
+    }
     this.oncomplete?.();
   }
 }
