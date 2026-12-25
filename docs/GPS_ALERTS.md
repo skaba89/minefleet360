@@ -22,6 +22,9 @@
   dans l'historique, mais n'ouvre ni ne ferme rien (pas d'alerte qui clignote quand un traceur vide sa mémoire).
 - Une mesure **sans vitesse** ne change rien à l'alerte de vitesse : rien n'est supposé.
 - Pas d'alerte de zone sur le premier point d'un engin : son état précédent est inconnu.
+- Une position **imprécise** (précision annoncée au-delà de 100 m, seuil de l'historique de trajet, valeur de travail
+  non qualifiée) n'ouvre aucune alerte de zone et ne sert pas de mesure précédente. L'entrée ou la sortie réelle est
+  signalée à la première mesure précise. Une position sans précision annoncée reste évaluée (P14-05).
 - Les alertes sont calculées **à l'ingestion**, dans la même transaction que la position, pour les traceurs comme
   pour les téléphones. Aucune route d'API ne crée d'alerte.
 

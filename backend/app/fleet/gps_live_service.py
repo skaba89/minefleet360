@@ -227,6 +227,7 @@ def phone_point(auth: Authorized, share_id: uuid.UUID, body: PhonePointIn) -> No
         latitude=body.latitude,
         longitude=body.longitude,
         speed_kmh=body.speed_kmh,
+        accuracy_m=body.accuracy_m,
     )
     share.last_received_at = now
     share.last_recorded_at = body.recorded_at

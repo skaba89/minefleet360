@@ -241,7 +241,13 @@ def test_incomplete_tracks_and_signal_states(client: TestClient, w: World) -> No
         w.t,
         vague,
         [
-            {"lat": 9.5 + m / 100, "lon": -13.7, "at": now - timedelta(minutes=30 - m), "acc": 101.0}
+            {
+                "lat": 9.5 + m / 100,
+                "lon": -13.7,
+                "at": now - timedelta(minutes=30 - m),
+                "acc": 101.0,
+                "device": "traceur-imprecis",
+            }
             for m in range(0, 25, 5)
         ],
     )

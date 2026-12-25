@@ -6,6 +6,9 @@
   (`docs/GPS_FOURNISSEUR_CAHIER.md`) : aucun décodeur développé sans spécification réelle, adaptateur
   enregistré dans `backend/app/fleet/gps_payload_adapters.py` seul admis, **aucune compatibilité annoncée
   avant rapport daté**.
+- **Statut au 25 décembre 2026 : NOT_RUN.** Aucun traceur physique n'est disponible ; aucune ligne de ce protocole
+  n'a été exécutée sur matériel. Les essais logiciels sur données synthétiques (`docs/audit/P14-05_GPS_2026-12-25.md`)
+  ne valent pas exécution.
 - **Périmètre de validité** : la qualification porte sur le couple **modèle + firmware + protocole +
   réseau (SIM/opérateur)** réellement essayés. Un changement de firmware ou de protocole annule le
   résultat. Une validation CI ou par fixtures ne vaut jamais certification matérielle.
@@ -30,15 +33,19 @@ conservée brute (sortie API, journal serveur, fichier fourni par le traceur).
 
 | # | Test | Procédure | Critère de réussite |
 |---|---|---|---|
-| L1 | Ingestion nominale | le traceur pousse vers `POST /api/v1/gps/telemetry` (contrat `minefleet-json-v1` ou adaptateur qualifié) | 202/200 par position ; position visible dans l'historique |
-| L2 | Authentification | position avec secret inconnu, secret révoqué, en-tête absent | refus 401/403, **aucune écriture**, événement consigné |
-| L3 | Anti-rejeu | rejouer une position déjà acceptée (même séquence/horodatage) | refus de doublon, une seule position en base |
-| L4 | Messages hors ordre | pousser t₂ puis t₁<t₂ | traitement sans corruption de l'historique (ordre de réception conservé, horodatages respectés) |
+| L1 | Ingestion nominale | le traceur pousse vers `POST /api/v1/gps/telemetry` (contrat `minefleet-json-v1` ou adaptateur qualifié) | `204` par position nouvelle ; position visible dans l'historique |
+| L2 | Authentification | position avec secret inconnu, secret révoqué, en-tête absent | `401` dans les trois cas, **aucune écriture** (un refus avant authentification n'est pas journalisé par société) |
+| L3 | Anti-rejeu | rejouer une position déjà acceptée (même séquence/horodatage) | `409`, une seule position en base, séquence non avancée |
+| L4 | Messages hors ordre | (a) séquence inférieure à la dernière acceptée ; (b) séquence croissante mais mesure t₁<t₂ | (a) `409` ; (b) `204`, position replacée à son heure de mesure, alertes inchangées |
 | L5 | Sans fix | forcer absence GNSS (boîtier en boîte métallique) | position refusée ou marquée sans fix, pas de coordonnée fantôme |
-| L6 | Horodatages invalides | futur lointain, epoch 0, fuseau incohérent | refus ou normalisation documentée — jamais de position mal datée acceptée |
+| L6 | Horodatages invalides | futur lointain, epoch 0, fuseau incohérent | plus de 2 min dans le futur : `409` et quarantaine ; plus de 24 h ou avant l'activation du traceur : `409` ; sans fuseau : `422` |
 | L7 | Coupure réseau | débrancher le lien 15 min puis rétablir | rejeu du stockage embarqué : les positions manquantes arrivent, ordre et unicité respectés |
 | L8 | Limite de taille / charge hostile | payloads surdimensionnés, JSON malformé, champs inconnus | refus propre (4xx), aucun crash worker, journal sans fuite de contenu |
-| L9 | Révocation / réaffectation | révoquer le secret puis réassocier le boîtier à un autre véhicule | l'ancien secret ne pousse plus ; la nouvelle association fonctionne |
+| L9 | Révocation / réaffectation | révoquer le secret puis réassocier le boîtier à un autre véhicule | l'ancien secret reçoit `401` ; la nouvelle association fonctionne ; l'historique antérieur reste rattaché au premier véhicule |
+| L10 | Redémarrage du boîtier | couper l'alimentation, relever la première séquence émise ensuite | la séquence **continue de croître** ; si elle repart de zéro, tout est refusé (`409`) jusqu'à une nouvelle association : boîtier ou adaptateur non conforme |
+| L11 | Vidage de la mémoire | restituer un stockage de plus de 60 positions | rythme limité à 60 requêtes/min par traceur : le boîtier respecte `429` et `Retry-After`, puis réémet sans perte ; positions de plus de 24 h refusées et comptées |
+| L12 | Précision et premier fix | démarrage à froid, puis antenne masquée | précision transmise en mètres ; au-delà de 100 m la position est marquée imprécise, sans distance ni alerte de zone ; premier point aberrant relevé et consigné |
+| L13 | Changement de site du véhicule | révoquer, changer le site, associer de nouveau | aucune position acceptée sous l'ancienne association (`401`) ; un lecteur du nouveau site ne voit pas l'ancien trajet |
 
 ## 2. Phase terrain (site réel, réseau mobile guinéen)
 
@@ -59,6 +66,29 @@ une commande existe, sinon manuellement (méthode consignée).
 | T9 | Charge et coût | messages/heure, data consommée (compteur SIM), autonomie | consignés (coût mensuel estimé par traceur) |
 | T10 | Zones et alertes | entrée/sortie de zone créée sur le site, alerte acquittée depuis l'UI | déclenchement correct, latence T1+T2 |
 
+### 2.1 Traces datées à conserver pour chaque essai
+
+| Trace | Contenu |
+|---|---|
+| Identification | fabricant, modèle, variante matérielle, firmware (relevé sur le boîtier avant **et** après l'essai), protocole et version, opérateur ; IMEI et ICCID masqués |
+| Horloge | écart entre l'heure du poste d'essai, celle du serveur et l'heure GNSS, relevé au début et à la fin (UTC) |
+| Émission | journal du boîtier : séquence, heure de mesure, heure d'envoi, code de réponse |
+| Réception | extraction horodatée des positions, de la quarantaine et du journal d'ingestion pour ce traceur |
+| Révocation | heure UTC de la révocation, heure et code du premier envoi refusé ensuite |
+| Rapprochement | émises = acceptées + refusées (par motif) + non parvenues ; tout écart est expliqué |
+| Intégrité | SHA-256 de chaque fichier, nom de l'opérateur, date ; stockage hors dépôt si des coordonnées réelles y figurent |
+
+### 2.2 Critères de décision
+
+- **Certifié** (pour la seule ligne modèle + firmware + protocole + réseau) : L1 à L13 réussis, T5 = 0, rapprochement
+  complet, toutes les mesures T1 à T10 relevées et cibles figées **avant** la phase terrain.
+- **À corriger** : un échec avec cause identifiée et correctif possible ; l'essai complet est rejoué après correctif.
+- **Rejeté, sans dérogation** : position acceptée après révocation, position visible par une autre société ou un autre
+  site, position mal datée acceptée, coordonnée émise sans fix, ou perte non expliquée.
+- **NOT_RUN** : essai non exécuté ; il n'est jamais remplacé par un résultat de simulateur.
+- La distance GPS relevée est une somme géodésique entre mesures, à ne pas confondre avec une distance routière ; ni heure
+  d'arrivée ni tonnage n'est déduit des positions.
+
 ## 3. Matrice de qualification (à remplir par modèle essayé)
 
 | Fabricant | Modèle | Firmware | Protocole | SIM / opérateur | Test laboratoire | Test terrain | Certification |
@@ -77,7 +107,7 @@ modèle/firmware/protocole reste « non essayé » — aucune compatibilité ne 
 | Dates d'essai (laboratoire, terrain) et opérateur | … |
 | Spécification fournisseur reçue (référence, version) | … |
 | Adaptateur utilisé (identifiant, commit, PR) | … |
-| Résultats L1–L9 (tableau, écarts) | … |
+| Résultats L1–L13 (tableau, écarts) | … |
 | Mesures T1–T10 (tableau, p50/p95, méthode) | … |
 | Incidents et limites constatées | … |
 | Coûts (boîtier, SIM, data mensuelle, installation) | … |
