@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { account, apiLogin, type Account } from "./fixtures";
+import { account, apiLogin, openMissionAndWorkOrder, uiPlatformLogin, type Account } from "./fixtures";
 
 /**
  * Écrans à la largeur d'un téléphone d'entrée de gamme (360 px) : aucune barre de défilement horizontale de la
@@ -35,7 +35,14 @@ const ROUTES: Record<string, string[]> = {
   STOREKEEPER: ["/", "/tour-de-controle", "/vehicules", "/vehicules/echeances", "/flotte-gps", "/pneus", "/pieces"],
   FUEL_MANAGER: ["/", "/tour-de-controle", "/vehicules", "/vehicules/echeances", "/flotte-gps", "/conducteurs",
     "/affectations", "/carburant", "/hse", "/hse/inspections", "/cockpits", "/rapports", "/copilote", "/mes-saisies"],
+  // P14-12 : pages publiques (aucune connexion), console plateforme, puis fiches mission et ordre de travail.
+  PUBLIC: ["/connexion", "/mot-de-passe-oublie", "/activation", "/reinitialisation"],
+  PLATFORM_ADMIN: ["/plateforme/societes", "/plateforme/plans", "/plateforme/abonnements", "/plateforme/facturation",
+    "/plateforme/support", "/plateforme/nouvelle-societe", "/plateforme/etat"],
+  "OPS_MANAGER:fiches": [],
 };
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 const OPEN_FORMS: Record<string, [string, string][]> = {
   OPS_MANAGER: [["/hse", "Déclarer un incident"], ["/hse/inspections", "Réaliser une inspection"], ["/atelier", "Signaler une panne"]],
@@ -48,6 +55,12 @@ const DETAILS: Record<string, [string, string][]> = {
   OPS_MANAGER: [["/vehicules", "/vehicules/"], ["/pneus", "/pneus/"],
     ["/hse", "/hse/"], ["/conducteurs", "/conducteurs/"]],
   HSE: [["/hse/inspections", "/hse/inspections/"]],
+  "OPS_MANAGER:fiches": [["/missions", "/missions/"], ["/atelier", "/atelier/"]],
+};
+
+/** Données propres au groupe : créées par l'API, jamais héritées d'un autre parcours. */
+const PREPARE: Record<string, (request: APIRequestContext, workspace: string) => Promise<void>> = {
+  "OPS_MANAGER:fiches": openMissionAndWorkOrder,
 };
 
 async function login(page: Page, a: Account): Promise<void> {
@@ -123,9 +136,14 @@ for (const viewport of VIEWPORTS) {
     // Cibles tactiles et zoom iOS vérifiés au format téléphone ; débordements à toutes les largeurs.
     const touchTargets = viewport.width <= 700;
     const checked: string[] = [];
-    const a = account(role.split(":")[0]!);
-    await apiLogin(request, a);
-    await login(page, a);
+    const anonymous = role === "PUBLIC";
+    if (role === "PLATFORM_ADMIN") await uiPlatformLogin(page);
+    else if (!anonymous) {
+      const a = account(role.split(":")[0]!);
+      await apiLogin(request, a);
+      await PREPARE[role]?.(request, a.workspace);
+      await login(page, a);
+    }
     const report: string[] = [];
     const check = async (name: string) => {
       // Certaines pages s'actualisent en continu : réseau « au repos » attendu au plus 5 s.
@@ -136,12 +154,17 @@ for (const viewport of VIEWPORTS) {
     };
     for (const route of routes) {
       await page.goto(route);
+      // Écran réellement affiché : ni renvoi à la connexion, ni refus, ni page introuvable.
+      await expect(page.locator("h1").first(), `${route} : titre absent`).toBeVisible();
+      if (anonymous || role === "PLATFORM_ADMIN") await expect(page).toHaveURL(new RegExp(`${route}$`));
       await check(route);
     }
     // Menu déplié, formulaires ouverts et fiches détaillées (premier élément de chaque liste).
-    await page.goto("/");
-    await page.getByRole("button", { name: "Afficher le menu" }).click();
-    await check("menu déplié");
+    if (!anonymous) {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Afficher le menu" }).click();
+      await check("menu déplié");
+    }
     for (const [route, button] of OPEN_FORMS[role] ?? []) {
       await page.goto(route);
       await page.getByRole("button", { name: button }).first().click();
@@ -149,15 +172,20 @@ for (const viewport of VIEWPORTS) {
     }
     for (const [route, linkPattern] of DETAILS[role] ?? []) {
       await page.goto(route);
-      const link = page.locator(`main a[href^="${linkPattern}"]`).first();
-      await expect(link, `aucune fiche à ouvrir depuis ${route}`).toBeVisible();
-      await link.click();
+      // Lien vers une fiche (identifiant), pas vers une sous-page comme /atelier/fiabilite.
+      const fiche = new RegExp(`^${linkPattern}${UUID}$`);
+      const hrefs = () => page.locator(`main a[href^="${linkPattern}"]`)
+        .evaluateAll((links) => links.map((el) => el.getAttribute("href") ?? ""));
+      await expect.poll(async () => (await hrefs()).some((h) => fiche.test(h)),
+        { message: `aucune fiche à ouvrir depuis ${route}`, timeout: 10_000 }).toBe(true);
+      await page.locator(`main a[href="${(await hrefs()).find((h) => fiche.test(h))!}"]`).first().click();
+      await expect(page).toHaveURL(new RegExp(`${linkPattern}${UUID}$`));
       await check(`${route} → fiche`);
     }
     expect(report, report.join("\n")).toEqual([]);
     // Garde-fou : formulaires et fiches réellement ouverts (pas d'écran sauté silencieusement).
     const extra = (OPEN_FORMS[role]?.length ?? 0) + (DETAILS[role]?.length ?? 0);
-    expect(checked.length).toBe(routes.length + 1 + extra);
+    expect(checked.length).toBe(routes.length + (anonymous ? 0 : 1) + extra);
   });
     }
   });
