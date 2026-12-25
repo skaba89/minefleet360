@@ -11,9 +11,16 @@ permissions:
   contents: read
 
 jobs:
-  tenant-isolation:
+  # P14-02 : ce job unique atteignait 26 à 33 min pour un plafond de 35 (run 51072126086 interrompu en pleine galerie).
+  # Deux parties indépendantes, chacune sur sa propre base éphémère ; le contrôle requis `tenant-isolation` les regroupe.
+  tenant-suite:
+    name: tenant-suite (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [parcours, galerie]
     services:
       db:
         image: postgis/postgis:16-3.4
@@ -110,6 +117,7 @@ jobs:
       # INSTREAM + API éphémère :8001 avec stockage privé activé. L'API :8000 reste sans
       # stockage privé pour préserver le chemin dégradé 503 couvert par costs-reconciliation.
       - name: Start legal documentary harness (S3/ClamAV substitutes)
+        if: matrix.part == 'parcours'
         working-directory: backend
         run: |
           set -euo pipefail
@@ -162,24 +170,28 @@ jobs:
       # P13-01b : préserver les traces métier (dont pesées) avant les suites galerie/IoT
       # qui peuvent encore s'exécuter après un échec et nettoyer leur propre outputDir.
       - name: Test assignments, missions, workshop, vehicle documents and fuel
+        if: matrix.part == 'parcours'
         working-directory: frontend
         env:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.config.ts --output=test-results-business e2e/affectations.spec.ts e2e/missions.spec.ts e2e/atelier.spec.ts e2e/vehicule-documents.spec.ts e2e/carburant.spec.ts e2e/fuel-anomalies.spec.ts e2e/pneus.spec.ts e2e/hse-inspections.spec.ts e2e/responsive.spec.ts e2e/pesees.spec.ts e2e/pesees-actions.spec.ts e2e/parts-replenishment.spec.ts e2e/parts-purchase-orders.spec.ts e2e/gps-alerts.spec.ts e2e/gps-zones-policy.spec.ts e2e/hse-corrective-actions.spec.ts e2e/legal-contracts.spec.ts e2e/costs-reconciliation.spec.ts e2e/insurance-policies.spec.ts e2e/platform-tenants.spec.ts e2e/saas-lifecycle.spec.ts e2e/preventive.spec.ts e2e/reliability.spec.ts e2e/objectifs-sites.spec.ts
 
       - name: Test administration, MFA self-enrollment and UI fleet entry (specs previously out of CI)
+        if: matrix.part == 'parcours'
         working-directory: frontend
         env:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.config.ts e2e/administration.spec.ts e2e/mfa.spec.ts e2e/saisie.spec.ts
 
       - name: Test legal documentary cycle with S3/ClamAV harness
+        if: matrix.part == 'parcours'
         working-directory: frontend
         env:
           MF_API_URL: http://localhost:8001
         run: npx playwright test --config=playwright.config.ts e2e/legal-document-cycle.spec.ts
 
       - name: Test offline HSE field declaration (desktop and Android emulation)
+        if: matrix.part == 'parcours'
         working-directory: frontend
         env:
           MF_API_URL: http://localhost:8000
@@ -188,6 +200,7 @@ jobs:
       # G03 : navigateur → Caddy → API → PostgreSQL. Le Caddyfile livré (même version d'image que la production) puis
       # un proxy qui compresse /api, devant l'API :8000 et le build de production servi en :8080.
       - name: Test versioned writes through Caddy (delivered and compressing proxies)
+        if: matrix.part == 'parcours'
         env:
           MF_PROXY_DELIVERED_URL: http://localhost:8091
           MF_PROXY_COMPRESSING_URL: http://localhost:8092
@@ -213,19 +226,20 @@ jobs:
             e2e/atelier.spec.ts e2e/missions.spec.ts e2e/hse-corrective-actions.spec.ts
 
       - name: Stop the G03 proxies
-        if: always()
+        if: always() && matrix.part == 'parcours'
         run: docker rm --force g03-delivered g03-compressing > /dev/null 2>&1 || true
 
       - name: Test shared tabs at 390/768/1440 px (visibility, keyboard, focus)
+        if: matrix.part == 'parcours'
         working-directory: frontend
         env:
           MF_API_URL: http://localhost:8000
         run: npx playwright test --config=playwright.config.ts e2e/admin-tabs.spec.ts
 
-      # Essai fictif et capteurs SIMULATED chargés après les autres parcours : eux seuls alimentent l'historique Smart Wheel
+      # Essai fictif et capteurs SIMULATED, propres à la base de la partie galerie : eux seuls alimentent l'historique Smart Wheel
       # de la galerie. Aucune mesure PHYSICAL n'est créée (docs/qa/UI_GALLERY.md).
       - name: Load gallery complements (fictitious trial, simulated wheel sensors)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'galerie' }}
         working-directory: backend
         run: minefleet seed-fictif-galerie
 
@@ -233,7 +247,7 @@ jobs:
       # plateforme de la base éphémère) à 390, 768, 1024, 1440 et 1920 px. Les contrôles (h1, débordement,
       # console, axe) échouent réellement ; les captures sont publiées dans tous les cas.
       - name: UI gallery (all routes, 390/768/1024/1440/1920 px)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'galerie' }}
         working-directory: frontend
         env:
           MF_API_URL: http://localhost:8000
@@ -243,7 +257,7 @@ jobs:
       # P01-D : route machine activée sur une API dédiée (:8002), seuils fictifs. L'équipement déclaré « physique »
       # n'existe que dans cette base éphémère ; exécuté après la galerie pour ne pas modifier ses écrans.
       - name: Test wheel anomaly journey (HTTP ingestion to closure)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'galerie' }}
         env:
           MF_API_URL: http://localhost:8002
           PGPASSWORD: ci-postgres-only
@@ -265,7 +279,7 @@ jobs:
           npx playwright test --config=playwright.config.ts e2e/iot-anomaly-journey.spec.ts e2e/iot-history.spec.ts
 
       - name: Publish UI gallery captures (internal, 14 days)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'galerie' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-gallery-captures
@@ -277,7 +291,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-field-failure-evidence
+          name: e2e-field-failure-evidence-${{ matrix.part }}
           path: |
             frontend/test-results/
             frontend/test-results-business/
@@ -303,6 +317,20 @@ jobs:
         run: |
           rm -f "$MF_E2E_ACCOUNTS" "$MF_PLATFORM_ACCOUNT"
           rm -rf frontend/test-results frontend/test-results-business frontend/test-results-field frontend/playwright-report frontend/artifacts/ui-gallery
+
+  # Contrôle requis par la protection de main : échoue si une partie échoue, est annulée (délai dépassé) ou ignorée.
+  tenant-isolation:
+    needs: tenant-suite
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Exiger la réussite des deux parties
+        env:
+          RESULT: ${{ needs.tenant-suite.result }}
+        run: |
+          echo "tenant-suite : $RESULT"
+          test "$RESULT" = "success"
 
   # Parcours par rôle sur le jeu DEMO (profil qa) : chaque écran affiche des données réellement chargées.
   demo-journeys:

@@ -14,7 +14,7 @@ Ce n'est ni une démonstration publique, ni une validation fonctionnelle des mod
 |---|---|
 | `frontend/e2e/ui-gallery.spec.ts` | parcours, contrôles, expurgation, captures, rapports |
 | `frontend/playwright.gallery.config.ts` | configuration dédiée (port Vite paramétrable, traces désactivées) |
-| `.github/workflows/e2e-isolation.yml` | job `tenant-isolation` : étapes « UI gallery » et « Publish UI gallery captures » |
+| `.github/workflows/e2e-isolation.yml` | job `tenant-suite (galerie)` : étapes « UI gallery » et « Publish UI gallery captures » |
 
 ## Garde-fous
 
@@ -108,8 +108,8 @@ Les réponses HTTP ≥ 400 sont consignées (chemin seul) dans les rapports pour
 
 ### CI
 
-Job `tenant-isolation` du workflow `e2e-isolation`, après les parcours existants : étape « UI gallery »
-(`if: !cancelled()`), puis publication de `frontend/artifacts/ui-gallery/**` dans l'artefact
+Job `tenant-suite (galerie)` du workflow `e2e-isolation` (P14-02 : base éphémère séparée des parcours ; le contrôle
+requis `tenant-isolation` exige la réussite des deux parties) : étape « UI gallery » (`if: !cancelled()`), puis publication de `frontend/artifacts/ui-gallery/**` dans l'artefact
 `ui-gallery-captures` (`actions/upload-artifact@v7`, `retention-days: 14`, publiée même si les contrôles
 échouent). Les fichiers sont supprimés du runner à la fin du job.
 
@@ -171,8 +171,8 @@ authentifiées réelles, noms et identifiants masqués.
 
 - Hors écrans ajoutés par P09-B, les contrôles portent sur la vue initiale (fiches et autres formulaires non
   ouverts, contrairement à `responsive.spec.ts`).
-- En CI, la galerie passe après les autres parcours : les données créées par ceux-ci apparaissent dans les
-  captures (toujours fictives).
+- En CI, la galerie a sa propre base : ses fiches (mission, ordre de travail, incident, inspection, pneu) sont créées
+  par elle-même, par l'API, avec des valeurs fictives.
 - axe ne remplace ni un essai au lecteur d'écran ni un appareil réel.
 
 ## Écrans de démonstration (P7, 15 décembre 2026)
