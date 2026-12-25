@@ -15,10 +15,12 @@ Définitions (période d'observation : de la première donnée de la portée à 
   étiquette approuvée.
 - Suivi horamètre régulier : au moins 2 relevés HOUR_METER avant `cutoff` et écart médian entre relevés
   consécutifs au plus égal à `max_median_reading_gap_days`. Un engin sans relevé n'est jamais « régulier ».
+  Des relevés datés du même instant (double saisie, correction) comptent pour un seul.
 - Séparation temporelle : les pannes étiquetées signalées avant `history_start + split_share × durée` forment
   la partie entraînement, les suivantes la partie validation. Aucune donnée postérieure à `cutoff` n'est lue.
-- Provenance : les OT et relevés ne portent aucune marque distinguant une donnée réelle d'une donnée fictive
-  (démonstration, recette) ; le critère `PROVENANCE` reste donc non rempli tant que cette marque n'existe pas.
+- Provenance : les OT et relevés ne portent aucune marque distinguant une donnée réelle d'une donnée fictive ;
+  le critère `PROVENANCE` reste donc non rempli tant que cette marque n'existe pas. Dans une société marquée
+  démonstration (`tenant.is_demo`), toutes les données sont fictives et le motif le dit.
 
 Tous les seuils sont des VALEURS DE TRAVAIL NON QUALIFIÉES (aucune validation métier ni statistique) ; ils
 sont renvoyés dans `parameters` avec cette mention. Les seuils de profondeur, de régularité des relevés et de
@@ -26,14 +28,13 @@ part des engins réguliers sont comparés avant arrondi de présentation. Lectur
 rien n'est audité.
 
 Isolation : RLS forcée (tenant courant) et sites de la permission `maintenance.reliability.read` ; un site
-hors portée ou d'une autre société → 404. Ce module n'expose aucune route (contrat OpenAPI inchangé) :
-l'exposition demande une route et une entrée de la matrice d'autorisation, à sérialiser par le coordinateur.
+hors portée ou d'une autre société → 404. Exposé en lecture seule par `GET /maintenance/predictive-readiness`.
 """
 
 import uuid
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import pairwise
 from statistics import median
@@ -46,9 +47,9 @@ from app.core.errors import AppError
 from app.fleet.contracts import vehicles_in_scope
 from app.fleet.models import VehicleMeterReading
 from app.maintenance.models import WorkOrder
-from app.organization.contracts import site_in_scope
+from app.organization.contracts import is_demo_tenant, site_in_scope
 
-METHOD_VERSION = "predictive-readiness-v2"
+METHOD_VERSION = "predictive-readiness-v3"
 PERMISSION = "maintenance.reliability.read"
 EXCLUDED = ("REJECTED", "CANCELLED")
 WORKING_VALUE = "valeur de travail NON QUALIFIÉE"
@@ -132,6 +133,7 @@ class ReadinessFacts:
     vehicles: tuple[VehicleMeters, ...] = ()
     # Aucune source ne distingue aujourd'hui donnée réelle et donnée fictive (voir le docstring du module).
     provenance_known: bool = False
+    demo_data: bool = False  # société marquée démonstration : toutes ses données sont fictives
 
 
 @dataclass(frozen=True)
@@ -184,8 +186,8 @@ def _days(delta: timedelta) -> Decimal:
 
 
 def _median_gap_microseconds(times: tuple[datetime, ...]) -> Decimal | None:
-    """Médiane exacte (y compris les demi-microsecondes), sans arrondi intermédiaire."""
-    ordered = sorted(times)
+    """Médiane exacte entre instants distincts (demi-microsecondes comprises), sans arrondi."""
+    ordered = sorted(set(times))
     if len(ordered) < 2:
         return None
     gaps = [Decimal((b - a) // MICROSECOND) for a, b in pairwise(ordered)]
@@ -193,7 +195,7 @@ def _median_gap_microseconds(times: tuple[datetime, ...]) -> Decimal | None:
 
 
 def median_gap_days(times: tuple[datetime, ...]) -> Decimal | None:
-    """Écart médian en jours, arrondi uniquement pour présentation ; None sous 2 relevés."""
+    """Écart médian en jours, arrondi uniquement pour présentation ; None sous 2 instants distincts."""
     gap = _median_gap_microseconds(times)
     return (gap / DAY_MICROSECONDS).quantize(Decimal("0.01")) if gap is not None else None
 
@@ -240,7 +242,11 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
         key=lambda s: (-s.labelled, -s.reported, s.symptom_code),
     )
     best = by_symptom[0] if by_symptom else None
-    vehicles_with_labels = len({f.vehicle_id for f in labelled})
+    labelled_vehicles = {f.vehicle_id for f in labelled}
+    vehicles_with_labels = len(labelled_vehicles)
+    # Engin transféré depuis : ses pannes restent dans la portée du site, pas lui.
+    moved = len(labelled_vehicles - {v.vehicle_id for v in facts.vehicles})
+    provenance_met = facts.provenance_known and not facts.demo_data
 
     active = [v for v in facts.vehicles if v.active]
     regular = 0
@@ -289,7 +295,10 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
             params.min_vehicles_with_labels,
             "engins",
             vehicles_with_labels >= params.min_vehicles_with_labels,
-            f"{vehicles_with_labels} engins sur {len(facts.vehicles)} dans la portée",
+            f"{vehicles_with_labels} engins étiquetés, dont {moved} absents de la portée actuelle "
+            f"({len(facts.vehicles)} engins)"
+            if moved
+            else f"{vehicles_with_labels} engins sur {len(facts.vehicles)} dans la portée",
         ),
         Criterion(
             "TEMPORAL_SPLIT",
@@ -300,7 +309,8 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
             split_at is not None and min(train, validation) >= params.min_labels_per_split,
             "historique vide ou ponctuel : séparation impossible"
             if split_at is None
-            else f"entraînement {train}, validation {validation} (coupure au {split_at.isoformat()})",
+            else f"entraînement {train}, validation {validation} "
+            f"(coupure au {split_at.astimezone(UTC):%d/%m/%Y} UTC)",
             missing_data=split_at is None,
         ),
         Criterion(
@@ -322,12 +332,14 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
             None,
             None,
             "—",
-            facts.provenance_known,
-            "provenance connue"
+            provenance_met,
+            "société de démonstration : toutes les données sont fictives"
+            if facts.demo_data
+            else "provenance connue"
             if facts.provenance_known
             else "aucune marque de provenance sur les OT et les relevés : données réelles et fictives "
             "indiscernables",
-            missing_data=not facts.provenance_known,
+            missing_data=not provenance_met,
         ),
     ]
     status = STATUS_NO_MODEL if all(c.met for c in criteria) else STATUS_DATA_ABSENT
@@ -366,8 +378,9 @@ def readiness_facts(auth: Authorized, site_id: uuid.UUID | None = None) -> Readi
     sites = None if auth.scope.tenant_wide else auth.scope.site_ids
     if site_id is not None:
         sites = frozenset({site_id})
+    demo_data = is_demo_tenant(db, auth.tenant_id)
     if sites is not None and not sites:
-        return ReadinessFacts(cutoff=cutoff)
+        return ReadinessFacts(cutoff=cutoff, demo_data=demo_data)
     scope = [] if sites is None else [WorkOrder.site_id.in_(sites)]
     diagnosed = func.length(func.btrim(func.coalesce(WorkOrder.diagnosis, ""))) > 0
     failures = tuple(
@@ -418,6 +431,7 @@ def readiness_facts(auth: Authorized, site_id: uuid.UUID | None = None) -> Readi
             VehicleMeters(v.vehicle_id, v.status != "RETIRED", tuple(sorted(times.get(v.vehicle_id, ()))))
             for v in vehicles
         ),
+        demo_data=demo_data,
     )
 
 

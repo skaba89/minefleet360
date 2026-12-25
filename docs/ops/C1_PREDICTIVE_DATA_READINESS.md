@@ -12,5 +12,6 @@ Exit: representative physical dataset, approved labels, reproducible benchmark a
 
 `backend/app/maintenance/predictive_readiness.py` mesure, sans modèle, les données de maintenance disponibles
 (historique, pannes étiquetées par symptôme, séparation temporelle, régularité de l'horamètre, provenance).
-Statut toujours « prédictif NON QUALIFIÉ ». Aucune route exposée ; non exécuté sur données réelles. Détails :
+Statut toujours « prédictif NON QUALIFIÉ ». Exposé en lecture seule depuis P14-07
+(`docs/audit/P14-07_PREDICTIF_2026-12-25.md`) ; non exécuté sur données réelles. Détails :
 `docs/audit/final99-phase12/P12-16_CARBURANT_DISPATCH_PREDICTIF.md`.

@@ -11,6 +11,8 @@ from app.core.http import IfMatch, Page, Pagination, etag
 from app.core.idempotency import optional_idempotency_key
 from app.ingestion.field_replay import FieldReplay
 from app.maintenance import preventive_declarations, preventive_evaluate, preventive_service, service
+from app.maintenance.predictive_readiness import WORKING_VALUE, predictive_readiness
+from app.maintenance.predictive_schemas import PredictiveReadinessOut
 from app.maintenance.preventive_complete import complete_preventive_due
 from app.maintenance.preventive_completion_read import preventive_completion_context
 from app.maintenance.preventive_plan_inputs import (
@@ -49,6 +51,7 @@ from app.maintenance.schemas import (
 router = APIRouter(tags=["maintenance"], route_class=SecuredRoute)
 
 WorkOrderRead = Annotated[Authorized, Depends(Require("maintenance.work_order.read"))]
+ReliabilityRead = Annotated[Authorized, Depends(Require("maintenance.reliability.read"))]
 WorkOrderManage = Annotated[Authorized, Depends(Require("maintenance.work_order.manage"))]
 WorkOrderExecute = Annotated[Authorized, Depends(Require("maintenance.work_order.execute"))]
 PreventiveRead = Annotated[Authorized, Depends(Require("maintenance.preventive.read"))]
@@ -364,3 +367,14 @@ def get_preventive_completion(
     work_order_id: uuid.UUID, auth: PreventiveManage
 ) -> PreventiveCompletionContextOut:
     return preventive_completion_context(auth, work_order_id)
+
+
+@router.get("/maintenance/predictive-readiness", response_model=PredictiveReadinessOut)
+def get_predictive_readiness(
+    auth: ReliabilityRead, site_id: uuid.UUID | None = None
+) -> PredictiveReadinessOut:
+    """Données disponibles pour un futur modèle : diagnostic en lecture seule, aucune prédiction."""
+    result = predictive_readiness(auth, site_id)
+    return PredictiveReadinessOut.model_validate(
+        {**result.as_dict(), "thresholds_qualification": WORKING_VALUE}
+    )

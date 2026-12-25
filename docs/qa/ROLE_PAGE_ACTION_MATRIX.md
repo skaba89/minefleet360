@@ -211,7 +211,7 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 | `maintenance.work_order.request` | 1c | `POST /work-orders` | `DISPATCHER`, `HSE`, `MECHANIC`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `maintenance.work_order.manage` | 1c | `POST /work-orders/{work_order_id}/decision`<br>`GET /maintenance-mechanics` | `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `maintenance.work_order.execute` | 1c | `POST /work-orders/{work_order_id}/progress`<br>`POST /work-orders/{work_order_id}/labour` | `MECHANIC`, `WORKSHOP_CHIEF` |
-| `maintenance.reliability.read` | 1c | `GET /maintenance/reliability`<br>`GET /analytics/maintenance`<br>`GET /analytics/availability` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
+| `maintenance.reliability.read` | 1c | `GET /maintenance/reliability`<br>`GET /maintenance/predictive-readiness`<br>`GET /analytics/maintenance`<br>`GET /analytics/availability` | `AUDITOR`, `DIRECTION`, `FINANCE`, `OPS_MANAGER`, `WORKSHOP_CHIEF` |
 | `maintenance.tyre.read` | 1c | `GET /tyres`<br>`GET /tyres/stock`<br>`GET /tyres/{tyre_id}` | `AUDITOR`, `DIRECTION`, `FINANCE`, `MECHANIC`, `OPS_MANAGER`, `STOREKEEPER`, `WORKSHOP_CHIEF` |
 | `maintenance.tyre.manage` | 1c | `POST /tyres`<br>`POST /tyres/{tyre_id}/repair`<br>`POST /tyres/{tyre_id}/scrap` | `STOREKEEPER`, `WORKSHOP_CHIEF` |
 | `maintenance.tyre.fit` | 1c | `POST /tyres/{tyre_id}/mount`<br>`POST /tyres/{tyre_id}/dismount`<br>`POST /tyres/{tyre_id}/inspections` | `MECHANIC`, `WORKSHOP_CHIEF` |
@@ -318,18 +318,18 @@ Route attrape-tout `*` : page « Page introuvable » (404 UI) dans le shell auth
 |---|---:|---:|
 | `PLATFORM_ADMIN` | 12 | 33 |
 | `TENANT_ADMIN` | 87 | 190 |
-| `DIRECTION` | 59 | 154 |
-| `OPS_MANAGER` | 114 | 265 |
+| `DIRECTION` | 59 | 155 |
+| `OPS_MANAGER` | 114 | 266 |
 | `DISPATCHER` | 47 | 109 |
 | `HR` | 18 | 38 |
 | `DRIVER` | 5 | 20 |
-| `WORKSHOP_CHIEF` | 52 | 138 |
+| `WORKSHOP_CHIEF` | 52 | 139 |
 | `MECHANIC` | 19 | 56 |
 | `STOREKEEPER` | 18 | 52 |
 | `FUEL_MANAGER` | 35 | 80 |
 | `HSE` | 47 | 115 |
-| `FINANCE` | 42 | 93 |
-| `AUDITOR` | 58 | 155 |
+| `FINANCE` | 42 | 94 |
+| `AUDITOR` | 58 | 156 |
 
 ## 6. Anomalies détectées mécaniquement
 
