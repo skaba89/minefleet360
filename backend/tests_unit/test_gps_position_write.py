@@ -77,4 +77,5 @@ def test_first_position_returns_true_and_evaluates_alerts() -> None:
         latitude=10,
         longitude=-10,
         speed_kmh=42.0,
+        accuracy_m=None,
     )

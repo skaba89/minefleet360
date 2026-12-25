@@ -96,7 +96,8 @@ Le rafraîchissement de supervision se fait toutes les 15 secondes. Le signal es
 le relevé ET la réception ont moins de 2 minutes et si la source reste active. Un partage
 arrêté ou une clé révoquée ne conserve pas un statut actif. La dernière position reste
 historique et datée ; la vitesse d'un signal ancien est masquée. Les positions antérieures
-au changement de site ne sont pas exposées dans le nouveau périmètre.
+au changement de site ne sont pas exposées dans le nouveau périmètre, ni en dernière position ni dans
+l'historique de trajet : un lecteur limité à un site ne lit que les positions relevées sur ce site (P14-05).
 
 Permissions : fleet.gps.share pour TENANT_ADMIN, OPS_MANAGER, DISPATCHER et DRIVER (ce dernier
 limité à sa propre affectation) ; fleet.gps.manage pour TENANT_ADMIN et OPS_MANAGER ;

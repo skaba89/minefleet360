@@ -28,7 +28,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
-from sqlalchemy import select, text
+from sqlalchemy import select, text, true
 
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized, Require
@@ -643,11 +643,15 @@ def vehicle_track(
     if facts is None or not auth.scope.covers_site(facts.site_id):
         raise AppError("NOT_FOUND")
     start, end = _window(auth, period_start, period_end)
+    # Engin passé d'un site à l'autre : un lecteur limité à des sites ne voit que les positions relevées sur
+    # ceux-ci, jamais celles de l'ancien site (LIVE_LOCATION_AND_INTERFACE.md, comme `gps_latest_read`).
+    readable = true() if auth.scope.tenant_wide else FleetGpsPosition.site_id.in_(auth.scope.site_ids)
     rows = list(
         auth.db.execute(
             select(FleetGpsPosition)
             .where(
                 FleetGpsPosition.vehicle_id == vehicle_id,
+                readable,
                 FleetGpsPosition.recorded_at >= start,
                 FleetGpsPosition.recorded_at < end,
             )
@@ -659,7 +663,7 @@ def vehicle_track(
     rows = rows[:MAX_TRACK_POINTS]
     last = auth.db.execute(
         select(FleetGpsPosition.recorded_at)
-        .where(FleetGpsPosition.vehicle_id == vehicle_id)
+        .where(FleetGpsPosition.vehicle_id == vehicle_id, readable)
         .order_by(FleetGpsPosition.recorded_at.desc())
         .limit(1)
     ).scalar_one_or_none()

@@ -93,5 +93,6 @@ def persist_validated_gps_position(
         latitude=position.latitude,
         longitude=position.longitude,
         speed_kmh=position.speed_kmh,
+        accuracy_m=position.accuracy_m,
     )
     return True

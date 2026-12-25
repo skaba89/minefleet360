@@ -9,7 +9,9 @@ Règles (docs/GPS_ALERTS.md) :
 - **perte de signal** : ouverte par le balayage planifié (gps_signal_sweep), fermée ici par la première
   position reçue ensuite ;
 - **zones** : entrée dans une zone interdite active, sortie de la limite active du site, par comparaison avec
-  la mesure précédente de l'engin (pas d'alerte au premier point : l'état initial est inconnu).
+  la mesure précédente de l'engin (pas d'alerte au premier point : l'état initial est inconnu). Une position
+  imprécise (au-delà du seuil de l'historique de trajet) ne prouve aucune présence : elle n'ouvre pas d'alerte
+  de zone et ne sert pas de mesure précédente ; la mesure précise suivante est comparée à la dernière précise.
 Le contexte RLS est celui de l'appelant (passerelle authentifiée ou session du téléphone).
 """
 
@@ -17,12 +19,13 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.fleet.gps_alert_models import GpsAlert, SiteGpsPolicy
 from app.fleet.gps_alert_notify import enqueue_alert_notifications
+from app.fleet.gps_history import MAX_ACCURACY_M
 from app.fleet.gps_models import FleetGpsPosition
 
 _INSIDE = text(
@@ -61,6 +64,7 @@ def evaluate_position_alerts(
     latitude: float,
     longitude: float,
     speed_kmh: float | None,
+    accuracy_m: float | None,
 ) -> None:
     # Le signal revient : toute position reçue (même tardive) ferme la perte de signal ouverte, au plus tôt
     # à l'instant de détection.
@@ -88,7 +92,8 @@ def evaluate_position_alerts(
     if newer is not None:
         return  # position tardive : l'état des alertes suit la mesure la plus récente
     _overspeed(db, tenant_id, site_id, vehicle_id, recorded_at, latitude, longitude, speed_kmh)
-    _zone_alerts(db, tenant_id, site_id, vehicle_id, gps_position_id, recorded_at, latitude, longitude)
+    if accuracy_m is None or accuracy_m <= MAX_ACCURACY_M:
+        _zone_alerts(db, tenant_id, site_id, vehicle_id, gps_position_id, recorded_at, latitude, longitude)
 
 
 def _overspeed(
@@ -177,6 +182,7 @@ def _zone_alerts(
             FleetGpsPosition.vehicle_id == vehicle_id,
             FleetGpsPosition.recorded_at < recorded_at,
             FleetGpsPosition.gps_position_id != gps_position_id,
+            or_(FleetGpsPosition.accuracy_m.is_(None), FleetGpsPosition.accuracy_m <= MAX_ACCURACY_M),
         )
         .order_by(FleetGpsPosition.recorded_at.desc())
         .limit(1)
