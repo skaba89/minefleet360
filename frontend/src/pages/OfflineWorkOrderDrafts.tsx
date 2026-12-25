@@ -82,7 +82,7 @@ export function OfflineWorkOrderDrafts({ workOrderId, onRestore, onSubmit }: { w
   return <div className="card">
     <h2>Notes locales hors ligne</h2>
     <p className="muted small" role="status">{online ? "Connexion réseau détectée. Transmissions manuelles uniquement." : "Sans connexion : brouillons conservés, transmission suspendue."}</p>
-    <p className="muted small">Brouillons conservés sur cet appareil, non transmis au serveur. Ils ne constituent pas un compte rendu enregistré. N'y saisissez aucune donnée personnelle ou sensible.</p>
+    <p className="muted small">Brouillons conservés sur cet appareil, non transmis au serveur. Ils ne constituent pas un compte rendu enregistré. Ils sont effacés à la déconnexion et si votre session expire. N'y saisissez aucune donnée personnelle ou sensible.</p>
     <label>Note brouillon
       <textarea maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
     </label>

@@ -30,7 +30,19 @@ function reasonsOf(error: ApiError): Reason[] {
   return details?.reasons ?? [];
 }
 
+/** Écriture locale refusée faute de place (`QuotaExceededError` d'IndexedDB) : rien n'a été enregistré. */
+function storageFull(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "QuotaExceededError";
+}
+
 export function ErrorMessage({ error }: { error: unknown }) {
+  if (storageFull(error)) {
+    return (
+      <p className="error" role="alert">
+        Le stockage de cet appareil est plein : l'enregistrement n'a pas pu se faire. Libérez de l'espace, puis réessayez.
+      </p>
+    );
+  }
   if (!(error instanceof ApiError)) return <p className="error" role="alert">Erreur inattendue.</p>;
   const title =
     error.status === 403

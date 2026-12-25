@@ -389,6 +389,15 @@ function definitiveRefusal(error: unknown): error is ApiError {
   return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
 }
 
+/** La saisie est-elle encore dans la file de l'appareil ? Une file illisible vaut « non » : rien n'est alors promis. */
+async function stillOnDevice(account: Account, operationId: string): Promise<boolean> {
+  try {
+    return (await listForAccount(account)).some((e) => e.operationId === operationId);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Envoi direct d'une saisie terrain AVEC journal préalable (P11-02). Avant, la saisie faite « en ligne » n'existait
  * qu'en mémoire jusqu'à la réponse du serveur, et n'entrait dans la file qu'après une coupure constatée. Si la
@@ -419,7 +428,13 @@ export async function submitThroughOutbox<T>(
   const account = { tenantId: entry.tenantId, userId: entry.userId };
   appendJournal(account.userId, "saisie-enregistree", entry.endpoint.replace(/[{}]/g, "").split("/").filter(Boolean).join("."));
   const run = async (): Promise<DirectSubmitResult<T>> => {
-    await deps.update({ ...entry, status: "syncing" });
+    try {
+      await deps.update({ ...entry, status: "syncing" });
+    } catch (error) {
+      // P14-06 : stockage plein juste après l'enregistrement. La saisie est sur l'appareil et partira de toute façon :
+      // rendre une erreur la ferait refaire, donc enregistrer deux fois. L'envoi continue avec la même clé.
+      if (!(await stillOnDevice(account, operationId))) throw error;
+    }
     let data: T;
     let receipt: { id: string; reference: string };
     try {
@@ -451,14 +466,19 @@ export async function submitThroughOutbox<T>(
         throw error;
       }
       const session = error instanceof ApiError && error.status === 401;
-      await deps.update({
-        ...entry,
-        status: "pending",
-        attempts: 1,
-        retryAt: null,
-        retryDelayMs: null,
-        errorCode: session ? "SESSION_EXPIRED" : code,
-      });
+      try {
+        await deps.update({
+          ...entry,
+          status: "pending",
+          attempts: 1,
+          retryAt: null,
+          retryDelayMs: null,
+          errorCode: session ? "SESSION_EXPIRED" : code,
+        });
+      } catch {
+        // Même cas : « en attente » n'est annoncé que si la saisie est encore sur l'appareil (elle y est rejouable).
+        if (!(await stillOnDevice(account, operationId))) throw error;
+      }
       appendJournal(account.userId, "envoi-direct-en-attente", session ? "SESSION_EXPIRED" : code);
       return { kind: "queued", reason: session ? "session" : "network" };
     }

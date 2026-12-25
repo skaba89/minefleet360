@@ -104,7 +104,13 @@ export function MissionDetailPage() {
 
   async function queue(event: ProgressEvent, operationId: string) {
     if (!m) return;
-    await queueMissionEvent(account, m, event, `${m.vehicle_fleet_number} — ${label(MISSION_EVENTS, event)}`, operationId);
+    try {
+      await queueMissionEvent(account, m, event, `${m.vehicle_fleet_number} — ${label(MISSION_EVENTS, event)}`, operationId);
+    } catch (err) {
+      // Étape non gardée sur l'appareil (stockage plein) : le dire. `attempt` garde l'identifiant pour le nouvel essai.
+      setError(err);
+      throw err;
+    }
     attempt.current = null;
     setQueuedCount((n) => n + 1);
   }

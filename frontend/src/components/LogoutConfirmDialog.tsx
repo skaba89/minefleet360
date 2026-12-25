@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { useConnectivity } from "../lib/connectivity";
 import { accountOf, syncAccount } from "../lib/hseOfflineSync";
+import { NO_WEB_LOCKS_TEXT, webLocksAvailable } from "../lib/offline-sync-lock";
 import { describeLogout, inventoryBeforeLogout, sameUnsent, unsentCount, type LogoutInventory } from "../lib/offlineLogout";
 
 interface Owner {
@@ -66,7 +67,7 @@ export function LogoutConfirmDialog({
       const next = await inventoryBeforeLogout(owner);
       setInventory(next);
       setUnderstood(false);
-      if (result.kind === "locked") setStatus("Un envoi est déjà en cours sur cet appareil : réessayez dans un instant.");
+      if (result.kind === "locked") setStatus(webLocksAvailable() ? "Un envoi est déjà en cours sur cet appareil : réessayez dans un instant." : NO_WEB_LOCKS_TEXT);
       else if (result.kind === "reauthenticate") setStatus("Session expirée : rien n'a été envoyé. Reconnectez-vous pour envoyer vos saisies.");
       else {
         const parts = [`${result.synchronized} saisie(s) envoyée(s)`];
