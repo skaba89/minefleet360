@@ -42,8 +42,8 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | technique : GO ; métier : NOT_RUN | version `309de20a` / 0121 en service, 11 contrôles automatiques OK (§ 5) ; recette R1–R6 non jouée |
-| Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 absents |
+| Recette | technique : GO ; métier : PARTIEL | version `309de20a` / 0121 en service, 11 contrôles automatiques OK (§ 5) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3 et R5 PASS, le reste partiel |
+| Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 incomplète |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
 Score officiel : **89/100**, inchangé. Aucun critère de 90, 95 ou 99 n'est rempli par cette phase.

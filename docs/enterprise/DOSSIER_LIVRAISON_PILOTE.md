@@ -52,7 +52,7 @@ démonstration gelée (`0c144291`) n'est pas utilisée.
 | R1 | `fictif-minier` | 2 sites (`MINE-A`, `PORT-B` à fuseau décalé) ; comptes du seed : DIRECTION, OPS_MANAGER, HR, WORKSHOP_CHIEF, HSE, FINANCE, AUDITOR (société) ; DISPATCHER, DRIVER, MECHANIC, STOREKEEPER, FUEL_MANAGER (site `MINE-A`) | chaque rôle se connecte avec MFA, voit ses menus et seulement ses sites ; cockpits = cartes du serveur ; heures affichées dans le fuseau du site |
 | R2 | `fictif-transport` | 2 sites (`DEPOT-1`, `ATELIER-2`) ; TENANT_ADMIN, OPS_MANAGER, DISPATCHER | mêmes contrôles ; IoT à activer pour cette société seulement (`minefleet iot-entitlement`), puis vérifier qu'il reste fermé pour `fictif-minier` |
 | R3 | croisé | comptes de R1 contre identifiants de R2, et l'inverse | 404 neutre ou 403 sur toute lecture et écriture croisées (`isolation-probe.py`) |
-| R4 | `fictif-minier` | DISPATCHER au téléphone | mission, pesée, carburant, panne, incident HSE saisis hors ligne puis synchronisés sans doublon |
+| R4 | `fictif-minier` | DISPATCHER et FUEL_MANAGER au téléphone | DISPATCHER : mission, pesée, panne, incident HSE ; FUEL_MANAGER : carburant, validé par une autre personne ; saisis hors ligne puis synchronisés sans doublon |
 | R5 | les deux | FINANCE, OPS_MANAGER | analyse jour par jour : chiffres égaux à l'écran d'origine ; export CSV limité aux sites du compte |
 | R6 | recette | exploitation | sauvegarde, restauration isolée, retour arrière applicatif exercé une fois |
 
