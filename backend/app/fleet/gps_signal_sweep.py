@@ -5,7 +5,8 @@ délai `signal_loss_minutes` est réglé, dont la dernière position mesurée da
 une alerte `SIGNAL_LOST` (au plus une ouverte par engin). Les engins en maintenance, immobilisés ou hors
 service, qui peuvent être légitimement éteints, ne sont pas surveillés ; un engin qui n'a jamais émis non
 plus (rien à localiser). La dernière position relevée sur un autre site que le site actuel de l'engin n'ouvre
-pas d'alerte : ses coordonnées seraient lues par le nouveau site (P14-05). L'alerte se ferme à l'ingestion de la position suivante (gps_alert_engine).
+pas d'alerte : ses coordonnées seraient lues par le nouveau site (P14-05). L'alerte se ferme à l'ingestion
+de la position suivante (gps_alert_engine).
 Le contexte société (RLS) est posé par l'appelant.
 """
 
