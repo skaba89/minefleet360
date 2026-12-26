@@ -8,8 +8,9 @@ from sqlalchemy import create_engine, text
 
 from app.cli import main
 from app.core.config import get_settings
-from tests.conftest import API
+from tests.conftest import API, Api
 from tests.test_assignment import World, _vehicle, _vehicle_status, w  # noqa: F401
+from tests.test_gps_advanced import _insert
 
 
 def _tracker(client: TestClient, w: World, vehicle: str) -> tuple[str, str]:  # noqa: F811
@@ -93,6 +94,38 @@ def test_sweep_flags_only_silent_available_tracked_vehicles_once(client: TestCli
     ]
     sweeps = [e for e in events if e["action"] == "fleet.gps.signal_loss.sweep"]
     assert len(sweeps) == 1 and sweeps[0]["actor_kind"] == "SYSTEM"
+
+
+def test_moved_vehicle_never_reveals_former_site_position(client: TestClient, w: World, api: Api) -> None:  # noqa: F811
+    """Changement de site : l'alerte du nouveau site ne porte jamais une position relevée sur l'ancien."""
+    vehicle = _vehicle(client, w)
+    _tracker(client, w, vehicle)
+    now = datetime.now(UTC)
+    _insert(w.t, vehicle, [{"lat": 9.5, "lon": -13.7, "at": now - timedelta(minutes=60)}])
+    current = client.get(f"{API}/vehicles/{vehicle}", headers=w.t.admin.headers)
+    moved = client.patch(
+        f"{API}/vehicles/{vehicle}",
+        headers={**w.t.admin.headers, "If-Match": current.headers["ETag"]},
+        json={"site_id": str(w.t.sites["S2"])},
+    )
+    assert moved.status_code == 200, moved.text
+    policy = client.put(
+        f"{API}/sites/{w.t.sites['S2']}/gps-policy", headers=w.ops.headers, json={"signal_loss_minutes": 10}
+    )
+    assert policy.status_code == 200, policy.text
+    ops_s2 = api.user(w.t, "OPS_MANAGER", "SITE", "S2")
+
+    def lost() -> list[tuple[str, float, float]]:
+        assert main(["sweep-gps-signal"]) == 0
+        resp = client.get(f"{API}/gps/alerts", headers=ops_s2.headers, params={"kind": "SIGNAL_LOST"})
+        assert resp.status_code == 200, resp.text
+        return [(a["site_id"], a["latitude"], a["longitude"]) for a in resp.json()["items"]]
+
+    assert lost() == []
+    # Une position relevée sur le nouveau site, puis le silence : l'alerte s'ouvre, avec cette position.
+    site_2 = str(w.t.sites["S2"])
+    _insert(w.t, vehicle, [{"lat": 9.7, "lon": -13.2, "at": now - timedelta(minutes=30), "site": site_2}])
+    assert lost() == [(site_2, 9.7, -13.2)]
 
 
 def test_signal_loss_delay_bounds(client: TestClient, w: World) -> None:  # noqa: F811

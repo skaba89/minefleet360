@@ -13,7 +13,9 @@
 
 - **Sans délai de perte de signal** (réglage par défaut) : pas de surveillance. Délai de 5 à 1 440 min. Les engins
   en maintenance, immobilisés ou hors service (qui peuvent être éteints) et ceux qui n'ont jamais émis ne sont pas
-  surveillés. Commande `minefleet sweep-gps-signal` (acteur `SYSTEM`, une alerte ouverte au plus par engin), timer
+  surveillés. Après un **changement de site**, la surveillance reprend à la première position relevée sur le nouveau
+  site : l'alerte ne porte jamais une position de l'ancien (P14-05).
+  Commande `minefleet sweep-gps-signal` (acteur `SYSTEM`, une alerte ouverte au plus par engin), timer
   `minefleet-gps-signal-sweep` ; la sonde `probe-scheduled-jobs.sh` alerte si le balayage n'a pas tourné depuis
   1 h (`minefleet-gps-signal-sweep:1`).
 - **Sans limite de vitesse** pour un site (réglage par défaut) : aucune alerte de vitesse. Le responsable
