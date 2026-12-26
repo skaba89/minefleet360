@@ -1,6 +1,6 @@
 # Phase 14 — plan de mise à jour de la recette et verdicts (25-12-2026)
 
-**Statut : PLAN. Rien n'a été appliqué.** Il complète le [plan P13](../final99-phase13/INDEX_PREUVES_ET_RELEASE_P13.md) (§ 2 :
+**Statut : APPLIQUÉ le 26-12 à 10:22 UTC sur `309de20a` (§ 5).** Les § 1 à 3 gardent l'état d'avant. Ce document complète le [plan P13](../final99-phase13/INDEX_PREUVES_ET_RELEASE_P13.md) (§ 2 :
 séquence, migrations, retour arrière, critères d'arrêt).
 
 ## 1. Vérifié le 25-12, en lecture seule, sur la candidate `dbfab481`
@@ -42,8 +42,34 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | NO-GO aujourd'hui | `PLAN OK` obtenu sur `a6988b78` ; accord d'application et essai de restauration récent manquants |
+| Recette | technique : GO ; métier : NOT_RUN | version `309de20a` / 0121 en service, 11 contrôles automatiques OK (§ 5) ; recette R1–R6 non jouée |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 absents |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
 Score officiel : **89/100**, inchangé. Aucun critère de 90, 95 ou 99 n'est rempli par cette phase.
+
+## 5. Exécution du 26-12-2026
+
+Accord du propriétaire : fusion de #1140, essai de restauration, puis mise à jour de la recette avec migration jusqu'à 0121.
+
+| Heure (UTC) | Étape | Résultat |
+|---|---|---|
+| 09:46 | Fusion de #1140, `main` = `309de20a` | `ci`, `e2e-isolation`, `security-static` : success |
+| 09:46 | `verify-restore.sh --api-image` | **FAIL** : plus aucune plage d'adresses Docker libre sur l'hôte ; rien créé |
+| 10:01 | `verify-restore.sh` sans image API, sauvegarde du 26-12 à 02:17 | PASS : 0119, 144 tables, droits et RLS |
+| 10:12 | Images signées, run 51932948513 | api `sha256:5a671283…`, web `sha256:77bd88e6…` |
+| 10:14 | `staging-release.sh plan`, SBOM exigé | PLAN OK |
+| 10:16 | Répétition sur copie isolée, 1er essai | **FAIL** : base jetable créée sans `mf_owner` comme propriétaire, contrairement à la recette |
+| 10:17 | Répétition corrigée | PASS : 0119 → 0121 en 3 s, nombre de lignes identique, API nouvelle **et** ancienne saines sur 0121 |
+| 10:20 | `apply`, 1er essai | **arrêt avant toute modification** : compte de contrôle `smoke.env` périmé (401) |
+| 10:21–10:23 | `apply` avec le compte fictif à jour | RELEASE OK |
+
+Après la mise à jour : révision 0121, conteneur PostgreSQL ni recréé ni redémarré, 11 contrôles métier en lecture OK, aucune
+erreur dans le journal de l'API pendant 3 minutes, minuteries de 10:25 réussies. Sauvegarde d'avant migration :
+`minefleet-20261226T102238Z.dump`, envoyée hors site. Démonstration non touchée.
+
+**Retour arrière** : `staging-release.sh rollback` remet l'application `11fff2b4` ; le schéma reste en 0121. Revenir en 0119
+impose de restaurer la sauvegarde ci-dessus.
+
+**À traiter** : la variante `--api-image` de la vérification de restauration est inutilisable sur cet hôte tant que des
+réseaux Docker inutilisés d'autres projets occupent les plages ; le fichier `smoke.env` périmé est à retirer.
