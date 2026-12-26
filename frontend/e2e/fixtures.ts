@@ -123,6 +123,51 @@ export async function preparePair(
   return { fleetNumber, driverLabel, driverOption: `${driverLabel} — M-E2E-${suffix}` };
 }
 
+/**
+ * Mission planifiée et ordre de travail signalé, laissés ouverts (P14-12) : les listes par défaut n'affichent que
+ * les éléments ouverts et aucun seed n'en crée. Valeurs fictives uniques.
+ */
+export async function openMissionAndWorkOrder(request: APIRequestContext, workspace: string): Promise<void> {
+  const post = async (url: string, headers: Record<string, string>, data: unknown) => {
+    const resp = await request.post(url, { headers, data });
+    expect(resp.ok(), `${url} : ${await resp.text()}`).toBeTruthy();
+    return resp.json();
+  };
+  const list = async (url: string, headers: Record<string, string>, params: Record<string, string>) =>
+    (await (await request.get(url, { headers, params })).json()).items[0];
+  const dispatcher = await apiLogin(request, account("DISPATCHER", workspace));
+  const admin = await apiLogin(request, account("TENANT_ADMIN", workspace));
+  const ops = await apiLogin(request, account("OPS_MANAGER", workspace));
+  const site = await dispatcherSite(request, dispatcher);
+  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const place = (code: string, kind: string) =>
+    post("/api/v1/site-locations", admin, { site_id: site, code, name: `Lieu mobile ${code}`, kind });
+  const origin = await place(`MCH${suffix}`, "LOADING_POINT");
+  const destination = await place(`MDE${suffix}`, "DUMP_POINT");
+  const material = await post("/api/v1/materials", admin, { code: `MM${suffix}`, name: `Matériau mobile ${suffix}` });
+  const pair = await preparePair(request, workspace, site, { eligible: true });
+  const vehicle = await list("/api/v1/vehicles", ops, { fleet_number: pair.fleetNumber });
+  const driver = await list("/api/v1/drivers", ops, { q: pair.driverOption.split(" — ")[1]! });
+  const assignment = await post("/api/v1/vehicle-assignments", ops, {
+    vehicle_id: vehicle.vehicle_id,
+    driver_id: driver.driver_id,
+    valid_from: new Date().toISOString(),
+  });
+  await post("/api/v1/missions", ops, {
+    vehicle_assignment_id: assignment.vehicle_assignment_id,
+    origin_location_id: origin.site_location_id,
+    destination_location_id: destination.site_location_id,
+    material_id: material.material_id,
+    planned_start: new Date().toISOString(),
+  });
+  await post("/api/v1/work-orders", dispatcher, {
+    vehicle_id: vehicle.vehicle_id,
+    symptom_code: "ENGINE",
+    priority: "LOW",
+    immobilize: false,
+  });
+}
+
 /** TOTP RFC 6238 (SHA1, 6 chiffres, 30 s) pour simuler l'application d'authentification du testeur. */
 export function totpCode(base32Secret: string, offsetSeconds = 0): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
