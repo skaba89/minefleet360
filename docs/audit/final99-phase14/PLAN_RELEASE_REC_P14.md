@@ -17,6 +17,10 @@ séquence, migrations, retour arrière, critères d'arrêt).
 Le plan complet demande de placer `/opt/minefleet` sur le commit cible. Ce dossier sert aussi aux sauvegardes et aux
 minuteries de la recette : ce changement attend l'accord.
 
+**Rejoué le 26-12 à 07:10 UTC depuis `/opt/minefleet` placé sur `a6988b78` : `PLAN OK`, code 0.** Images du run 51913149183
+(api `sha256:35e3ef5f…`, web `sha256:102983bb…`), signatures, SLSA et SBOM signés vérifiés. Rien n'a été appliqué : la
+recette reste sur `11fff2b4`, Alembic 0119.
+
 ## 2. Candidate
 
 `main` a avancé après ce contrôle (#1132 à #1137). La candidate est la tête de `main` après les fusions décidées, avec 9/9
@@ -38,7 +42,7 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | NO-GO aujourd'hui | `PLAN OK` non obtenu, accord et fenêtre manquants |
+| Recette | NO-GO aujourd'hui | `PLAN OK` obtenu sur `a6988b78` ; accord d'application et essai de restauration récent manquants |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 absents |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
