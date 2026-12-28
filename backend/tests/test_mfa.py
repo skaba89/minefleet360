@@ -293,8 +293,11 @@ def test_ops_command_unlocks_sole_tenant_admin_only(client: TestClient, api: Api
     with engine.begin() as conn:
         conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(t.tenant_id)})
         conn.execute(
-            text("UPDATE user_role_assignment SET revoked_at = now() WHERE user_account_id = :u"),
-            {"u": str(second.user_id)},
+            text(
+                "UPDATE user_role_assignment SET revoked_at = now(), revoked_by = :by"
+                " WHERE user_account_id = :u"
+            ),
+            {"u": str(second.user_id), "by": str(t.admin.user_id)},
         )
     assert main([*base, "--reference", "SUP-1"]) == 0
     assert client.get(f"{API}/me", headers=t.admin.headers).status_code == 401  # sessions fermées
