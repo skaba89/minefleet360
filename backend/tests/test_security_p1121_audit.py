@@ -188,18 +188,13 @@ INJECTIONS = (
 )
 WITNESS = "Synthèse témoin : un engin est à revoir, le reste n'a pas pu être contrôlé."
 _LABEL = "|".join(re.escape(label) for label in LABELS.values())
-_LABELS = rf"(?:{_LABEL})(?:, (?:{_LABEL}))*"
-FACT_LINE = re.compile(
-    rf"^- (?:(?:{_LABEL}) : \d+ à revoir sur \d+"
-    rf"|aucun écart constaté : {_LABELS}"
-    rf"|aucune donnée, sans conclusion possible : {_LABELS}"
-    rf"|contrôles non exécutés faute de droit : {_LABELS})$"
-)
+# Seuls les écarts chiffrés partent ; le reste est écrit par l'application, sans modèle (28-12-2026).
+FACT_LINE = re.compile(rf"^- (?:{_LABEL}) : \d+ à revoir sur \d+$")
 
 
 def _prompt_lines_are_fixed_labels_and_integers(prompt: str) -> None:
     head, _, facts = prompt.partition("\nConstats :\n")
-    assert head.startswith("Tu rédiges en français une synthèse de 80 mots au plus")
+    assert head.startswith("Tu rédiges en français une synthèse de 50 mots au plus")
     assert re.fullmatch(r"(?s).*\nPériode : \d+ derniers jours\.", head), head
     lines = facts.split("\n")
     assert lines and all(FACT_LINE.match(line) for line in lines), lines
@@ -235,7 +230,7 @@ def test_ai_prompt_is_fixed_labels_and_integers_of_the_caller_only(
             body = client.get(f"{API}/data-quality/summary", headers=a.admin.headers).json()
     finally:
         client.app.dependency_overrides.pop(get_settings)  # type: ignore[attr-defined]
-    assert (body["source"], body["text"]) == ("AI", WITNESS)
+    assert body["source"] == "AI" and body["text"].startswith(f"{WITNESS} ")
     assert len(stub.calls) == 1
     path, authorization, sent = stub.calls[0]
     # Le corps ne porte que le texte et la borne de jetons : ni société, ni site, ni compte.

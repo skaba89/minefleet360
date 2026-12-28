@@ -1,6 +1,9 @@
 """Synthèse du rapport de qualité (P06-D). Le texte calculé fait foi ; le modèle ne fait que reformuler.
 
 Seuls des libellés fixes et des totaux partent vers la passerelle : ni société, ni site, ni engin.
+Le modèle ne reçoit que les écarts chiffrés : à l'essai réel du 28-12-2026, il changeait « aucune donnée sur
+les capteurs sans roue » en « des capteurs n'ont pas de roue », ce que le contrôle des nombres ne voit pas.
+Ce qui est sans écart ou non contrôlé est donc ajouté mot pour mot par l'application.
 """
 
 import logging
@@ -12,7 +15,7 @@ from app.data_quality.schemas import CheckCode, QualityReport, QualitySummary
 
 LABELS: dict[CheckCode, str] = {
     "VEHICLE_WITHOUT_METER_READING": "engins sans aucun relevé de compteur",
-    "VEHICLE_METER_READING_STALE": "engins sans relevé de compteur sur la période",
+    "VEHICLE_METER_READING_STALE": "engins déjà relevés mais sans nouveau relevé sur la période",
     "VEHICLE_WITHOUT_RATED_PAYLOAD": "engins sans charge utile renseignée",
     "WEIGHING_ENTERED_MANUALLY": "pesées saisies à la main",
     "GPS_CLOCK_SUSPECT": "engins dont l'horloge GPS est suspecte",
@@ -28,16 +31,21 @@ LABELS: dict[CheckCode, str] = {
 log = logging.getLogger("app.ai_gateway")
 
 
-def facts(report: QualityReport) -> list[str]:
-    """Constats exacts, les plus fréquents d'abord ; ce qui n'a pas pu être contrôlé est toujours dit."""
+def _findings(report: QualityReport) -> list[str]:
+    """Écarts chiffrés, les plus fréquents d'abord : la seule partie que le modèle reformule."""
     found = sorted(
         (c for c in report.checks if c.status == "TO_REVIEW"),
         key=lambda c: c.to_review / c.examined,
         reverse=True,
     )
-    lines = [f"{LABELS[c.code]} : {c.to_review} à revoir sur {c.examined}" for c in found]
+    return [f"{LABELS[c.code]} : {c.to_review} à revoir sur {c.examined}" for c in found]
+
+
+def _remarks(report: QualityReport) -> list[str]:
+    """Sans écart, sans donnée ou non autorisé : jamais confié au modèle."""
     clear = [LABELS[c.code] for c in report.checks if c.status == "CLEAR"]
     no_data = [LABELS[c.code] for c in report.checks if c.status == "NO_DATA"]
+    lines = []
     if clear:
         lines.append(f"aucun écart constaté : {', '.join(clear)}")
     if no_data:
@@ -48,11 +56,21 @@ def facts(report: QualityReport) -> list[str]:
     return lines
 
 
+def facts(report: QualityReport) -> list[str]:
+    """Constats exacts, les plus fréquents d'abord ; ce qui n'a pas pu être contrôlé est toujours dit."""
+    return _findings(report) + _remarks(report)
+
+
+def _sentences(lines: list[str]) -> str:
+    return " ".join(f"{line[0].upper()}{line[1:]}." for line in lines)
+
+
 def _prompt(report: QualityReport, lines: list[str]) -> str:
     return (
-        "Tu rédiges en français une synthèse de 80 mots au plus, en phrases simples, pour un responsable de "
+        "Tu rédiges en français une synthèse de 50 mots au plus, en phrases simples, pour un responsable de "
         "flotte minière. Utilise uniquement les constats ci-dessous. N'ajoute aucun chiffre, aucune cause, "
-        "aucun pourcentage et aucune recommandation. Dis ce qui n'a pas pu être contrôlé.\n"
+        "aucun pourcentage et aucune recommandation. "
+        "Chaque ligne est un contrôle distinct.\n"
         f"Période : {report.period_days} derniers jours.\nConstats :\n"
         + "\n".join(f"- {line}" for line in lines)
     )
@@ -69,8 +87,10 @@ def is_faithful(text: str, prompt_facts: str) -> bool:
 
 
 def summarize(report: QualityReport, settings: Settings) -> QualitySummary:
-    lines = facts(report)
-    computed = " ".join(f"{line[0].upper()}{line[1:]}." for line in lines)
+    lines = _findings(report)
+    computed = _sentences(facts(report))
+    if not lines:  # rien à reformuler : aucun appel
+        return QualitySummary(generated_at=report.generated_at, source="RULES", text=computed)
     try:
         answer = complete(settings, _prompt(report, lines))
     except GatewayUnavailable as exc:
@@ -92,4 +112,5 @@ def summarize(report: QualityReport, settings: Settings) -> QualitySummary:
         return QualitySummary(
             generated_at=report.generated_at, source="RULES", text=computed, fallback="UNFAITHFUL"
         )
-    return QualitySummary(generated_at=report.generated_at, source="AI", text=answer.text, model=answer.model)
+    text = " ".join(filter(None, [answer.text, _sentences(_remarks(report))]))
+    return QualitySummary(generated_at=report.generated_at, source="AI", text=text, model=answer.model)

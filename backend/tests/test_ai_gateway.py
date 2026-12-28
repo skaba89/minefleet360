@@ -368,7 +368,8 @@ def test_summary_sends_totals_only_and_releases_the_database(
         invented = client.get(URL, headers=t.admin.headers).json()
     finally:
         client.app.dependency_overrides.pop(get_settings)  # type: ignore[attr-defined]
-    assert (body["source"], body["text"], body["fallback"]) == ("AI", GOOD["text"], None)
+    assert (body["source"], body["fallback"]) == ("AI", None)
+    assert body["text"].startswith(f"{GOOD['text']} ") and "faute de droit" in body["text"]
     assert (invented["source"], invented["fallback"]) == ("RULES", "UNFAITHFUL")
     assert held == [before, before]
     prompt = stub.calls[0][2]["prompt"]
@@ -468,6 +469,37 @@ def _report() -> QualityReport:
         parameters=[],
     )
     return QualityReport(generated_at=now, period_start=now, period_days=7, checks=[check], not_authorized=[])
+
+
+def test_only_findings_reach_the_model_and_the_rest_is_verbatim(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Essai réel du 28-12-2026 : « aucune donnée » devenait « des capteurs n'ont pas de roue »."""
+    report = _report()
+    base = report.checks[0]
+    stale = base.model_copy(update={"code": "VEHICLE_METER_READING_STALE", "status": "CLEAR", "to_review": 0})
+    sensor = base.model_copy(
+        update={"code": "PHYSICAL_SENSOR_WITHOUT_WHEEL", "status": "NO_DATA", "examined": 0, "to_review": 0}
+    )
+    report = report.model_copy(update={"checks": [base, stale, sensor]})
+    prompts: list[str] = []
+
+    def answer(_settings: object, prompt: str) -> Completion:
+        prompts.append(prompt)
+        return Completion(text="3 engins sur 4 sont sans charge utile.", model="m", request_id="a" * 32)
+
+    monkeypatch.setattr(summary_module, "complete", answer)
+    result = summary_module.summarize(report, _settings("http://passerelle:8000"))
+    assert prompts[0].endswith("Constats :\n- engins sans charge utile renseignée : 3 à revoir sur 4")
+    assert result.source == "AI"
+    assert result.text == (
+        "3 engins sur 4 sont sans charge utile. "
+        "Aucun écart constaté : engins déjà relevés mais sans nouveau relevé sur la période. "
+        "Aucune donnée, sans conclusion possible : capteurs physiques sans roue associée."
+    )
+    # Sans écart, il n'y a rien à reformuler : aucun appel, texte calculé.
+    calm = summary_module.summarize(
+        report.model_copy(update={"checks": [stale, sensor]}), _settings("http://passerelle:8000")
+    )
+    assert (calm.source, calm.fallback, len(prompts)) == ("RULES", None, 1)
 
 
 def test_rejected_text_falls_back_to_rules_and_is_traced(
