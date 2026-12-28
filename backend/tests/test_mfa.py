@@ -270,6 +270,54 @@ def test_ops_command_resets_platform_admin_second_factor(client: TestClient, api
     del secret
 
 
+def test_ops_command_unlocks_sole_tenant_admin_only(client: TestClient, api: Api) -> None:
+    """E4 : seul TENANT_ADMIN sans facteur débloqué par l'exploitation ; refusé s'il existe un autre admin."""
+    from app.cli import main
+
+    t = api.tenant()
+    _enroll(client, t.admin.headers)
+    assert _login(client, t, t.admin.email).json()["mfa_required"] is True
+    base = ["reset-tenant-admin-mfa", "--tenant", t.code, "--email", t.admin.email]
+    assert main([*base, "--reference", "x"]) == 2  # référence de support obligatoire
+    unknown = ["reset-tenant-admin-mfa", "--tenant", "inconnue-e4", "--email", t.admin.email]
+    assert main([*unknown, "--reference", "SUP-1"]) == 3
+    hse = api.user(t, "HSE")
+    not_admin = ["reset-tenant-admin-mfa", "--tenant", t.code, "--email", hse.email]
+    assert main([*not_admin, "--reference", "SUP-1"]) == 3
+
+    second = api.user(t, "TENANT_ADMIN")
+    assert main([*base, "--reference", "SUP-1"]) == 4  # l'autre administrateur passe par l'API
+    assert _login(client, t, t.admin.email).json()["mfa_required"] is True
+
+    engine = create_engine(get_settings().database_url(), pool_size=1, max_overflow=0)
+    with engine.begin() as conn:
+        conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(t.tenant_id)})
+        conn.execute(
+            text(
+                "UPDATE user_role_assignment SET revoked_at = now(), revoked_by = :by"
+                " WHERE user_account_id = :u"
+            ),
+            {"u": str(second.user_id), "by": str(t.admin.user_id)},
+        )
+    assert main([*base, "--reference", "SUP-1"]) == 0
+    assert client.get(f"{API}/me", headers=t.admin.headers).status_code == 401  # sessions fermées
+    fresh = _login(client, t, t.admin.email).json()
+    assert "access_token" in fresh and not fresh.get("mfa_required")
+    with engine.begin() as conn:
+        conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(t.tenant_id)})
+        audit = conn.execute(
+            text(
+                "SELECT actor_kind, reason FROM audit_event"
+                " WHERE tenant_id = :t AND action = 'user.mfa_reset' AND entity_id = :u"
+            ),
+            {"t": str(t.tenant_id), "u": str(t.admin.user_id)},
+        ).one()
+    engine.dispose()
+    assert audit.actor_kind == "SYSTEM"
+    assert audit.reason.startswith("OPS_CLI:") and audit.reason.endswith(":SUP-1")
+    assert main([*base, "--reference", "SUP-1"]) == 3  # plus rien à retirer
+
+
 def test_challenge_is_void_after_password_change(client: TestClient, api: Api) -> None:
     """Un défi obtenu avec l'ancien mot de passe ne vaut plus après un changement de mot de passe."""
     t = api.tenant()

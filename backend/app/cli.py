@@ -39,6 +39,10 @@ minefleet demo live-feed [--api-url http://127.0.0.1:8000] [--interval 15] [--du
 minefleet reset-platform-mfa --email <e-mail>
     C-03 : retire le second facteur d'un PLATFORM_ADMIN qui a perdu téléphone ET codes de récupération
     (aucun compte au-dessus de lui ne peut le faire par l'API). Sessions fermées, action auditée.
+minefleet reset-tenant-admin-mfa --tenant <code> --email <e-mail> --reference <ticket>
+    Écart E4 (recette du 28-12) : même secours pour le SEUL TENANT_ADMIN actif d'une société cliente (l'API
+    refuse l'auto-retrait). Refusé si un autre TENANT_ADMIN actif peut le faire par l'API. Référence de la
+    demande de support obligatoire ; sessions fermées ; audit dans la société (OPS_CLI:<exécutant>:<réf.>).
 minefleet staging-reset [--apply --confirm <code>]
     Issue #532 : efface TOUTES les données métier et comptes d'un STAGING (jamais production), avec
     plan par défaut (aucune écriture), code de confirmation dérivé de la cible et du volume, une
@@ -71,7 +75,7 @@ from app.core.config import get_settings
 from app.core.db import new_session
 from app.core.errors import AppError
 from app.core.security import check_password_policy, hash_password
-from app.core.tenancy import PLATFORM_TENANT_ID, set_tenant_context
+from app.core.tenancy import PLATFORM_TENANT_ID, set_login_tenant_code, set_tenant_context
 from app.identity.models import UserAccount, UserRoleAssignment
 
 
@@ -139,6 +143,16 @@ def _operator() -> str:
         return "inconnu"
 
 
+def _clear_second_factor(user: UserAccount) -> None:
+    user.mfa_enabled = False
+    user.mfa_enabled_at = None
+    user.mfa_secret_encrypted = None
+    user.mfa_pending_secret_encrypted = None
+    user.mfa_pending_created_at = None
+    user.mfa_last_step = None
+    user.mfa_recovery_hashes = []
+
+
 def reset_platform_mfa(email: str) -> int:
     from app.identity.contracts import revoke_sessions
 
@@ -151,13 +165,7 @@ def reset_platform_mfa(email: str) -> int:
         if user is None or not user.mfa_enabled:
             print("Refusé : compte plateforme inconnu ou sans double authentification.", file=sys.stderr)
             return 3
-        user.mfa_enabled = False
-        user.mfa_enabled_at = None
-        user.mfa_secret_encrypted = None
-        user.mfa_pending_secret_encrypted = None
-        user.mfa_pending_created_at = None
-        user.mfa_last_step = None
-        user.mfa_recovery_hashes = []
+        _clear_second_factor(user)
         revoke_sessions(db, now=SystemClock().now(), reason="MFA_RESET", user_id=user.user_account_id)
         record(
             db,
@@ -167,6 +175,71 @@ def reset_platform_mfa(email: str) -> int:
             entity_id=user.user_account_id,
             actor_kind="SYSTEM",
             reason=f"OPS_CLI:{_operator()}"[:200],
+            changed_fields=("mfa_enabled",),
+        )
+        db.commit()
+        print("Double authentification retirée : réenrôlement exigé à la prochaine connexion.")
+        return 0
+    finally:
+        db.close()
+
+
+def reset_tenant_admin_mfa(tenant_code: str, email: str, reference: str) -> int:
+    """E4 : seul administrateur d'une société qui a perdu téléphone ET codes de récupération."""
+    from app.identity.contracts import revoke_sessions
+    from app.organization.models import Tenant
+
+    if not _APPROVAL_REF.fullmatch(reference):
+        print("Refusé : référence de la demande de support absente ou invalide.", file=sys.stderr)
+        return 2
+    now = SystemClock().now()
+    db = new_session()
+    try:
+        set_login_tenant_code(db, tenant_code.strip())
+        tenant = db.execute(select(Tenant).where(Tenant.code == tenant_code.strip())).scalar_one_or_none()
+        if tenant is None or tenant.tenant_id == PLATFORM_TENANT_ID:
+            print("Refusé : société inconnue.", file=sys.stderr)
+            return 3
+        set_tenant_context(db, tenant.tenant_id)
+        user = db.execute(
+            select(UserAccount).where(UserAccount.email == email.strip().lower()).with_for_update()
+        ).scalar_one_or_none()
+        active_admin = (
+            UserRoleAssignment.role_code == "TENANT_ADMIN",
+            UserRoleAssignment.revoked_at.is_(None),
+            UserRoleAssignment.valid_from <= now,
+            (UserRoleAssignment.valid_to.is_(None)) | (UserRoleAssignment.valid_to > now),
+            UserAccount.status == "ACTIVE",
+        )
+        admins = set(
+            db.execute(
+                select(UserRoleAssignment.user_account_id)
+                .join(UserAccount, UserAccount.user_account_id == UserRoleAssignment.user_account_id)
+                .where(*active_admin)
+            ).scalars()
+        )
+        if user is None or user.user_account_id not in admins:
+            print("Refusé : compte inconnu ou non administrateur actif de cette société.", file=sys.stderr)
+            return 3
+        if len(admins) > 1:
+            print(
+                "Refusé : un autre administrateur actif peut retirer ce second facteur par l'application.",
+                file=sys.stderr,
+            )
+            return 4
+        if not user.mfa_enabled and user.mfa_pending_secret_encrypted is None:
+            print("Refusé : aucune double authentification à retirer.", file=sys.stderr)
+            return 3
+        _clear_second_factor(user)
+        revoke_sessions(db, now=now, reason="MFA_RESET", user_id=user.user_account_id)
+        record(
+            db,
+            tenant_id=tenant.tenant_id,
+            action="user.mfa_reset",
+            entity_type="user_account",
+            entity_id=user.user_account_id,
+            actor_kind="SYSTEM",
+            reason=f"OPS_CLI:{_operator()}:{reference}"[:200],
             changed_fields=("mfa_enabled",),
         )
         db.commit()
@@ -592,6 +665,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("deliver-notifications")
     reset = sub.add_parser("reset-platform-mfa")
     reset.add_argument("--email", required=True)
+    reset_admin = sub.add_parser("reset-tenant-admin-mfa")
+    reset_admin.add_argument("--tenant", required=True)
+    reset_admin.add_argument("--email", required=True)
+    reset_admin.add_argument("--reference", required=True)
     staging = sub.add_parser("staging-reset")
     staging.add_argument("--apply", action="store_true")
     staging.add_argument("--confirm", default=None)
@@ -648,6 +725,8 @@ def main(argv: list[str] | None = None) -> int:
         return deliver_notifications()
     if args.command == "reset-platform-mfa":
         return reset_platform_mfa(args.email)
+    if args.command == "reset-tenant-admin-mfa":
+        return reset_tenant_admin_mfa(args.tenant, args.email, args.reference)
     if args.command == "staging-reset":
         from app.staging_reset import run_staging_reset
 
