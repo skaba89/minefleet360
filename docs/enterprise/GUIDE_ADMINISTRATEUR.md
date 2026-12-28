@@ -67,6 +67,10 @@ Ce parcours est rejoué en CI (`e2e/administration.spec.ts`,
 - **Perte du téléphone** : codes de récupération ; sinon retrait par le `TENANT_ADMIN`
   (`POST /users/{id}/reset-mfa`) ; pour un `PLATFORM_ADMIN`, commande `minefleet reset-platform-mfa --email …`
   sur le serveur ([DEPLOIEMENT_OVH.md §5](../DEPLOIEMENT_OVH.md)).
+- **Seul administrateur de la société** qui a perdu téléphone et codes : l'API refuse l'auto-retrait. Après
+  vérification de son identité par le support, l'exploitation lance
+  `minefleet reset-tenant-admin-mfa --tenant <code> --email … --reference <demande>` (refusée s'il existe un autre
+  administrateur actif ; audit dans la société). Recommandation : **deux administrateurs par société**.
 - **Clé de chiffrement des seconds facteurs** (`MF_MFA_ENCRYPTION_KEY`) : à sauvegarder hors du serveur. Sa perte
   rend tous les seconds facteurs invérifiables. Rotation : [ROTATION_SECRETS.md](../ops/ROTATION_SECRETS.md).
 - **Non qualifié** : l'enrôlement avec de vrais téléphones reste à valider en recette
