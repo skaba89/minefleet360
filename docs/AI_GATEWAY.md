@@ -1,10 +1,14 @@
 # Passerelle IA DSIG (P06-D, audit d'intégration P9-10)
 
-**État : code prêt, coupé par défaut. Aucun échange réel avec la passerelle n'a été effectué**, ni en P06-D, ni lors de l'audit P9-10 du 17 décembre 2026, ni lors de la préparation P11-04 du 18 décembre 2026 (aucun conteneur démarré, aucune clé créée). L'IA n'est **pas disponible** dans MineFleet tant que le plan d'activation P11-04 n'a pas été exécuté avec l'accord du propriétaire. Les tests utilisent un serveur HTTP local qui applique le contrat relu dans le code de la passerelle.
+**Mise à jour du 28-12-2026 : activée sur la seule démo (données fictives), avec l'accord du propriétaire. Coupée en recette et en production.**
+
+**État au 18-12-2026 : code prêt, coupé par défaut. Aucun échange réel avec la passerelle n'a été effectué**, ni en P06-D, ni lors de l'audit P9-10 du 17 décembre 2026, ni lors de la préparation P11-04 du 18 décembre 2026 (aucun conteneur démarré, aucune clé créée). L'IA n'est **pas disponible** dans MineFleet tant que le plan d'activation P11-04 n'a pas été exécuté avec l'accord du propriétaire. Les tests utilisent un serveur HTTP local qui applique le contrat relu dans le code de la passerelle.
 
 ## Usage
 
-Un seul : le bouton « Rédiger une synthèse » de l'écran Qualité des données (`GET /api/v1/data-quality/summary`, même permission que le rapport). Le texte est d'abord calculé par l'application ; la passerelle ne fait que le reformuler. Aucune décision n'en dépend.
+Un seul : le bouton « Rédiger une synthèse » de l'écran Qualité des données (`GET /api/v1/data-quality/summary`, même permission que le rapport). Le texte est d'abord calculé par l'application ; la passerelle ne fait que reformuler les écarts chiffrés. Ce qui est sans écart, sans donnée ou non autorisé est ajouté mot pour mot par l'application, et sans écart aucun appel n'est fait. Aucune décision n'en dépend.
+
+Raison (essai réel sur données fictives, démo, 28-12-2026, `qwen3:8b`) : le modèle confondait deux contrôles voisins et changeait « aucune donnée sur les capteurs sans roue » en « des capteurs n'ont pas de roue ». La consigne réduite a rendu deux textes exacts, en 17 et 29 s (45 s auparavant). Après une pause, le chargement du modèle dépasse 60 s : le texte calculé est alors servi.
 
 ## Ce qui part
 
@@ -97,7 +101,7 @@ L'ancienne liste « Activation en recette » (P9-10) est remplacée par le plan 
 **Écarts entre le connecteur et la passerelle** (fichiers du dépôt MineFleet) :
 
 1. Délais incompatibles avec les valeurs par défaut de la passerelle : MineFleet abandonne à `MF_AI_GATEWAY_TIMEOUT_SECONDS` (20 s par défaut, 60 au plus, `backend/app/core/config.py` l. 181) alors que la passerelle peut attendre 30 s en file puis 180 s de génération. **Traité côté instance** : `infra/ai-gateway/compose.yaml` fixe 10 s de file + 45 s de génération = 55 s < 60 s, à condition de régler `MF_AI_GATEWAY_TIMEOUT_SECONDS=60` (valeur de travail).
-2. `max_tokens` fixé à 256 (`backend/app/core/ai_gateway.py`, `MAX_TOKENS`, et l'appel de `complete`) pour une synthèse demandée en 80 mots au plus. Sur processeur, la durée suit le nombre de jetons. La passerelle peut plafonner côté serveur (`AI_MAX_TOKENS_CAP`) ; un plafond trop bas tronque le texte, qui est alors écarté (`UNFAITHFUL`). À décider après mesure.
+2. `max_tokens` fixé à 256 (`backend/app/core/ai_gateway.py`, `MAX_TOKENS`, et l'appel de `complete`) pour une synthèse demandée en 50 mots au plus. Sur processeur, la durée suit le nombre de jetons. La passerelle peut plafonner côté serveur (`AI_MAX_TOKENS_CAP`) ; un plafond trop bas tronque le texte, qui est alors écarté (`UNFAITHFUL`). À décider après mesure.
 3. Coupe-circuit et pause par processus : l'API tourne avec `MF_API_WORKERS` (2 par défaut, `infra/deploy/docker-compose.prod.yml` l. 92) ; deux appels simultanés sont possibles, le second reçoit `429 rate_limited` (intervalle de 5 s par clé) → `BUSY`, texte calculé. Acceptable.
 4. Métriques : MineFleet n'a pas de point Prometheus. Ajouter une route exigerait `main.py` et `authz_matrix.yaml` (réservés) : **non fait**. Les mesures MineFleet viennent du journal structuré (ci-dessous) ; les mesures passerelle de son `/metrics` avec une clé `metrics:read` distincte, jamais donnée à l'API MineFleet.
 5. Sonde d'observabilité (`infra/deploy/probe-observability.py`, `MF_OBS_AI_GATEWAY_URL`) : elle tourne sur l'hôte et la passerelle n'a aucun port publié. Le nom `minefleet-ai-gateway` n'est résolu que dans les réseaux Docker. À l'activation, soit laisser la sonde coupée et suivre l'état de santé Docker (`docker inspect --format '{{.State.Health.Status}}' minefleet-ai-gateway-1`), soit renseigner l'adresse privée du conteneur (http privé accepté par la sonde) après avoir vérifié que l'hôte la joint sur un réseau interne. **Non vérifié.**
