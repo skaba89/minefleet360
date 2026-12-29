@@ -186,6 +186,7 @@ export function OfflineIncidentQueue({
   timeZone,
   refreshKey = 0,
   onSynchronized,
+  onRemoved,
   emptyText,
   revealContent = true,
 }: {
@@ -195,6 +196,8 @@ export function OfflineIncidentQueue({
   timeZone: string;
   refreshKey?: number;
   onSynchronized?: () => void;
+  /** Appelé après le retrait d'une saisie de la liste (la fiche mission relit ses étapes refusées). */
+  onRemoved?: () => void;
   /** Affiché quand la file est vide ; sans lui, le bloc disparaît. */
   emptyText?: string;
   /**
@@ -330,7 +333,7 @@ export function OfflineIncidentQueue({
                   type="button"
                   onClick={() => {
                     if (e.status === "rejected" && !window.confirm("Cette saisie n'a pas été enregistrée par le serveur. L'effacer définitivement de cet appareil ?")) return;
-                    removeEntry(account, e.operationId).then(reload, setError);
+                    removeEntry(account, e.operationId).then(() => { reload(); onRemoved?.(); }, setError);
                   }}
                 >
                   Retirer de la liste
