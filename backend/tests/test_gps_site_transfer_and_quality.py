@@ -276,3 +276,42 @@ def test_gps_pagination_bounds(client: TestClient, w: World) -> None:  # noqa: F
     for limit, status in ((0, 422), (1, 200), (200, 200), (201, 422)):
         got = client.get(quarantine, headers=w.ops.headers, params={"limit": limit})
         assert got.status_code == status, limit
+
+
+def test_tracker_follows_vehicle_to_its_new_site(client: TestClient, w: World, api: Api) -> None:  # noqa: F811
+    """Décision D3 (29-12) : le rattachement du traceur suit l'engin ; le même jeton continue d'émettre et ses
+    positions arrivent sur le nouveau site. Déplacement journalisé sur l'ancien et le nouveau site."""
+    vehicle = _vehicle(client, w)
+    device, headers = _provision(client, w, vehicle)
+    start = datetime.now(UTC)
+
+    def send(sequence: int) -> int:
+        body = {
+            "device_id": device,
+            "sequence": sequence,
+            "latitude": 9.7,
+            "longitude": -13.2,
+            "accuracy_m": 8.0,
+            "recorded_at": (start + timedelta(seconds=5 * sequence)).isoformat(),
+        }
+        return client.post(f"{API}/gps/telemetry", headers=headers, json=body).status_code
+
+    assert send(1) == 204
+    current = client.get(f"{API}/vehicles/{vehicle}", headers=w.t.admin.headers)
+    moved = client.patch(
+        f"{API}/vehicles/{vehicle}",
+        headers={**w.t.admin.headers, "If-Match": current.headers["ETag"]},
+        json={"site_id": str(w.t.sites["S2"])},
+    )
+    assert moved.status_code == 200, moved.text
+    assert send(2) == 204  # avant D3 : 401, engin invisible sans alerte
+    ops_s2 = api.user(w.t, "OPS_MANAGER", "SITE", "S2")
+    track = _track(client, ops_s2.headers, vehicle, start, start + timedelta(minutes=5))
+    assert _instants(track) == [start + timedelta(seconds=10)]
+    tracker = client.get(f"{API}/vehicles/{vehicle}/gps/tracker", headers=w.ops.headers)
+    assert tracker.status_code == 200 and tracker.json()["device_id"] == device
+    events = client.get(
+        f"{API}/audit-events", headers=w.t.admin.headers, params={"action": "gps.tracker.site_move"}
+    ).json()["items"]
+    assert sorted(e["site_id"] for e in events) == sorted([str(w.t.sites["S1"]), str(w.t.sites["S2"])])
+    assert all(e["after_data"] == {"site_id": str(w.t.sites["S2"])} for e in events)

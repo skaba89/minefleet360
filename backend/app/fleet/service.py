@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.assignment.contracts import (
@@ -18,6 +18,7 @@ from app.billing.quotas import ensure_quota
 from app.core.errors import AppError
 from app.core.http import PageParams, check_version
 from app.core.logging import security_logger
+from app.fleet.gps_binding_models import FleetGpsDeviceBinding
 from app.fleet.models import Vehicle, VehicleCategory, VehicleCategoryLicense, VehicleStatusHistory
 from app.fleet.schemas import (
     StatusHistoryOut,
@@ -256,6 +257,39 @@ def create_vehicle(auth: Authorized, body: VehicleCreate) -> Vehicle:
     return vehicle
 
 
+def _move_tracker_binding(auth: Authorized, vehicle: Vehicle, former_site: uuid.UUID) -> None:
+    """Décision D3 (29-12) : le traceur est fixé sur l'engin, il le suit lors d'un changement de site.
+
+    Sans cela, le rattachement restait sur l'ancien site : le traceur était refusé (401) et, l'engin n'ayant
+    plus de position sur son site, aucune alerte de perte de signal ne s'ouvrait. Même transaction que le
+    changement de site, journalisée sur les deux sites ; le jeton du traceur reste valable."""
+    moved = auth.db.execute(
+        update(FleetGpsDeviceBinding)
+        .where(
+            FleetGpsDeviceBinding.tenant_id == auth.tenant_id,
+            FleetGpsDeviceBinding.vehicle_id == vehicle.vehicle_id,
+            FleetGpsDeviceBinding.revoked_at.is_(None),
+        )
+        .values(site_id=vehicle.site_id)
+        .returning(FleetGpsDeviceBinding.gps_device_binding_id)
+    ).scalar_one_or_none()
+    if moved is None:
+        return
+    for site in (former_site, vehicle.site_id):
+        record(
+            auth.db,
+            tenant_id=auth.tenant_id,
+            action="gps.tracker.site_move",
+            entity_type="gps",
+            entity_id=moved,
+            site_id=site,
+            actor_user_id=auth.user_id,
+            before={"site_id": str(former_site)},
+            after={"site_id": str(vehicle.site_id)},
+            changed_fields=("site_id",),
+        )
+
+
 def update_vehicle(
     auth: Authorized, vehicle_id: uuid.UUID, body: VehicleUpdate, expected_version: int
 ) -> Vehicle:
@@ -283,10 +317,13 @@ def update_vehicle(
         raise AppError("VALIDATION_ERROR", details=[{"field": "subcontractor_id", "type": "must_clear"}])
     _check_subcontractor_link(db, str(ownership), link, vehicle.subcontractor_id)
     before = _snapshot(vehicle, fields)
+    former_site = vehicle.site_id
     for name in fields:
         setattr(vehicle, name, getattr(body, name))
     vehicle.updated_by = auth.user_id
     db.flush()
+    if vehicle.site_id != former_site:
+        _move_tracker_binding(auth, vehicle, former_site)
     record(
         db,
         tenant_id=auth.tenant_id,
