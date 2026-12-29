@@ -49,7 +49,7 @@ from app.fleet.models import VehicleMeterReading
 from app.maintenance.models import WorkOrder
 from app.organization.contracts import is_demo_tenant, site_in_scope
 
-METHOD_VERSION = "predictive-readiness-v3"
+METHOD_VERSION = "predictive-readiness-v4"
 PERMISSION = "maintenance.reliability.read"
 EXCLUDED = ("REJECTED", "CANCELLED")
 WORKING_VALUE = "valeur de travail NON QUALIFIÉE"
@@ -93,6 +93,8 @@ class ReadinessParameters:
     min_labels_per_split: int = 10  # dans chacune des parties entraînement et validation
     split_share: Decimal = Decimal("0.7")  # part chronologique de la partie entraînement
     max_median_reading_gap_days: int = 7  # régularité des relevés d'horamètre
+    # Décision D6 (29-12) : un engin relevé régulièrement puis abandonné ne reste pas « régulier ».
+    max_last_reading_age_days: int = 14  # âge maximal du dernier relevé avant le cutoff
     min_regular_meter_share: Decimal = Decimal("0.8")  # part des engins actifs suivis régulièrement
 
     def __post_init__(self) -> None:
@@ -106,6 +108,7 @@ class ReadinessParameters:
             "min_vehicles_with_labels",
             "min_labels_per_split",
             "max_median_reading_gap_days",
+            "max_last_reading_age_days",
         ):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} doit être au moins 1")
@@ -250,10 +253,17 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
 
     active = [v for v in facts.vehicles if v.active]
     regular = 0
+    stale = 0
+    max_age = timedelta(days=params.max_last_reading_age_days)
     for vehicle in active:
-        gap = _median_gap_microseconds(readings[vehicle.vehicle_id])
-        if gap is not None and gap <= params.max_median_reading_gap_days * DAY_MICROSECONDS:
-            regular += 1
+        times = readings[vehicle.vehicle_id]
+        gap = _median_gap_microseconds(times)
+        if gap is None or gap > params.max_median_reading_gap_days * DAY_MICROSECONDS:
+            continue
+        if cutoff - max(times) > max_age:
+            stale += 1  # relevés réguliers autrefois, plus rien depuis : engin abandonné ou compteur oublié
+            continue
+        regular += 1
     regular_share = (Decimal(regular) / Decimal(len(active))).quantize(Decimal("0.001")) if active else None
     # Comparaison rationnelle exacte : le ratio arrondi affiché ne décide jamais de la réussite.
     numerator, denominator = params.min_regular_meter_share.as_integer_ratio()
@@ -323,7 +333,9 @@ def assess(facts: ReadinessFacts, params: ReadinessParameters | None = None) -> 
             "aucun engin actif dans la portée"
             if regular_share is None
             else f"{regular} engins réguliers sur {len(active)} actifs "
-            f"(écart médian ≤ {params.max_median_reading_gap_days} jours, seuils évalués avant arrondi)",
+            f"(écart médian ≤ {params.max_median_reading_gap_days} jours et dernier relevé de moins de "
+            f"{params.max_last_reading_age_days} jours ; {stale} écartés pour relevé trop ancien ; "
+            "seuils évalués avant arrondi)",
             missing_data=regular_share is None,
         ),
         Criterion(

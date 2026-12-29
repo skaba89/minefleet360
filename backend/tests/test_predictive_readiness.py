@@ -7,6 +7,7 @@ comme étiquette que les pannes correctives clôturées avec un diagnostic.
 import random
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -191,3 +192,35 @@ def test_wrong_permission_scope_is_refused(api: Api, w: World) -> None:  # noqa:
         with pytest.raises(AppError) as refused:
             predictive_readiness(Authorized(principal, scope, db, FrozenClock(NOW)))
     assert refused.value.code == "PERMISSION_DENIED"
+
+
+def test_regular_readings_then_abandoned_is_not_regular() -> None:
+    """Décision D6 (29-12) : relevé chaque semaine deux mois durant, puis rien depuis 30 jours → écarté."""
+    from app.maintenance.predictive_readiness import (
+        ReadinessFacts,
+        ReadinessParameters,
+        VehicleMeters,
+        assess,
+    )
+
+    cutoff = datetime(2026, 12, 29, tzinfo=UTC)
+    weekly_recent = tuple(cutoff - timedelta(days=7 * k + 1) for k in range(8))
+    weekly_abandoned = tuple(cutoff - timedelta(days=30 + 7 * k) for k in range(8))
+    facts = ReadinessFacts(
+        cutoff=cutoff,
+        vehicles=(
+            VehicleMeters(uuid.uuid4(), True, weekly_recent),
+            VehicleMeters(uuid.uuid4(), True, weekly_abandoned),
+        ),
+    )
+    result = assess(facts)
+    assert result.regular_meter_vehicles == 1
+    regularity = next(c for c in result.criteria if c.code == "METER_REGULARITY")
+    assert regularity.value == Decimal("0.500") and regularity.met is False
+    assert "1 écartés pour relevé trop ancien" in regularity.reason
+    # Limite exacte : dernier relevé à 14 jours pile = encore régulier ; paramètre refusé sous 1.
+    at_limit = tuple(cutoff - timedelta(days=14 + 7 * k) for k in range(8))
+    edge = assess(ReadinessFacts(cutoff=cutoff, vehicles=(VehicleMeters(uuid.uuid4(), True, at_limit),)))
+    assert edge.regular_meter_vehicles == 1
+    with pytest.raises(ValueError, match="max_last_reading_age_days"):
+        ReadinessParameters(max_last_reading_age_days=0)
