@@ -42,7 +42,7 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | technique : GO ; métier : PARTIEL | version `726a3461` / 0121 en service depuis le 29-12, 11 contrôles automatiques OK (§ 5 à § 7) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
+| Recette | technique : GO ; métier : PARTIEL | version `74dab9b1` / 0121 en service depuis le 29-12 au soir (règles D1–D6), 11 contrôles automatiques OK (§ 5 à § 8) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 incomplète |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
@@ -109,3 +109,22 @@ l'avertissement à l'écran. `ci`, `e2e-isolation` et `security-static` verts su
 Après : 0 réponse 5xx de l'API depuis le redémarrage. **Retour arrière** : `staging-release.sh rollback` remet `28ba741c` ;
 même schéma 0121.
 
+
+## 8. Exécution du 29-12-2026 (soir) : règles D1 à D6
+
+Accord du propriétaire : installer `main` une fois les décisions D1–D6 fusionnées (#1160 à #1165, voir
+[fiches](FICHES_DECISION_P14.md)). `ci`, `e2e-isolation` et `security-static` verts sur `74dab9b1` ; aucune migration
+depuis `726a3461` (0121).
+
+| Heure (UTC) | Étape | Résultat |
+|---|---|---|
+| 21:36–21:39 | Images signées, run 52619276828 | api `sha256:c3359185…`, web `sha256:8bf037ca…` |
+| 22:08 | `/opt/minefleet` placé sur `74dab9b1` ; `plan` | PLAN OK (signatures, SBOM, PostgreSQL non touché) |
+| 22:08–22:10 | `apply` (sans `sudo`) | RELEASE OK : sauvegarde, api et web remplacés, 0121, 11 contrôles avant et après |
+
+Après : 0 réponse 5xx de l'API, `/api/v1/health` 200. **Retour arrière** : `staging-release.sh rollback` remet
+`726a3461` ; même schéma 0121. D1 change la version de règle GPS (`gps-norm-2`) : aucune tâche de normalisation
+n'est planifiée sur la recette, la reprise depuis le début se fera au prochain passage manuel.
+
+Non vérifié à l'écran ce soir : D3 (traceur réel), D4-A (téléphone avec étape refusée), D2 (traceur réel) demandent du
+matériel de terrain ; ils sont prouvés par les tests de la CI. D2 reste à confirmer par le responsable HSE du pilote.
