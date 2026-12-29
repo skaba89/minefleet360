@@ -42,7 +42,7 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | technique : GO ; métier : PARTIEL | version `28ba741c` / 0121 en service depuis le 28-12, 11 contrôles automatiques OK (§ 5, § 6) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
+| Recette | technique : GO ; métier : PARTIEL | version `726a3461` / 0121 en service depuis le 29-12, 11 contrôles automatiques OK (§ 5 à § 7) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 incomplète |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
@@ -92,4 +92,20 @@ Après : 0 réponse 5xx de l'API depuis le redémarrage (journal lu à 08:52). L
 se lance sans `sudo`.
 
 **Retour arrière** : `staging-release.sh rollback` remet `309de20a` ; même schéma 0121.
+
+## 7. Exécution du 29-12-2026
+
+Accord du propriétaire : installer `main` (`726a3461` : #1155 et #1156, avertissement de portée E5) puis vérifier
+l'avertissement à l'écran. `ci`, `e2e-isolation` et `security-static` verts sur `726a3461` ; aucune migration depuis
+`28ba741c`.
+
+| Heure (UTC) | Étape | Résultat |
+|---|---|---|
+| 07:44–07:46 | Images signées, run 52475359665 | api `sha256:4aea2b66…`, web `sha256:20e5fbc9…` |
+| 07:56 | `/opt/minefleet` placé sur `726a3461` ; `plan` | PLAN OK |
+| 07:57–07:59 | `apply` (sans `sudo`) | RELEASE OK : sauvegarde hors site, api et web remplacés, PostgreSQL non touché, 0121, 11 contrôles avant et après |
+| 08:01 | Avertissement de portée à l'écran | 6/6 (preuve R1–R6, E5) |
+
+Après : 0 réponse 5xx de l'API depuis le redémarrage. **Retour arrière** : `staging-release.sh rollback` remet `28ba741c` ;
+même schéma 0121.
 
