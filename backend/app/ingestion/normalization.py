@@ -61,7 +61,8 @@ RunStatus = Literal["UP_TO_DATE", "PARTIAL", "LOCKED", "FAILED"]
 # Versions des règles de normalisation : toute modification d'une règle change la version, et le passage
 # suivant
 # repart du début (curseur remis à zéro) pour que toutes les lignes portent la même version.
-RULE_VERSIONS: dict[Flow, str] = {"GPS_POSITION": "gps-norm-1", "WEIGHING_TICKET": "weighing-norm-1"}
+# gps-norm-2 (29-12, décision D1) : le premier point retenu d'un engin doit être confirmé par le suivant.
+RULE_VERSIONS: dict[Flow, str] = {"GPS_POSITION": "gps-norm-2", "WEIGHING_TICKET": "weighing-norm-1"}
 
 # Valeurs de travail (non qualifiées sur des volumes réels, DATA_ENGINEERING_ARCHITECTURE.md §9).
 COMMIT_LAG = timedelta(minutes=2)
@@ -237,13 +238,15 @@ _GPS_UPSERT = text(
 )
 
 
-def gps_chain(points: Sequence[Any]) -> list[dict[str, Any]]:
+def gps_chain(points: Sequence[Any], *, first_confirmed: bool = False) -> list[dict[str, Any]]:
     """Normalise une chaîne de points d'un engin triés par (enregistrement, identifiant). Calcul pur.
 
     Le premier point de la chaîne sert de référence (ancre ou début de contexte) : son point précédent est
     inconnu ici. `arrived_out_of_order` : un point enregistré plus tard dans la chaîne a été reçu avant lui.
+    `first_confirmed` : le premier point est une ancre confirmée (retenue avec un précédent), jamais remise en
+    cause ; sinon un premier point démenti par deux points suivants cohérents est écarté (D1).
     """
-    qualities = classify(list(points))
+    qualities = classify(list(points), first_confirmed=first_confirmed)
     out: list[dict[str, Any]] = []
     later_min_received: datetime | None = None
     ooo = [False] * len(points)
@@ -307,15 +310,37 @@ def _gps_batch(
     for vehicle_id, items in by_vehicle.items():
         t0 = min(r.recorded_at for r in items)
         t_max = max(r.recorded_at for r in items)
+        # Ancre : dernier point retenu CONFIRMÉ (retenu avec un précédent) avant le lot (D1, gps-norm-2).
         anchor = db.execute(
             text(
                 "SELECT recorded_at, gps_position_id FROM gps_position_normalized WHERE tenant_id = :t"
-                " AND vehicle_id = :v AND quality = 'OK' AND recorded_at < :t0"
+                " AND vehicle_id = :v AND quality = 'OK' AND prev_retained_position_id IS NOT NULL"
+                " AND recorded_at < :t0"
                 " ORDER BY recorded_at DESC, gps_position_id DESC LIMIT 1"
             ),
             {"t": tenant_id, "v": vehicle_id, "t0": t0},
         ).one_or_none()
-        lower: Key = (anchor.recorded_at, anchor.gps_position_id) if anchor else (t0 - GPS_LATE_WINDOW, NIL)
+        # Sans ancre confirmée : premier point retenu de l'engin, jamais confirmé, encore révisable. La chaîne
+        # part de lui ; lui et les points normalisés qui le suivent sont réécrits (précédent dans la chaîne).
+        provisional = (
+            None
+            if anchor is not None
+            else db.execute(
+                text(
+                    "SELECT recorded_at, gps_position_id FROM gps_position_normalized WHERE tenant_id = :t"
+                    " AND vehicle_id = :v AND quality = 'OK' AND prev_retained_position_id IS NULL"
+                    " AND recorded_at < :t0"
+                    " ORDER BY recorded_at DESC, gps_position_id DESC LIMIT 1"
+                ),
+                {"t": tenant_id, "v": vehicle_id, "t0": t0},
+            ).one_or_none()
+        )
+        if anchor is not None:
+            lower: Key = (anchor.recorded_at, anchor.gps_position_id)
+        elif provisional is not None:
+            lower = (provisional.recorded_at, provisional.gps_position_id)
+        else:
+            lower = (t0 - GPS_LATE_WINDOW, NIL)
         # Chaîne : points de l'engin depuis l'ancre, reçus avant l'horizon, jusqu'au dernier point du lot
         # ou, au-delà, jusqu'au dernier point déjà normalisé (à réécrire s'il change). Les points
         # intermédiaires pas encore normalisés restent dans la chaîne comme contexte : sans eux, un point
@@ -338,12 +363,14 @@ def _gps_batch(
             {"t": tenant_id, "v": vehicle_id, "la": lower[0], "li": lower[1], "h": horizon, "tmax": t_max},
         ).all()
         normalized = {p.gps_position_id for p in points if p.normalized}
-        for item in gps_chain(points):
-            # L'ancre n'est pas réécrite (son précédent est hors chaîne) ; sans ancre, le contexte antérieur
-            # au premier point du lot sert seulement de référence.
+        for item in gps_chain(points, first_confirmed=anchor is not None):
+            # L'ancre n'est pas réécrite (son précédent est hors chaîne) ; sans ancre ni point provisoire, le
+            # contexte antérieur au premier point du lot sert seulement de référence. Depuis un point
+            # provisoire, le contexte déjà normalisé est réécrit : la chaîne part du premier point retenu.
             if anchor is not None and item["id"] == anchor.gps_position_id:
                 continue
-            if anchor is None and item["recorded"] < t0:
+            revisable = provisional is not None and item["id"] in normalized
+            if anchor is None and item["recorded"] < t0 and not revisable:
                 continue
             # Contexte postérieur au lot, pas encore normalisé : sera écrit dans son propre lot.
             if item["recorded"] > t_max and item["id"] not in normalized:

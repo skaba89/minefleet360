@@ -620,3 +620,43 @@ def test_migration_aller_retour(client: TestClient, w: World, monkeypatch: pytes
     assert _gps(tenant) == [] and _mark(tenant) is None
     run = normalize(tenant, "GPS_POSITION", now=_later())
     assert (run.status, run.rows_written) == ("UP_TO_DATE", 2)
+
+
+def test_gps_premier_point_aberrant_revise_par_les_suivants(client: TestClient, w: World) -> None:  # noqa: F811
+    """Décision D1 (gps-norm-2) : un premier point faux, normalisé seul, est écarté quand deux points
+    cohérents arrivent ensuite ; le premier point retenu devient le deuxième, le troisième s'y rattache."""
+    tenant, site, vehicle = _setup(client, w)
+    base = datetime.now(UTC) - timedelta(hours=1)
+    (wrong,) = _points(tenant, site, vehicle, [(base, base + timedelta(minutes=1), LAT + 0.07, 5.0)])
+    first = normalize(tenant, "GPS_POSITION", now=_later())
+    assert first.status == "UP_TO_DATE"
+    assert [(r.gps_position_id, r.quality, r.prev_retained_position_id) for r in _gps(tenant)] == [
+        (wrong, "OK", None)
+    ]
+    later = base + timedelta(minutes=2)
+    good, next_good = _points(
+        tenant,
+        site,
+        vehicle,
+        [
+            (base + timedelta(seconds=30), later, LAT, 5.0),
+            (base + timedelta(seconds=60), later, LAT + STEP, 5.0),
+        ],
+    )
+    second = normalize(tenant, "GPS_POSITION", now=_later())
+    assert second.status == "UP_TO_DATE"
+    rows = _gps(tenant)
+    assert [(r.gps_position_id, r.quality, r.prev_retained_position_id) for r in rows] == [
+        (wrong, "IMPLAUSIBLE_JUMP", None),
+        (good, "OK", None),
+        (next_good, "OK", good),
+    ]
+    assert {r.rule_version for r in rows} == {"gps-norm-2"}
+    # Une fois confirmé, le premier point retenu n'est plus remis en cause par un saut isolé.
+    (jump,) = _points(tenant, site, vehicle, [(base + timedelta(seconds=90), later, LAT + 0.07, 5.0)])
+    normalize(tenant, "GPS_POSITION", now=_later())
+    assert [(r.gps_position_id, r.quality) for r in _gps(tenant)][1:] == [
+        (good, "OK"),
+        (next_good, "OK"),
+        (jump, "IMPLAUSIBLE_JUMP"),
+    ]

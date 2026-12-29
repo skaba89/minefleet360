@@ -229,15 +229,42 @@ def _precise(p: Any, thresholds: TrackThresholds = WORKING_THRESHOLDS) -> bool:
     return p.accuracy_m is None or p.accuracy_m <= thresholds.max_accuracy_m
 
 
-def classify(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS) -> list[PointQuality]:
+def _jump(a: Any, b: Any, thresholds: TrackThresholds) -> bool:
+    """Vitesse implicite de a vers b (b strictement postérieur) au-delà du seuil."""
+    seconds = (b.recorded_at - a.recorded_at).total_seconds()
+    meters = haversine_m(a.latitude, a.longitude, b.latitude, b.longitude)
+    return meters / seconds * 3.6 > thresholds.max_speed_kmh
+
+
+def _confirms_newcomer(points: list[Any], i: int, first: Any, thresholds: TrackThresholds) -> bool:
+    """Décision D1 (29-12) : le point i, incompatible avec le premier point retenu, est-il confirmé par le
+    point précis suivant (compatible avec lui, pas avec le premier) ? Alors le premier est aberrant."""
+    newcomer = points[i]
+    for q in points[i + 1 :]:
+        if not _precise(q, thresholds) or q.recorded_at <= newcomer.recorded_at:
+            continue
+        return not _jump(newcomer, q, thresholds) and _jump(first, q, thresholds)
+    return False
+
+
+def classify(
+    points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS, *, first_confirmed: bool = False
+) -> list[PointQuality]:
     """Qualité de chaque point, dans l'ordre reçu ; la référence de cohérence est le dernier point retenu.
 
     Imprécis (> 100 m), même horodatage que le point retenu précédent (doublon, autre équipement par
     exemple), horodatage antérieur (hors ordre) ou vitesse implicite > 150 km/h : écarté, jamais corrigé.
+
+    Premier point retenu (décision D1, règle gps-norm-2) : il n'a pas de prédécesseur, donc aucun contrôle de
+    vitesse. Tant qu'aucun point compatible ne l'a confirmé, un point suivant incompatible qui est lui-même
+    confirmé par le point précis d'après le remplace : le premier est alors écarté comme saut invraisemblable.
+    `first_confirmed` : le premier point est une ancre déjà confirmée (normalisation incrémentale).
     """
     out: list[PointQuality] = []
     prev: Any | None = None
-    for p in points:
+    prev_index = -1
+    confirmed = first_confirmed
+    for i, p in enumerate(points):
         if not _precise(p, thresholds):
             out.append("IMPRECISE")
             continue
@@ -249,12 +276,17 @@ def classify(points: list[Any], thresholds: TrackThresholds = WORKING_THRESHOLDS
             if seconds < 0:
                 out.append("OUT_OF_ORDER")
                 continue
-            meters = haversine_m(prev.latitude, prev.longitude, p.latitude, p.longitude)
-            if meters / seconds * 3.6 > thresholds.max_speed_kmh:
-                out.append("IMPLAUSIBLE_JUMP")
+            if _jump(prev, p, thresholds):
+                if confirmed or not _confirms_newcomer(points, i, prev, thresholds):
+                    out.append("IMPLAUSIBLE_JUMP")
+                    continue
+                out[prev_index] = "IMPLAUSIBLE_JUMP"  # premier point jamais confirmé, démenti par deux points
+                out.append("OK")
+                prev, prev_index = p, i
                 continue
+            confirmed = True
         out.append("OK")
-        prev = p
+        prev, prev_index = p, i
     return out
 
 
