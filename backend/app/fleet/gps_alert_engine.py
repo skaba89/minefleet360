@@ -12,12 +12,18 @@ Règles (docs/GPS_ALERTS.md) :
   la mesure précédente de l'engin (pas d'alerte au premier point : l'état initial est inconnu). Une position
   imprécise (au-delà du seuil de l'historique de trajet) ne prouve aucune présence : elle n'ouvre pas d'alerte
   de zone et ne sert pas de mesure précédente ; la mesure précise suivante est comparée à la dernière précise.
+  **Saut impossible** (décision D2 du 29-12) : une position dont la vitesse implicite depuis la dernière
+  mesure plausible dépasse le seuil du trajet (150 km/h) n'ouvre aucune alerte de zone ; elle reste
+  stockée et apparaît comme « saut invraisemblable » dans le trajet. La mesure suivante est comparée à la
+  dernière mesure plausible, pas au saut : une vraie entrée en zone juste après un faux point reste signalée.
 Le contexte RLS est celui de l'appelant (passerelle authentifiée ou session du téléphone).
 """
 
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -25,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.fleet.gps_alert_models import GpsAlert, SiteGpsPolicy
 from app.fleet.gps_alert_notify import enqueue_alert_notifications
-from app.fleet.gps_history import MAX_ACCURACY_M
+from app.fleet.gps_history import MAX_ACCURACY_M, classify
 from app.fleet.gps_models import FleetGpsPosition
 
 _INSIDE = text(
@@ -33,6 +39,10 @@ _INSIDE = text(
     "WHERE tenant_id = :tenant AND site_id = :site AND active AND kind IN ('RESTRICTED', 'SITE_BOUNDARY') "
     "AND ST_Covers(area, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography)"
 )
+
+
+# Mesures précises relues pour situer la dernière mesure plausible (un faux point isolé est ainsi ignoré).
+_PLAUSIBILITY_WINDOW = 10
 
 
 def _zones(
@@ -175,8 +185,13 @@ def _zone_alerts(
 ) -> None:
     if not _active_zones(db, tenant_id, site_id):
         return
-    previous = db.execute(
-        select(FleetGpsPosition.latitude, FleetGpsPosition.longitude)
+    recent = db.execute(
+        select(
+            FleetGpsPosition.latitude,
+            FleetGpsPosition.longitude,
+            FleetGpsPosition.recorded_at,
+            FleetGpsPosition.accuracy_m,
+        )
         .where(
             FleetGpsPosition.tenant_id == tenant_id,
             FleetGpsPosition.vehicle_id == vehicle_id,
@@ -185,10 +200,22 @@ def _zone_alerts(
             or_(FleetGpsPosition.accuracy_m.is_(None), FleetGpsPosition.accuracy_m <= MAX_ACCURACY_M),
         )
         .order_by(FleetGpsPosition.recorded_at.desc())
-        .limit(1)
-    ).first()
-    if previous is None:
+        .limit(_PLAUSIBILITY_WINDOW)
+    ).all()
+    if not recent:
         return
+    # Même règle que le trajet (gps_history.classify) : dernières mesures précises, puis la position reçue.
+    chain: list[Any] = [
+        *reversed(recent),
+        SimpleNamespace(latitude=latitude, longitude=longitude, recorded_at=recorded_at, accuracy_m=None),
+    ]
+    qualities = classify(chain)
+    if qualities[-1] != "OK":
+        return  # saut impossible depuis la dernière mesure plausible : position suspecte, aucune alerte (D2)
+    plausible = [p for p, q in zip(chain[:-1], qualities[:-1], strict=True) if q == "OK"]
+    if not plausible:
+        return
+    previous = plausible[-1]
     before = _zones(db, tenant_id, site_id, previous.latitude, previous.longitude)
     now = _zones(db, tenant_id, site_id, latitude, longitude)
     events: list[tuple[str, uuid.UUID]] = [

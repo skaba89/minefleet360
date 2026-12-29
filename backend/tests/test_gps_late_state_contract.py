@@ -31,7 +31,7 @@ from app.core.tenancy import set_tenant_context
 from app.fleet.gps_signal_sweep import sweep_tenant_signal_loss
 from tests.conftest import API
 from tests.test_assignment import World, _vehicle, w  # noqa: F401
-from tests.test_gps_alerts import _alerts, _tracker
+from tests.test_gps_alerts import _alerts, _installed_since, _tracker
 
 ZONES = {
     "LIMITE": ("SITE_BOUNDARY", [(-12.10, 9.90), (-11.90, 9.90), (-11.90, 10.10), (-12.10, 10.10)]),
@@ -71,11 +71,12 @@ def test_point_tardif_plus_ancien_ne_touche_aucun_etat(client: TestClient, w: Wo
     vehicle = _vehicle(client, w)
     site = str(w.t.sites["S1"])
     _creer_zones(client, w, site)
-    send = _tracker(client, w, vehicle)
-    assert send(5, 10.05, -12.05, 15.0) == 204  # état initial hors zones
-    assert send(10, 10.00, -12.00, 15.0) == 204  # entrée en zone interdite
-    assert send(15, 10.05, -12.05, 15.0) == 204  # sortie : ENTRY historique fermé
-    assert send(12, 10.00, -12.00, 15.0) == 204  # retard : re-place dans la zone à t12
+    # Déplacements réalistes (D2 : un saut impossible n'ouvre aucune alerte de zone) : 7,8 km en 10 min.
+    send = _tracker(client, w, vehicle, start=datetime.now(UTC) - timedelta(hours=2))
+    assert send(0, 10.05, -12.05, 15.0) == 204  # état initial hors zones
+    assert send(600, 10.00, -12.00, 15.0) == 204  # entrée en zone interdite
+    assert send(1200, 10.05, -12.05, 15.0) == 204  # sortie : ENTRY historique fermé
+    assert send(900, 10.00, -12.00, 15.0) == 204  # retard : re-place dans la zone entre les deux
     alerts = _alerts(client, w.ops.headers)
     assert [a["kind"] for a in alerts] == ["RESTRICTED_ZONE_ENTRY"]
     assert alerts[0]["closed_at"] == alerts[0]["opened_at"]  # aucun état nouveau ni rouvert
@@ -102,7 +103,9 @@ def test_resynchronisation_transitions_au_temps_mesure(client: TestClient, w: Wo
     token = client.post(
         f"{API}/vehicles/{vehicle}/gps/tracker", headers=w.ops.headers, json={"device_id": device}
     ).json()["token"]
-    start = datetime.now(UTC)
+    # Déplacements réalistes (D2 : un saut impossible n'ouvre aucune alerte de zone).
+    start = datetime.now(UTC) - timedelta(hours=2)
+    _installed_since(w.t.tenant_id, device, start - timedelta(minutes=1))
 
     def envoi(seq: int, seconds: int, lat: float, lon: float) -> int:
         return client.post(
@@ -119,8 +122,8 @@ def test_resynchronisation_transitions_au_temps_mesure(client: TestClient, w: Wo
 
     assert envoi(1, 5, 10.05, -12.05) == 204  # dernier point avant le silence : hors zones
     # Silence du traceur, puis reprise : le lot du silence, dans l'ordre mesuré.
-    assert envoi(2, 50, 10.00, -12.00) == 204  # entrée en zone interdite (tardif)
-    assert envoi(3, 95, 10.30, -12.30) == 204  # sortie zone + sortie du site (tardif)
+    assert envoi(2, 600, 10.00, -12.00) == 204  # entrée en zone interdite (tardif)
+    assert envoi(3, 3000, 10.30, -12.30) == 204  # sortie zone + sortie du site (tardif)
     alerts = _alerts(client, w.ops.headers)
     assert [(a["kind"], a["geofence_name"]) for a in alerts] == [
         ("SITE_BOUNDARY_EXIT", "Zone LIMITE"),
@@ -128,8 +131,8 @@ def test_resynchronisation_transitions_au_temps_mesure(client: TestClient, w: Wo
     ]
     entree, sortie = alerts[1], alerts[0]
     assert entree["opened_at"] == entree["closed_at"]  # ouverte et fermée au temps mesuré
-    assert datetime.fromisoformat(entree["opened_at"].replace("Z", "+00:00")) == start + timedelta(seconds=50)
-    assert datetime.fromisoformat(sortie["opened_at"].replace("Z", "+00:00")) == start + timedelta(seconds=95)
+    opened = [datetime.fromisoformat(a["opened_at"].replace("Z", "+00:00")) for a in (entree, sortie)]
+    assert opened == [start + timedelta(seconds=600), start + timedelta(seconds=3000)]
 
 
 def test_signal_lost_ferme_a_la_reprise_mesuree(client: TestClient, w: World) -> None:  # noqa: F811
