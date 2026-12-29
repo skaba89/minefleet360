@@ -131,3 +131,24 @@ def test_issue_meter_below_last_approved_is_explained(client: TestClient, api: A
     antedated = _offline(client, ops_headers, str(uuid.uuid4()), {**body, "requested_at": earlier})
     assert (antedated.status_code, antedated.json()["code"]) == (409, "CONFLICT")
     assert "antérieure" in antedated.json()["message_fr"]
+
+
+def test_phone_clock_ahead_tolerance_matches_the_rest_of_the_app(client: TestClient, api: Api) -> None:
+    """Décision D5 (29-12) : 2 min d'avance acceptées (5 min de tolérance, comme ailleurs) ; au-delà, refus
+    qui désigne le champ, donc saisie hors ligne mise en quarantaine et non refusée définitivement."""
+    from tests.test_ingestion_field_replay import _issues
+
+    tenant, tank, ops_headers, vehicle_id, driver_id, meter_kind = _stocked_scenario(client, api)
+    ahead = _issue_body(tank, vehicle_id, driver_id, meter_kind)
+    ahead["requested_at"] = (datetime.now(UTC) + timedelta(minutes=2)).isoformat()
+    accepted = client.post(f"{API}/fuel/issues", headers=ops_headers, json=ahead)
+    assert accepted.status_code == 201, accepted.text
+
+    tenant, tank, ops_headers, vehicle_id, driver_id, meter_kind = _stocked_scenario(client, api)
+    too_far = _issue_body(tank, vehicle_id, driver_id, meter_kind)
+    too_far["requested_at"] = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+    refused = _offline(client, ops_headers, str(uuid.uuid4()), too_far)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == "VALIDATION_ERROR"
+    assert {"field": "requested_at", "type": "out_of_tolerance"} in refused.json()["details"]
+    assert _issues(tenant.tenant_id) == [("QUARANTINED", "EVENT_TIME_FUTURE")]  # type: ignore[attr-defined]

@@ -1,7 +1,7 @@
 """Opérations de stock carburant avec réservations sous verrou de cuve."""
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import case, func, or_, select
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.assignment.models import VehicleAssignment
 from app.audit.contracts import record
 from app.authz.dependencies import Authorized
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.http import PageParams
 from app.core.idempotency import IdempotencyClaim, complete
@@ -59,6 +60,15 @@ Pump = FuelPump
 PumpMeterReading = FuelPumpMeterReading
 ZERO = Decimal("0")
 THREE_DECIMALS = Decimal("0.001")
+
+
+def _not_ahead(at: datetime, now: datetime, field: str) -> None:
+    """Décision D5 (29-12) : même tolérance d'avance d'horloge que le reste de l'application (5 min).
+
+    Le champ est désigné pour que la saisie rejouée hors ligne parte en quarantaine (EVENT_TIME_FUTURE)
+    au lieu d'un refus définitif."""
+    if at > now + get_settings().clock_skew_tolerance:
+        raise AppError("VALIDATION_ERROR", details=[{"field": field, "type": "out_of_tolerance"}])
 
 
 def _audit(auth: Authorized, action: str, entity_id: uuid.UUID, site_id: uuid.UUID) -> None:
@@ -495,8 +505,7 @@ def record_pump_meter_reading(
     auth: Authorized, pump_id: uuid.UUID, body: PumpMeterReadingCreate
 ) -> PumpMeterReading:
     pump = _pump(auth, pump_id, lock=True)
-    if body.measured_at > auth.clock.now() + timedelta(seconds=5):
-        raise AppError("VALIDATION_ERROR")
+    _not_ahead(body.measured_at, auth.clock.now(), "measured_at")
 
     duplicate = auth.db.scalar(
         select(PumpMeterReading).where(
@@ -599,8 +608,7 @@ def update_threshold(auth: Authorized, tank_id: uuid.UUID, body: ThresholdUpdate
 
 def receive(auth: Authorized, tank_id: uuid.UUID, body: ReceiptCreate) -> Movement:
     tank = _tank(auth, tank_id, lock=True)
-    if body.occurred_at > auth.clock.now() + timedelta(seconds=5):
-        raise AppError("VALIDATION_ERROR")
+    _not_ahead(body.occurred_at, auth.clock.now(), "occurred_at")
     if _balance(auth.db, auth.tenant_id, tank.fuel_tank_id) + body.liters > tank.capacity_liters:
         raise AppError("CONFLICT")
     movement = Movement(
@@ -623,8 +631,7 @@ def receive(auth: Authorized, tank_id: uuid.UUID, body: ReceiptCreate) -> Moveme
 
 def record_stocktake(auth: Authorized, tank_id: uuid.UUID, body: StocktakeCreate) -> FuelStocktake:
     tank = _tank(auth, tank_id, lock=True)
-    if body.occurred_at > auth.clock.now() + timedelta(seconds=5):
-        raise AppError("VALIDATION_ERROR")
+    _not_ahead(body.occurred_at, auth.clock.now(), "occurred_at")
     if body.counted_liters > tank.capacity_liters:
         raise AppError("CONFLICT")
     reserved = _reserved(auth.db, auth.tenant_id, tank.fuel_tank_id)
@@ -851,7 +858,8 @@ def create_purchase(auth: Authorized, body: PurchaseCreate) -> dict[str, object]
     if supplier is None:
         raise AppError("NOT_FOUND")
     now = auth.clock.now()
-    if body.ordered_at > now + timedelta(seconds=5) or body.ordered_at < now - timedelta(days=90):
+    _not_ahead(body.ordered_at, now, "ordered_at")
+    if body.ordered_at < now - timedelta(days=90):
         raise AppError("VALIDATION_ERROR")
     purchase = PurchaseOrder(
         tenant_id=auth.tenant_id,
@@ -933,7 +941,8 @@ def receive_purchase(
     )
     if decision is None or decision.decision != "APPROVED":
         raise AppError("CONFLICT")
-    if body.occurred_at < purchase.ordered_at or body.occurred_at > auth.clock.now() + timedelta(seconds=5):
+    _not_ahead(body.occurred_at, auth.clock.now(), "occurred_at")
+    if body.occurred_at < purchase.ordered_at:
         raise AppError("VALIDATION_ERROR")
     received = _purchase_received(auth.db, auth.tenant_id, purchase.fuel_purchase_order_id)
     if body.liters > purchase.quantity_liters - received:
@@ -1217,7 +1226,8 @@ def create_issue(
 ) -> Issue:
     tank = _tank(auth, body.fuel_tank_id, lock=True)
     now = auth.clock.now()
-    if body.requested_at > now + timedelta(seconds=5) or body.requested_at < now - timedelta(hours=24):
+    _not_ahead(body.requested_at, now, "requested_at")
+    if body.requested_at < now - timedelta(hours=24):
         raise AppError("VALIDATION_ERROR")
     if body.fuel_pump_id is not None:
         pump = _pump(auth, body.fuel_pump_id)
