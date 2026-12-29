@@ -35,7 +35,7 @@ def _rich_facts(provenance_known: bool) -> ReadinessFacts:
         for i in range(60)
     )
     meters = tuple(
-        VehicleMeters(v, True, tuple(start + timedelta(days=7 * k) for k in range(100))) for v in vehicles
+        VehicleMeters(v, True, tuple(start + timedelta(days=7 * k) for k in range(105))) for v in vehicles
     )
     return ReadinessFacts(CUTOFF, failures, meters, provenance_known=provenance_known)
 
@@ -139,7 +139,7 @@ def test_temporal_split_counts_both_sides_chronologically() -> None:
 
 def test_meter_regularity_uses_median_gap_and_only_active_vehicles() -> None:
     regular, sparse, single, retired = (uuid.uuid4() for _ in range(4))
-    base = CUTOFF - timedelta(days=60)
+    base = CUTOFF - timedelta(days=30)  # dernier relevé récent (D6 : âge maximal de 14 jours)
     facts = ReadinessFacts(
         CUTOFF,
         (),
@@ -191,7 +191,7 @@ def test_history_depth_just_below_threshold_does_not_round_up_to_pass() -> None:
 
 def test_meter_gap_threshold_is_checked_before_rounding_the_median() -> None:
     v = uuid.uuid4()
-    start = CUTOFF - timedelta(days=30)
+    start = CUTOFF - timedelta(days=20)  # dernier relevé récent (D6)
     # Trois mesures : 7 j et 7 j + 1 µs. La vraie médiane excède 7 j de 0,5 µs.
     times = (start, start + timedelta(days=7), start + timedelta(days=14, microseconds=1))
     assert median_gap_days(times) == Decimal("7.00")
@@ -206,7 +206,7 @@ def test_meter_gap_threshold_is_checked_before_rounding_the_median() -> None:
 
 
 def test_regular_meter_share_does_not_round_up_to_pass() -> None:
-    start = CUTOFF - timedelta(days=30)
+    start = CUTOFF - timedelta(days=10)  # dernier relevé récent (D6)
     times = (start, start + timedelta(days=7))
     vehicles = tuple(VehicleMeters(uuid.UUID(int=i + 1), True, times if i < 399 else ()) for i in range(499))
     result = assess(ReadinessFacts(CUTOFF, (), vehicles))
