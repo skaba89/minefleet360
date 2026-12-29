@@ -284,6 +284,14 @@ def test_tracker_follows_vehicle_to_its_new_site(client: TestClient, w: World, a
     vehicle = _vehicle(client, w)
     device, headers = _provision(client, w, vehicle)
     start = datetime.now(UTC) - timedelta(minutes=10)  # le trajet ne se lit pas au-delà de maintenant
+    # Traceur posé avant les positions rejouées (une position antérieure à l'installation est refusée).
+    with new_session() as db:
+        set_tenant_context(db, w.t.tenant_id)
+        db.execute(
+            text("UPDATE fleet_gps_device_binding SET active_from = :at WHERE device_id = :d"),
+            {"at": start - timedelta(minutes=1), "d": device},
+        )
+        db.commit()
 
     def send(sequence: int) -> int:
         body = {
