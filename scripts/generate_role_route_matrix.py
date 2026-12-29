@@ -466,13 +466,31 @@ def parse_ui_routes() -> list[tuple[str, str]]:
     return routes
 
 
-def menu_visible(entry: dict[str, object], granted: set[str]) -> bool:
-    permissions = set(entry["permissions"])  # type: ignore[arg-type]
-    if not permissions:
-        return True
-    if entry["rule"] == "any":
-        return bool(granted & permissions)
-    return permissions <= granted
+def menu_scopes(
+    entry: dict[str, object], role: str, allowed: list[str], permissions: dict
+) -> list[str]:
+    """Portées d'attribution du rôle pour lesquelles le menu s'affiche (can() sans site, Layout.tsx)."""
+    wanted = set(entry["permissions"])  # type: ignore[arg-type]
+    if not wanted:
+        return list(allowed)
+    visible = []
+    for scope in allowed:
+        have = {p for p in wanted if scope in ((permissions[p].get("grants") or {}).get(role) or [])}
+        if (bool(have) if entry["rule"] == "any" else wanted <= have):
+            visible.append(scope)
+    return visible
+
+
+def menu_cell(entry: dict[str, object], role: str, allowed: list[str], permissions: dict) -> str:
+    visible = menu_scopes(entry, role, allowed, permissions)
+    if not visible:
+        return "—"
+    if set(visible) == set(allowed):
+        return "✓"
+    return "✓ " + " / ".join(SCOPE_LABEL[s] for s in visible)
+
+
+SCOPE_LABEL = {"TENANT": "société", "SITE": "site"}
 
 
 def render() -> str:
@@ -553,8 +571,15 @@ def render() -> str:
     for entry in entries:
         row = f"| [{entry['label']}]({entry['path']}) | {entry['domain']} |"
         for role in role_names:
-            row += f" {'✓' if menu_visible(entry, granted_by_role[role]) else '—'} |"
+            row += f" {menu_cell(entry, role, roles[role]['allowed_scopes'], permissions)} |"
         w(row)
+    w("")
+    w(
+        "« ✓ site » (ou « ✓ société ») : le menu ne s'affiche que si le rôle est attribué à cette portée. "
+        "Le menu suit `can()` sans site (`frontend/src/lib/permissions.ts`) : une attribution à une portée que la "
+        "permission n'accorde pas au rôle masque le menu (recette du 28-12, écart E3 : chef d'atelier attribué à la "
+        "société, `workforce.driver.read` accordé au site seulement)."
+    )
     w("")
     w(
         "Pages toujours accessibles à tout compte authentifié : Accueil (`/`), Mon compte · sécurité "
