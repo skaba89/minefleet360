@@ -34,43 +34,45 @@ Rôles optionnels : `AUDITOR`.
 | [Sociétés clientes](/plateforme/societes) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | [Nouvelle société](/plateforme/nouvelle-societe) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | [État des services](/plateforme/etat) | Plateforme | ✓ | — | — | — | — | — | — | — | — | — | — | — | — | — |
-| [Tour de contrôle](/tour-de-controle) | Flotte | — | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [Véhicules](/vehicules) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [Échéances documents](/vehicules/echeances) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [Flotte GPS](/flotte-gps) | GPS | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Tour de contrôle](/tour-de-controle) | Flotte | — | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ site | ✓ | ✓ | ✓ |
+| [Véhicules](/vehicules) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ site | ✓ site | ✓ | ✓ | ✓ |
+| [Échéances documents](/vehicules/echeances) | Flotte | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ site | ✓ site | ✓ | ✓ | ✓ |
+| [Flotte GPS](/flotte-gps) | GPS | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ site | ✓ site | ✓ | ✓ | ✓ |
 | [Zones GPS](/flotte-gps/zones) | GPS | — | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | — | ✓ |
 | [Alertes GPS](/flotte-gps/alertes) | GPS | — | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | — | ✓ |
 | [Mon partage GPS](/mon-suivi) | GPS | — | ✓ | — | ✓ | ✓ | — | ✓ | — | — | — | — | — | — | — |
-| [Conducteurs](/conducteurs) | RH terrain | — | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | — | ✓ | ✓ | — | ✓ |
-| [Affectations](/affectations) | RH terrain | — | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | — | ✓ | ✓ | — | ✓ |
+| [Conducteurs](/conducteurs) | RH terrain | — | — | ✓ | ✓ | ✓ | ✓ | — | ✓ site | — | — | ✓ site | ✓ | — | ✓ |
+| [Affectations](/affectations) | RH terrain | — | — | ✓ | ✓ | ✓ | ✓ | — | ✓ site | — | — | ✓ site | ✓ | — | ✓ |
 | [Missions](/missions) | Dispatch | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | — | ✓ | ✓ | ✓ |
-| [Atelier](/atelier) | Maintenance | — | — | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | — | — | ✓ | — | ✓ |
+| [Atelier](/atelier) | Maintenance | — | — | ✓ | ✓ | ✓ | — | — | ✓ | ✓ site | — | — | ✓ | — | ✓ |
 | [Fiabilité parc](/atelier/fiabilite) | Maintenance | — | — | ✓ | ✓ | — | — | — | ✓ | — | — | — | — | ✓ | ✓ |
-| [Maintenance (préventif)](/maintenance) | Maintenance | — | — | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | — | — | — | — | ✓ |
-| [Carburant](/carburant) | Carburant | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | — | ✓ | ✓ |
+| [Maintenance (préventif)](/maintenance) | Maintenance | — | — | ✓ | ✓ | ✓ | — | — | ✓ | ✓ site | — | — | — | — | ✓ |
+| [Carburant](/carburant) | Carburant | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ site | — | ✓ | ✓ |
 | [Équipements IoT](/iot) | Maintenance | — | ✓ | ✓ | ✓ | — | — | — | ✓ | ✓ | — | — | ✓ | — | ✓ |
 | [Pneus](/pneus) | Maintenance | — | — | ✓ | ✓ | — | — | — | ✓ | ✓ | ✓ | — | — | ✓ | ✓ |
 | [Pièces](/pieces) | Maintenance | — | ✓ | ✓ | ✓ | — | — | — | ✓ | — | ✓ | — | — | — | ✓ |
 | [Sécurité (HSE)](/hse) | HSE | — | — | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | — | ✓ | ✓ | — | ✓ |
 | [Inspections HSE](/hse/inspections) | HSE | — | — | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | — | ✓ | ✓ | — | ✓ |
-| [Checklists HSE](/hse/checklists) | HSE | — | — | — | — | — | — | — | — | — | — | — | ✓ | — | — |
+| [Checklists HSE](/hse/checklists) | HSE | — | — | — | — | — | — | — | — | — | — | — | ✓ société | — | — |
 | [Pesées](/pesees) | Dispatch | — | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Revue minière](/mine) | Dispatch | — | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | — | — | — | ✓ | ✓ | ✓ |
 | [Contrats & assurances](/juridique) | Juridique | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Coût complet](/couts) | Pilotage | — | — | ✓ | ✓ | — | — | — | ✓ | — | — | — | — | ✓ | ✓ |
-| [Cockpits](/cockpits) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
-| [Rapports](/rapports) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
-| [Copilote](/copilote) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
+| [Cockpits](/cockpits) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ site | ✓ | ✓ | ✓ |
+| [Rapports](/rapports) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ site | ✓ | ✓ | ✓ |
+| [Copilote](/copilote) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ site | ✓ | ✓ | ✓ |
 | [Pilotage IA](/pilotage-ia) | Pilotage | — | ✓ | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | [Indicateurs](/indicateurs) | Pilotage | — | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 | [Qualité des données](/qualite-donnees) | Pilotage | — | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✓ |
-| [Administration](/administration) | Administration | — | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ |
+| [Administration](/administration) | Administration | — | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | — | ✓ société | ✓ société | ✓ |
 | [Administration · Sites](/administration/sites) | Administration | — | ✓ | — | — | — | — | — | — | — | — | — | — | — | — |
 | [Administration · Lieux et matières](/administration/lieux-matieres) | Administration | — | ✓ | — | ✓ | — | — | — | — | — | — | — | — | — | — |
 | [Administration · Documents exigés](/administration/documents-exiges) | Administration | — | ✓ | — | — | — | — | — | — | — | — | — | — | — | — |
-| [Administration · Sous-traitants](/administration/sous-traitants) | Administration | — | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ |
-| [Administration · Utilisateurs et rôles](/administration/utilisateurs) | Administration | — | ✓ | — | — | — | ✓ | — | — | — | — | — | — | — | ✓ |
+| [Administration · Sous-traitants](/administration/sous-traitants) | Administration | — | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | — | ✓ société | ✓ société | ✓ |
+| [Administration · Utilisateurs et rôles](/administration/utilisateurs) | Administration | — | ✓ | — | — | — | ✓ société | — | — | — | — | — | — | — | ✓ |
 | [Administration · Journal d'audit](/administration/journal) | Administration | — | ✓ | — | — | — | — | — | — | — | — | — | — | — | ✓ |
+
+« ✓ site » (ou « ✓ société ») : le menu ne s'affiche que si le rôle est attribué à cette portée. Le menu suit `can()` sans site (`frontend/src/lib/permissions.ts`) : une attribution à une portée que la permission n'accorde pas au rôle masque le menu (recette du 28-12, écart E3 : chef d'atelier attribué à la société, `workforce.driver.read` accordé au site seulement).
 
 Pages toujours accessibles à tout compte authentifié : Accueil (`/`), Mon compte · sécurité (`/mon-compte/securite`), déconnexion. L'accueil s'adapte au rôle (vue plateforme, tableau de bord flotte ou liste des rôles du compte). Mes sessions (`/mon-compte/sessions`) exige `identity.session.revoke_own` (accordée aux 14 rôles).
 
