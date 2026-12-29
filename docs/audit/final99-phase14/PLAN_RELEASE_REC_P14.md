@@ -42,7 +42,7 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | technique : GO ; métier : PARTIEL | version `309de20a` / 0121 en service, 11 contrôles automatiques OK (§ 5) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
+| Recette | technique : GO ; métier : PARTIEL | version `28ba741c` / 0121 en service depuis le 28-12, 11 contrôles automatiques OK (§ 5, § 6) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 incomplète |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
@@ -73,3 +73,23 @@ impose de restaurer la sauvegarde ci-dessus.
 
 **À traiter** : la variante `--api-image` de la vérification de restauration est inutilisable sur cet hôte tant que des
 réseaux Docker inutilisés d'autres projets occupent les plages ; le fichier `smoke.env` périmé est à retirer.
+
+## 6. Exécution du 28-12-2026
+
+Accord du propriétaire : installer `main` sur la recette puis débloquer l'administrateur minier (écart E4). Candidate
+`28ba741c` (#1151), `ci`, `e2e-isolation` et `security-static` verts ; aucune migration depuis `309de20a` (0121).
+
+| Heure (UTC) | Étape | Résultat |
+|---|---|---|
+| 08:38–08:41 | Images signées, run 52258335349 | api `sha256:b8d8af41…`, web `sha256:d30fe1f6…` |
+| 08:41 | `/opt/minefleet` placé sur `28ba741c` ; `plan` | PLAN OK (signatures, SLSA, SBOM, 0121) |
+| 08:42–08:44 | `apply`, trois arrêts avant toute modification | accord `MF_STAGING_CHANGE_APPROVAL` puis `MINEFLEET_STAGING_URL` absents ; puis lancé sous `sudo` : sauvegarde locale faite, envoi hors site refusé (configuration rclone de root), **rien remplacé** |
+| 08:46–08:48 | `apply` sous le compte d'exploitation, compte de contrôle `smoke-dispatcher` | RELEASE OK : sauvegarde `minefleet-20261228T084720Z.dump.gpg` hors site, api et web remplacés, PostgreSQL non touché, 11 contrôles avant et après |
+| 08:48 | `reset-tenant-admin-mfa` (E4) | voir la preuve R1 |
+
+Après : 0 réponse 5xx de l'API depuis le redémarrage (journal lu à 08:52). La sauvegarde locale du lancement sous `sudo`
+(`minefleet-20261228T084542Z.dump`) est conservée et rendue au compte d'exploitation. **À retenir** : `staging-release.sh`
+se lance sans `sudo`.
+
+**Retour arrière** : `staging-release.sh rollback` remet `309de20a` ; même schéma 0121.
+
