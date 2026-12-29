@@ -8,6 +8,7 @@ import { AccessDenied, Badge, DataState, ErrorMessage, Pager } from "../componen
 import { ActionForm, Options, orNull } from "../components/forms";
 import { label } from "../lib/labels";
 import { can } from "../lib/permissions";
+import { screensHiddenAtScope } from "../lib/scopeScreens";
 import { formatDateTime, zonedInputToUtc } from "../lib/time";
 import { useSites } from "../site/SiteContext";
 import { PHONE_PATTERN } from "./DriversPage";
@@ -365,6 +366,7 @@ function ScopeFields({
   const roles = useRoles();
   const { sites } = useSites();
   const allowed = roles.data?.find((r) => r.role_code === roleCode)?.allowed_scopes ?? [];
+  const hidden = roleCode ? screensHiddenAtScope(roleCode, scope, allowed) : [];
   return (
     <>
       <label>
@@ -393,6 +395,12 @@ function ScopeFields({
               ))}
           </select>
         </label>
+      )}
+      {hidden.length > 0 && (
+        <p className="error" role="status" data-testid="scope-warning">
+          Attention : avec la portée « {SCOPES[scope] ?? scope} », ce rôle ne verra pas {hidden.join(", ")}. Ces écrans ne
+          s'ouvrent pour ce rôle qu'à l'autre portée.
+        </p>
       )}
     </>
   );
