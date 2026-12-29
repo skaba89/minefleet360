@@ -233,7 +233,7 @@ def _jump(a: Any, b: Any, thresholds: TrackThresholds) -> bool:
     """Vitesse implicite de a vers b (b strictement postérieur) au-delà du seuil."""
     seconds = (b.recorded_at - a.recorded_at).total_seconds()
     meters = haversine_m(a.latitude, a.longitude, b.latitude, b.longitude)
-    return meters / seconds * 3.6 > thresholds.max_speed_kmh
+    return bool(meters / seconds * 3.6 > thresholds.max_speed_kmh)
 
 
 def _confirms_newcomer(points: list[Any], i: int, first: Any, thresholds: TrackThresholds) -> bool:
