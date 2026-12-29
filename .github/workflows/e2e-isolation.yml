@@ -6,15 +6,55 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Passage nocturne et lancement manuel : utiles seulement en mode économie (sans effet sinon, voir scope).
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Mode économie (docs/ops/CI_MODE_ECONOMIE.md) : DÉSACTIVÉ tant que la variable de dépôt MF_CI_ECONOMY ne vaut
+  # pas « true ». Activé : suites lourdes sur les PR qui touchent du code, chaque nuit et à la demande ; plus après
+  # chaque fusion sur main ni sur les PR de documentation seule.
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      heavy: ${{ steps.decide.outputs.heavy }}
+    steps:
+      - id: decide
+        env:
+          ECONOMY: ${{ vars.MF_CI_ECONOMY }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          heavy=true
+          if [ "$ECONOMY" = "true" ]; then
+            case "$EVENT" in
+              schedule|workflow_dispatch) heavy=true ;;
+              pull_request)
+                files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
+                if printf '%s\n' "$files" | grep -qvE '^docs/|\.md$'; then heavy=true; else heavy=false; fi ;;
+              *) heavy=false ;;
+            esac
+          elif [ "$EVENT" = "schedule" ]; then
+            heavy=false
+          fi
+          echo "mode économie : ${ECONOMY:-non} ; événement : $EVENT ; suites lourdes : $heavy"
+          echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+
   # P14-02 : ce job unique atteignait 26 à 33 min pour un plafond de 35 (run 51072126086 interrompu en pleine galerie).
   # Deux parties indépendantes, chacune sur sa propre base éphémère ; le contrôle requis `tenant-isolation` les regroupe.
   tenant-suite:
     name: tenant-suite (${{ matrix.part }})
+    needs: scope
+    if: ${{ needs.scope.outputs.heavy == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -320,20 +360,27 @@ jobs:
 
   # Contrôle requis par la protection de main : échoue si une partie échoue, est annulée (délai dépassé) ou ignorée.
   tenant-isolation:
-    needs: tenant-suite
-    if: always()
+    needs: [scope, tenant-suite]
+    if: ${{ always() && (github.event_name != 'schedule' || vars.MF_CI_ECONOMY == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Exiger la réussite des deux parties
         env:
           RESULT: ${{ needs.tenant-suite.result }}
+          HEAVY: ${{ needs.scope.outputs.heavy }}
         run: |
           echo "tenant-suite : $RESULT"
+          if [ "$RESULT" = "skipped" ] && [ "$HEAVY" = "false" ]; then
+            echo "NOT_RUN : mode économie (MF_CI_ECONOMY), suites reportées au passage nocturne ; ce n'est pas un PASS."
+            exit 0
+          fi
           test "$RESULT" = "success"
 
   # Parcours par rôle sur le jeu DEMO (profil qa) : chaque écran affiche des données réellement chargées.
   demo-journeys:
+    needs: scope
+    if: ${{ needs.scope.outputs.heavy == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
