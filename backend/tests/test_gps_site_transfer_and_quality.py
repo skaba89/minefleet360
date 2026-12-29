@@ -283,7 +283,7 @@ def test_tracker_follows_vehicle_to_its_new_site(client: TestClient, w: World, a
     positions arrivent sur le nouveau site. Déplacement journalisé sur l'ancien et le nouveau site."""
     vehicle = _vehicle(client, w)
     device, headers = _provision(client, w, vehicle)
-    start = datetime.now(UTC)
+    start = datetime.now(UTC) - timedelta(minutes=10)  # le trajet ne se lit pas au-delà de maintenant
 
     def send(sequence: int) -> int:
         body = {
