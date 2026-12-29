@@ -56,6 +56,17 @@ export function pendingEventsOf(entries: readonly OutboxEntry[], missionId: stri
   );
 }
 
+/**
+ * Étapes de cette mission refusées par le serveur et encore gardées sur l'appareil (décision D4 du 29-12) : tant
+ * qu'il en reste, « Mission terminée » est bloquée, car une mission terminée n'accepte plus aucune étape et la
+ * rotation refusée ne pourrait plus jamais être ressaisie.
+ */
+export function rejectedEventsOf(entries: readonly OutboxEntry[], missionId: string): OutboxEntry[] {
+  return entries.filter(
+    (e) => e.endpoint === MISSION_EVENT_ENDPOINT && e.payload.mission_id === missionId && e.status === "rejected",
+  );
+}
+
 export async function queueMissionEvent(
   account: { tenantId: string; userId: string },
   mission: Pick<Mission, "mission_id" | "site_id" | "vehicle_assignment_id">,

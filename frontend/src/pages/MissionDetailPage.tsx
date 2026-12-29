@@ -21,7 +21,7 @@ import { useConnectivity } from "../lib/connectivity";
 import { accountOf, queueWeighingTicket } from "../lib/hseOfflineSync";
 import { submitWeighingTicket } from "../lib/offlineFieldSubmit";
 import { listForAccount, type OutboxEntry } from "../lib/offline-outbox";
-import { DEFERRABLE, pendingEventsOf, projectMission, queueMissionEvent, type ProgressEvent } from "../lib/offlineMissionEvents";
+import { DEFERRABLE, pendingEventsOf, projectMission, queueMissionEvent, rejectedEventsOf, type ProgressEvent } from "../lib/offlineMissionEvents";
 import { can } from "../lib/permissions";
 import { formatDateTime } from "../lib/time";
 import { useSites } from "../site/SiteContext";
@@ -90,6 +90,7 @@ export function MissionDetailPage() {
   }, [account.tenantId, account.userId]);
   useEffect(reloadOutbox, [reloadOutbox, queuedCount]);
   const waiting = pendingEventsOf(outbox, missionId);
+  const refused = rejectedEventsOf(outbox, missionId);
   // Étapes proposées à partir de l'état projeté (événements en attente sur l'appareil compris).
   const projected = m
     ? projectMission(
@@ -183,7 +184,8 @@ export function MissionDetailPage() {
                     key={step}
                     type="button"
                     className={step === "COMPLETED" ? undefined : "primary"}
-                    disabled={pending}
+                    disabled={pending || (step === "COMPLETED" && refused.length > 0)}
+                    title={step === "COMPLETED" && refused.length > 0 ? "Traitez d'abord les étapes refusées" : undefined}
                     onClick={() => void send(step).catch(() => undefined)}
                   >
                     {label(MISSION_EVENTS, step)}
@@ -207,6 +209,22 @@ export function MissionDetailPage() {
               </div>
             )}
             {error !== null && panel === null && <ErrorMessage error={error} />}
+            {canProgress && refused.length > 0 && (
+              <div className="error" role="alert" data-testid="mission-refused-steps">
+                <p>
+                  {refused.length} étape(s) de cette mission refusée(s) par le serveur. « Mission terminée » reste bloquée
+                  tant qu'elles ne sont pas traitées : une mission terminée n'accepte plus aucune étape. Relisez le motif,
+                  ressaisissez l'étape si elle est encore possible, puis retirez la saisie refusée de la liste ci-dessous.
+                </p>
+                <ul>
+                  {refused.map((e) => (
+                    <li key={e.operationId}>
+                      {label(MISSION_EVENTS, String(e.payload.event_type))} : {e.errorMessage ?? e.errorCode ?? "refusée"}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {waiting.length > 0 && (
               <p className="warn-text small" role="status">
                 {waiting.length} étape(s) saisie(s) sur l'appareil, en attente d'envoi
@@ -226,6 +244,7 @@ export function MissionDetailPage() {
                   reloadOutbox();
                   void queryClient.invalidateQueries({ queryKey: ["mission", missionId] });
                 }}
+                onRemoved={reloadOutbox}
               />
             )}
             {panel === "suspend" && (
