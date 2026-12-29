@@ -13,12 +13,17 @@ from tests.conftest import API, Api
 from tests.test_assignment import World, _vehicle, w  # noqa: F401
 
 
-def _tracker(client: TestClient, w: World, vehicle: str):  # type: ignore[no-untyped-def]  # noqa: F811
+def _tracker(  # type: ignore[no-untyped-def]
+    client: TestClient,
+    w: World,  # noqa: F811
+    vehicle: str,
+    start: datetime | None = None,
+):
     device = "fictif-" + uuid.uuid4().hex
     token = client.post(
         f"{API}/vehicles/{vehicle}/gps/tracker", headers=w.ops.headers, json={"device_id": device}
     ).json()["token"]
-    start = datetime.now(UTC)
+    start = start or datetime.now(UTC)
     state = {"seq": 0}
 
     def send(seconds: int, lat: float, lon: float, speed: float | None) -> int:
@@ -95,11 +100,13 @@ def test_zone_alerts_on_restricted_entry_and_site_boundary_exit(
             json={"site_id": site, "code": code, "name": f"Zone {code}", "kind": kind, "coordinates": ring},
         )
         assert made.status_code == 201, made.text
-    send = _tracker(client, w, vehicle)
-    assert send(5, 10.05, -12.05, 20.0) == 204  # premier point : état initial, aucune alerte
-    assert send(10, 10.00, -12.00, 15.0) == 204  # entrée en zone interdite
-    assert send(15, 10.05, -12.05, 15.0) == 204  # sortie de la zone interdite : pas d'alerte
-    assert send(20, 10.30, -12.30, 30.0) == 204  # sortie de la limite du site
+    # Déplacements réalistes (7,8 km en 10 min, 39 km en 40 min) : depuis la décision D2, un saut impossible
+    # (au-delà de 150 km/h) n'ouvre aucune alerte de zone.
+    send = _tracker(client, w, vehicle, start=datetime.now(UTC) - timedelta(hours=2))
+    assert send(0, 10.05, -12.05, 20.0) == 204  # premier point : état initial, aucune alerte
+    assert send(600, 10.00, -12.00, 15.0) == 204  # entrée en zone interdite
+    assert send(1200, 10.05, -12.05, 15.0) == 204  # sortie de la zone interdite : pas d'alerte
+    assert send(3600, 10.30, -12.30, 30.0) == 204  # sortie de la limite du site
     alerts = _alerts(client, w.ops.headers)
     assert [(a["kind"], a["geofence_name"]) for a in alerts] == [
         ("SITE_BOUNDARY_EXIT", "Zone LIMITE"),
@@ -165,3 +172,33 @@ def test_phone_positions_raise_overspeed_alerts(client: TestClient, w: World) ->
     assert sent.status_code == 204, sent.text
     (alert,) = _alerts(client, w.ops.headers)
     assert (alert["kind"], alert["peak_speed_kmh"], alert["vehicle_id"]) == ("OVERSPEED", 33.0, vehicle)
+
+
+def test_impossible_jump_opens_no_zone_alert_but_real_entry_after_it_does(
+    client: TestClient,
+    w: World,  # noqa: F811
+) -> None:
+    """Décision D2 (29-12) : un saut à plus de 150 km/h n'ouvre aucune alerte de zone ; la mesure suivante
+    est comparée à la dernière mesure plausible : une vraie entrée après un faux point reste signalée."""
+    vehicle = _vehicle(client, w)
+    site = str(w.t.sites["S1"])
+    zones = {
+        "LIMITE": ("SITE_BOUNDARY", [(-12.10, 9.90), (-11.90, 9.90), (-11.90, 10.10), (-12.10, 10.10)]),
+        "INTERDIT": ("RESTRICTED", [(-12.02, 9.98), (-11.98, 9.98), (-11.98, 10.02), (-12.02, 10.02)]),
+    }
+    for code, (kind, ring) in zones.items():
+        made = client.post(
+            f"{API}/geofences",
+            headers=w.ops.headers,
+            json={"site_id": site, "code": code, "name": f"Zone {code}", "kind": kind, "coordinates": ring},
+        )
+        assert made.status_code == 201, made.text
+    send = _tracker(client, w, vehicle, start=datetime.now(UTC) - timedelta(hours=2))
+    assert send(0, 10.05, -12.05, 20.0) == 204  # état initial : dans le site, hors zone interdite
+    assert send(10, 10.00, -12.00, 15.0) == 204  # 7,8 km en 10 s : saut impossible, aucune alerte
+    assert send(20, 10.30, -12.30, 15.0) == 204  # hors du site en 10 s de plus : toujours impossible
+    assert _alerts(client, w.ops.headers) == []
+    assert send(900, 10.00, -12.00, 15.0) == 204  # 15 min après le dernier point plausible : entrée réelle
+    alerts = _alerts(client, w.ops.headers)
+    assert [(a["kind"], a["geofence_name"]) for a in alerts] == [("RESTRICTED_ZONE_ENTRY", "Zone INTERDIT")]
+    assert alerts[0]["latitude"] == 10.0 and alerts[0]["closed_at"] == alerts[0]["opened_at"]

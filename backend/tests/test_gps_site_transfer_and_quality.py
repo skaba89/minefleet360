@@ -72,7 +72,8 @@ def test_imprecise_position_never_raises_zone_alert(client: TestClient, w: World
     vehicle = _vehicle(client, w)
     _zones(client, w)
     device, headers = _provision(client, w, vehicle)
-    start = datetime.now(UTC)
+    # Une mesure toutes les 5 min : déplacements réalistes (D2 : un saut impossible n'ouvre aucune alerte).
+    start = datetime.now(UTC) - timedelta(hours=1)
 
     def send(sequence: int, lat: float, lon: float, accuracy: float | None) -> None:
         body = {
@@ -81,7 +82,7 @@ def test_imprecise_position_never_raises_zone_alert(client: TestClient, w: World
             "latitude": lat,
             "longitude": lon,
             "accuracy_m": accuracy,
-            "recorded_at": (start + timedelta(seconds=5 * sequence)).isoformat(),
+            "recorded_at": (start + timedelta(minutes=5 * sequence)).isoformat(),
         }
         sent = client.post(f"{API}/gps/telemetry", headers=headers, json=body)
         assert sent.status_code == 204, sent.text
@@ -97,7 +98,7 @@ def test_imprecise_position_never_raises_zone_alert(client: TestClient, w: World
     send(6, 10.00, -12.00, 8.0)
     (alert,) = _alerts(client, w.ops.headers)
     assert alert["kind"] == "RESTRICTED_ZONE_ENTRY"
-    assert datetime.fromisoformat(alert["opened_at"]) == start + timedelta(seconds=30)
+    assert datetime.fromisoformat(alert["opened_at"]) == start + timedelta(minutes=30)
     # Les positions imprécises restent conservées telles que mesurées.
     with new_session() as db:
         set_tenant_context(db, w.t.tenant_id)
