@@ -22,7 +22,7 @@ from app.core.tenancy import set_tenant_context
 from tests.conftest import API, Api
 from tests.test_assignment import World, _vehicle, w  # noqa: F401
 from tests.test_gps_advanced import _insert
-from tests.test_gps_alerts import _alerts, _tracker
+from tests.test_gps_alerts import _alerts, _installed_since, _tracker
 from tests.test_gps_track_edges import SITE_TZ, _last_local_midnight, _sql
 
 BOUNDARY = [(-12.10, 9.90), (-11.90, 9.90), (-11.90, 10.10), (-12.10, 10.10)]
@@ -74,6 +74,7 @@ def test_imprecise_position_never_raises_zone_alert(client: TestClient, w: World
     device, headers = _provision(client, w, vehicle)
     # Une mesure toutes les 5 min : déplacements réalistes (D2 : un saut impossible n'ouvre aucune alerte).
     start = datetime.now(UTC) - timedelta(hours=1)
+    _installed_since(w.t.tenant_id, device, start - timedelta(minutes=1))
 
     def send(sequence: int, lat: float, lon: float, accuracy: float | None) -> None:
         body = {

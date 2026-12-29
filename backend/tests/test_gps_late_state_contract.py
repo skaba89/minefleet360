@@ -31,7 +31,7 @@ from app.core.tenancy import set_tenant_context
 from app.fleet.gps_signal_sweep import sweep_tenant_signal_loss
 from tests.conftest import API
 from tests.test_assignment import World, _vehicle, w  # noqa: F401
-from tests.test_gps_alerts import _alerts, _tracker
+from tests.test_gps_alerts import _alerts, _installed_since, _tracker
 
 ZONES = {
     "LIMITE": ("SITE_BOUNDARY", [(-12.10, 9.90), (-11.90, 9.90), (-11.90, 10.10), (-12.10, 10.10)]),
@@ -105,6 +105,7 @@ def test_resynchronisation_transitions_au_temps_mesure(client: TestClient, w: Wo
     ).json()["token"]
     # Déplacements réalistes (D2 : un saut impossible n'ouvre aucune alerte de zone).
     start = datetime.now(UTC) - timedelta(hours=2)
+    _installed_since(w.t.tenant_id, device, start - timedelta(minutes=1))
 
     def envoi(seq: int, seconds: int, lat: float, lon: float) -> int:
         return client.post(

@@ -8,9 +8,27 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
+from app.core.db import new_session
+from app.core.tenancy import set_tenant_context
 from tests.conftest import API, Api
 from tests.test_assignment import World, _vehicle, w  # noqa: F401
+
+
+def _installed_since(tenant_id: uuid.UUID, device: str, at: datetime) -> None:
+    """Traceur posé avant `at` : une position antérieure à l'installation est refusée (anti-rejeu), donc les
+    essais qui rejouent des positions passées antidatent l'installation du traceur fictif."""
+    with new_session() as db:
+        set_tenant_context(db, tenant_id)
+        db.execute(
+            text(
+                "UPDATE fleet_gps_device_binding SET active_from = :at"
+                " WHERE device_id = :d AND revoked_at IS NULL"
+            ),
+            {"at": at, "d": device},
+        )
+        db.commit()
 
 
 def _tracker(  # type: ignore[no-untyped-def]
@@ -23,6 +41,8 @@ def _tracker(  # type: ignore[no-untyped-def]
     token = client.post(
         f"{API}/vehicles/{vehicle}/gps/tracker", headers=w.ops.headers, json={"device_id": device}
     ).json()["token"]
+    if start is not None:
+        _installed_since(w.t.tenant_id, device, start - timedelta(minutes=1))
     start = start or datetime.now(UTC)
     state = {"seq": 0}
 
