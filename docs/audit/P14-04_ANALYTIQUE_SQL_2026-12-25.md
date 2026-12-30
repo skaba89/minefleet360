@@ -84,6 +84,11 @@ lignes après chargement. `bench_reads.py` appelle les SELECT réels de l'API, 4
 disponibilité, `EXPLAIN` ne montre que l'appel de la fonction : son plan interne demande `auto_explain`.
 Recréer la base vide ensuite.
 
+**Depuis le 30-12 : workflow manuel `bench-marts`** (`.github/workflows/bench-marts.yml`). Il rejoue ces deux
+commandes sur une base jetable d'un serveur de la CI, jamais sur l'hôte partagé, et conserve volumes, plans et
+p50/p95 dans l'artefact `bench-marts` (30 jours). Lancement : `gh workflow run bench-marts.yml --ref main`. Mesure
+synthétique à un seul client : elle ne vaut ni capacité ni engagement de service.
+
 **Lecture du schéma, sans mesure.** Le filtre de jour porte sur une expression qui dépend du fuseau du site, et
 `rotation` n'a aucun index sur `unloaded_at` (quatre index : clé primaire, rotation ouverte, séquence, identifiant
 par société). Piste à éprouver, **non proposée comme décision faute de preuve** : index partiel
