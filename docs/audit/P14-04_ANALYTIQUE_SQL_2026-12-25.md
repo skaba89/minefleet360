@@ -66,7 +66,7 @@ journal de l'export, autre société, chevauchement d'immobilisations (`test_dat
 - Changer le fuseau d'un site, ou le site d'un engin (maintenance, disponibilité), recalcule tout l'historique.
 - `last_source_at` des rotations est l'heure du déchargement, pas celle de son enregistrement.
 
-## 5. Mesures SQL : NOT_RUN
+## 5. Mesures SQL : protocole (mesure synthétique au § 6)
 
 Aucun plan, temps, p50 ou p95 n'a été relevé dans ce lot, et aucun volume synthétique n'a été chargé. Les seules
 durées disponibles restent celles, fictives et anciennes, de `DATA_ENGINEERING_ARCHITECTURE.md` §10.5 (trois
@@ -95,3 +95,50 @@ par société). Piste à éprouver, **non proposée comme décision faute de pre
 `rotation (tenant_id, unloaded_at) WHERE status = 'COMPLETED'`. Seul, il pourrait servir `last_source_at` et les
 écrans dispatch, qui filtrent sur l'instant ; les faits n'en profiteraient qu'avec une borne supplémentaire sur
 `unloaded_at` dans la requête.
+
+## 6. Mesure synthétique du 30-12-2026 (workflow `bench-marts`, run 52701203110)
+
+Commit `9119671b`, runner GitHub 4 vCPU et 15,7 Go, PostgreSQL/PostGIS 16 jetable, compte `mf_app`, RLS active,
+40 exécutions par cas, un seul client, en processus (sans HTTP). Volume `bench.sql` après chargement : rotations
+43 500, sorties de carburant 5 500, ordres de travail 1 500, engins 60 (deux sociétés fictives). **Ce n'est ni une
+capacité, ni un engagement de service** : un seul client, cache chaud, données fictives, machine différente du serveur.
+
+| Cas | p50 (ms) | p95 (ms) | max (ms) | lignes |
+|---|---|---|---|---|
+| production, 30 j | 43,2 | 44,1 | 45,6 | 90 |
+| production, 366 j | 172,0 | 175,0 | 181,9 | 1121 |
+| production, 30 j, un site | 26,0 | 26,7 | 26,8 | 30 |
+| production, dernière source | 57,9 | 59,1 | 59,3 | 1 |
+| fuel, 30 j | 8,2 | 8,5 | 8,9 | 411 |
+| fuel, 366 j | 36,3 | 36,8 | 55,4 | 4997 |
+| fuel, 30 j, un site | 3,7 | 4,5 | 5,8 | 131 |
+| fuel, 366 j, un engin | 2,4 | 2,8 | 3,8 | 100 |
+| fuel, dernière source | 4,7 | 4,7 | 6,6 | 1 |
+| maintenance, 30 j | 11,2 | 11,4 | 11,5 | 102 |
+| maintenance, 366 j | 47,7 | 53,0 | 59,4 | 1350 |
+| maintenance, 30 j, un site | 104,6 | 106,5 | 109,0 | 32 |
+| maintenance, 366 j, un engin | 8,6 | 8,9 | 9,1 | 27 |
+| maintenance, dernière source | 4,2 | 4,5 | 4,6 | 1 |
+| availability, 30 j | 9,6 | 9,9 | 10,5 | 1500 |
+| availability, 366 j | 105,3 | 107,2 | 113,3 | 18300 |
+| availability, 30 j, un site | 11,1 | 11,5 | 11,8 | 480 |
+| availability, 366 j, un engin | 96,7 | 99,2 | 113,3 | 366 |
+| availability, dernière source | 1,2 | 1,3 | 1,7 | 1 |
+| rotations, 30 j | 42,8 | 43,8 | 46,2 | 3200 |
+| rotations, 366 j | 109,8 | 110,7 | 114,6 | 39000 |
+| rotations, 30 j, un site | 27,6 | 28,7 | 44,6 | 1024 |
+| rotations, 366 j, un engin | 13,0 | 13,5 | 13,6 | 780 |
+| rotations, dernière source | 19,1 | 19,6 | 19,6 | 1 |
+| rotations, 366 j, page 100 | 122,6 | 124,5 | 125,4 | 39000 |
+| rotations, 366 j, export | 512,9 | 585,1 | 608,8 | 39000 |
+
+Lecture :
+- 25 cas sur 26 sous 180 ms au p95. L'export annuel des rotations (39 000 lignes) atteint 585 ms au p95.
+- Anomalies à instruire : la maintenance filtrée sur **un site** (106 ms) est dix fois plus lente que sur toute la
+  société (11 ms) ; la disponibilité d'**un engin** sur 366 jours (99 ms) coûte presque autant que la société entière
+  (107 ms). Les plans montrent des estimations de lignes très basses (1 à 7 lignes prévues pour 1 350 réelles) qui
+  conduisent à des boucles imbriquées : piste à éprouver, **aucun correctif proposé sans mesure ciblée**.
+- La dernière source des rotations (59 ms) reste compatible avec l'absence d'index sur `unloaded_at` (§ 5) ; l'index
+  partiel évoqué n'est toujours pas proposé comme décision.
+
+Plans complets et volumes : artefact `bench-marts` du run (30 jours).
