@@ -145,6 +145,16 @@ Plans complets et volumes : artefact `bench-marts` du run (30 jours).
 
 **Suite, maintenance par site** : cause trouvée dans le plan (auto-jointure du CTE `joined` sur son agrégat par
 devise, CTE matérialisé sur tout l'historique et relu 1 350 fois). Corrigée par la migration 0122 (vue en une
-passe, mêmes lignes, équivalence testée) ; nouvelle mesure `bench-marts` à relancer après fusion. Disponibilité
+passe, mêmes lignes, équivalence testée ; #1169). **Remesuré le 30-12** (run 52859176937, commit `805f2c8d`,
+même runner, même volume) :
+
+| Cas maintenance | p95 avant (0116) | p95 après (0122) | lignes |
+|---|---|---|---|
+| 30 j | 11,4 ms | 6,9 ms | 102 = 102 |
+| 366 j | 53,0 ms | 11,4 ms | 1 350 = 1 350 |
+| 30 j, un site | 106,5 ms | 6,1 ms | 32 = 32 |
+| 366 j, un engin | 8,9 ms | 4,8 ms | 27 = 27 |
+
+Les autres faits n'ont pas bougé (écarts de quelques pour cent, bruit du runner). Disponibilité
 d'un engin : la fonction calcule toute la flotte puis l'appel filtre l'engin ; correctif possible (paramètre
 engin) non entrepris, coût actuel linéaire.
