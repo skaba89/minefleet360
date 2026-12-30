@@ -142,3 +142,9 @@ Lecture :
   partiel évoqué n'est toujours pas proposé comme décision.
 
 Plans complets et volumes : artefact `bench-marts` du run (30 jours).
+
+**Suite, maintenance par site** : cause trouvée dans le plan (auto-jointure du CTE `joined` sur son agrégat par
+devise, CTE matérialisé sur tout l'historique et relu 1 350 fois). Corrigée par la migration 0122 (vue en une
+passe, mêmes lignes, équivalence testée) ; nouvelle mesure `bench-marts` à relancer après fusion. Disponibilité
+d'un engin : la fonction calcule toute la flotte puis l'appel filtre l'engin ; correctif possible (paramètre
+engin) non entrepris, coût actuel linéaire.

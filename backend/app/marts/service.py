@@ -1,7 +1,8 @@
 """API analytique des data marts (FINAL99 P11-11), en LECTURE SEULE (DATA_ENGINEERING_ARCHITECTURE.md §10.8).
 
-Aucun calcul n'est refait ici : les lignes sont lues dans les vues des migrations 0116 et 0121 (fait
-rotations, P12-12) par `read_mart_page`, qui s'exécutent sous la RLS de l'appelant (sa société seulement).
+Aucun calcul n'est refait ici : les lignes sont lues dans les vues des migrations 0116, 0121 (fait
+rotations, P12-12) et 0122 (maintenance en une passe) par `read_mart_page`, qui s'exécutent sous la RLS de
+l'appelant (sa société seulement).
 Les droits par site, que la base ne porte pas, sont appliqués ici : `site_id` hors périmètre → 404
 (indiscernable d'un site absent), sinon seules les lignes des sites couverts par la permission sont lues.
 Export CSV borné et journalisé, sans personne ni identifiant technique (codes de site, de lieu et de
@@ -139,6 +140,7 @@ FACTS: dict[str, FactSpec] = {
                 "Coût pièces absent si plusieurs devises le même jour, ou si aucune sortie n'est valorisée "
                 "(inconnu, pas zéro).",
             ),
+            "0122",  # 0116 réécrite en une passe (P14-04), mêmes lignes
         ),
         FactSpec(
             "availability",

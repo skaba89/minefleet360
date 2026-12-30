@@ -996,6 +996,12 @@ lus en 667 à 738 ms). Site et trajet sont ceux de la mission (pas d'historique 
 
 **Alembic** : `0121` révise `0120` (P12-11) ; une seule tête.
 
+**0122 (P14-04, 30-12-2026)** : `mart_vehicle_maintenance_day` réécrite en une passe, mêmes lignes et même
+règle `mart-maintenance-1`. La définition de 0116 joignait son CTE à son propre agrégat par devise : le CTE
+était matérialisé sur tout l'historique et relu par ligne (coût quadratique en OT clôturés ; 106 ms filtré sur
+un site contre 11 ms pour la société sur le jeu `bench-marts`). Équivalence testée contre le texte de 0116
+(`test_maintenance_single_pass_returns_the_rows_of_the_0116_definition`). `0122` révise `0121` ; une seule tête.
+
 ## 11. Saisies terrain rejouées dans le journal d'ingestion (P11-09)
 
 ### 11.0 Choix du flux
