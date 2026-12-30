@@ -407,8 +407,14 @@ def test_fuel_reconciles_with_the_fuel_dashboard(client: TestClient, api: Api) -
 # --- Disponibilité et maintenance --------------------------------------------------------------------------
 
 
-def _order_with_parts(client: TestClient, w: World, api: Api, vehicle: str) -> str:  # noqa: F811
-    """OT non bloquant avec une sortie de pièces valorisée (2 × 100 GNF), clôturé."""
+def _order_with_parts(
+    client: TestClient,
+    w: World,  # noqa: F811
+    api: Api,
+    vehicle: str,
+    currency: str = "GNF",
+) -> str:
+    """OT non bloquant avec une sortie de pièces valorisée (2 × 100 dans `currency`), clôturé."""
     chief = api.user(w.t, "WORKSHOP_CHIEF")
     mechanic = api.user(w.t, "MECHANIC", "SITE", "S1")
     keeper = api.user(w.t, "STOREKEEPER", "SITE", "S1")
@@ -436,7 +442,7 @@ def _order_with_parts(client: TestClient, w: World, api: Api, vehicle: str) -> s
             **stock,
             "quantity": "3.000",
             "unit_cost": "100.000000",
-            "currency": "GNF",
+            "currency": currency,
             "reference": f"R-{suffix}",
         },
     )
@@ -564,6 +570,100 @@ def test_availability_and_maintenance_reconcile_with_reliability(
     assert [r["parts_currency"] for r in maintenance if str(r["vehicle_id"]) == parts] == ["GNF"]
     assert _foreign_rows(w.t.tenant_id) == dict.fromkeys((*VIEWS, "availability"), 0)
     assert _foreign_rows(other.t.tenant_id) == dict.fromkeys((*VIEWS, "availability"), 0)
+
+
+# Texte EXACT de la vue de 0116 (avant la réécriture en une passe de 0122), comme référence d'équivalence.
+_MAINTENANCE_0116 = """
+WITH closed AS (
+  SELECT wo.tenant_id, wo.work_order_id, wo.vehicle_id, dv.site_id, wo.kind,
+         (wo.closed_at AT TIME ZONE dv.timezone)::date AS day,
+         extract(epoch FROM wo.closed_at - wo.reported_at) AS repair_s
+  FROM work_order wo
+  JOIN mart_dim_vehicle dv ON dv.tenant_id = wo.tenant_id AND dv.vehicle_id = wo.vehicle_id
+  WHERE wo.tenant_id = app.current_tenant_id() AND wo.closed_at IS NOT NULL
+    AND wo.status NOT IN ('REJECTED', 'CANCELLED')
+), labour AS (
+  SELECT l.work_order_id, sum(l.minutes) AS minutes
+  FROM work_order_labour l
+  WHERE l.tenant_id = app.current_tenant_id()
+  GROUP BY l.work_order_id
+), parts AS (
+  SELECT p.work_order_id, count(*) FILTER (WHERE p.total_cost IS NOT NULL) AS valued,
+         count(*) FILTER (WHERE p.total_cost IS NULL) AS unvalued,
+         sum(p.total_cost) AS known, array_agg(DISTINCT p.valuation_currency)
+           FILTER (WHERE p.valuation_currency IS NOT NULL) AS currencies
+  FROM spare_part_movement p
+  WHERE p.tenant_id = app.current_tenant_id() AND p.movement_type = 'ISSUE' AND p.work_order_id IS NOT NULL
+  GROUP BY p.work_order_id
+), joined AS (
+  SELECT c.*, COALESCE(lb.minutes, 0) AS labour_minutes, COALESCE(pt.valued, 0) AS valued,
+         COALESCE(pt.unvalued, 0) AS unvalued, COALESCE(pt.known, 0) AS known, pt.currencies
+  FROM closed c
+  LEFT JOIN labour lb ON lb.work_order_id = c.work_order_id
+  LEFT JOIN parts pt ON pt.work_order_id = c.work_order_id
+), currencies AS (
+  SELECT j.tenant_id, j.vehicle_id, j.day, count(DISTINCT cur) AS n, min(cur) AS currency
+  FROM joined j LEFT JOIN LATERAL unnest(j.currencies) cur ON true
+  GROUP BY j.tenant_id, j.vehicle_id, j.day
+)
+SELECT j.tenant_id, j.vehicle_id, j.site_id, j.day,
+       count(*) AS work_orders_closed,
+       count(*) FILTER (WHERE j.kind = 'CORRECTIVE') AS corrective_closed,
+       COALESCE(sum(j.repair_s) FILTER (WHERE j.kind = 'CORRECTIVE'), 0) AS corrective_repair_seconds,
+       sum(j.labour_minutes) AS labour_minutes,
+       sum(j.valued) AS parts_issues_valued,
+       sum(j.unvalued) AS parts_issues_unvalued,
+       CASE WHEN max(cy.n) <= 1 THEN sum(j.known) END AS parts_cost_known,
+       CASE WHEN max(cy.n) = 1 THEN max(cy.currency) END AS parts_currency,
+       'mart-maintenance-1'::text AS rule_version
+FROM joined j
+JOIN currencies cy ON cy.tenant_id = j.tenant_id AND cy.vehicle_id = j.vehicle_id AND cy.day = j.day
+GROUP BY j.tenant_id, j.vehicle_id, j.site_id, j.day
+"""
+
+
+def test_maintenance_single_pass_returns_the_rows_of_the_0116_definition(
+    client: TestClient,
+    w: World,  # noqa: F811
+    api: Api,
+) -> None:
+    """0122 réécrit la vue sans auto-jointure : pour des OT à deux devises, une devise et aucune sortie, les
+    lignes sont celles de la définition de 0116, colonne pour colonne."""
+    chief = api.user(w.t, "WORKSHOP_CHIEF")
+    mechanic = api.user(w.t, "MECHANIC", "SITE", "S1")
+    two, one, mixed = (_vehicle(client, w) for _ in range(3))
+    orders = [
+        _order_with_parts(client, w, api, two, "GNF"),
+        _order_with_parts(client, w, api, two, "EUR"),
+        _order_with_parts(client, w, api, one, "GNF"),
+        _order_with_parts(client, w, api, one, "GNF"),
+        _order_with_parts(client, w, api, mixed, "USD"),
+        _closed_order(client, w, mixed, chief, mechanic, immobilize=True, labour_minutes=45),
+    ]
+    for oid in orders:
+        _backdate(w, oid, 50, 50, 55)
+    _backdate(w, _closed_order(client, w, mixed, chief, mechanic, immobilize=False), 80, 81, 90)
+
+    order = " ORDER BY vehicle_id, day"
+    rows = _rows(w.t.tenant_id, "SELECT * FROM mart_vehicle_maintenance_day ORDER BY vehicle_id, day")
+    reference = _rows(w.t.tenant_id, "SELECT * FROM (" + _MAINTENANCE_0116 + ") ref" + order)  # noqa: S608
+    assert [dict(r) for r in rows] == [dict(r) for r in reference]
+    # Valeurs attendues, pour que l'égalité ne soit pas vide.
+    by_vehicle: defaultdict[str, list[Any]] = defaultdict(list)
+    for r in rows:
+        by_vehicle[str(r["vehicle_id"])].append(r)
+    assert [
+        (r["work_orders_closed"], r["parts_cost_known"], r["parts_currency"]) for r in by_vehicle[two]
+    ] == [
+        (2, None, None)  # deux devises le même jour : coût inconnu, pas additionné
+    ]
+    assert [
+        (r["work_orders_closed"], r["parts_cost_known"], r["parts_currency"]) for r in by_vehicle[one]
+    ] == [(2, Decimal(400), "GNF")]
+    assert [
+        (r["work_orders_closed"], r["labour_minutes"], r["parts_issues_valued"], r["parts_currency"])
+        for r in by_vehicle[mixed]
+    ] == [(2, 45, 1, "USD"), (1, 0, 0, None)]
 
 
 # --- Commande CLI ------------------------------------------------------------------------------------------
