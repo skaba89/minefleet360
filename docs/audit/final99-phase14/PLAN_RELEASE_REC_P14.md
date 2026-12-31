@@ -42,7 +42,7 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | technique : GO ; métier : PARTIEL | version `74dab9b1` / 0121 en service depuis le 29-12 au soir (règles D1–D6), 11 contrôles automatiques OK (§ 5 à § 8) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
+| Recette | technique : GO ; métier : PARTIEL | version `1ebd4834` / 0122 en service depuis le 31-12 (règles D1–D6, vue maintenance en une passe), 11 contrôles automatiques OK (§ 5 à § 9) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 incomplète |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
@@ -128,3 +128,19 @@ n'est planifiée sur la recette, la reprise depuis le début se fera au prochain
 
 Non vérifié à l'écran ce soir : D3 (traceur réel), D4-A (téléphone avec étape refusée), D2 (traceur réel) demandent du
 matériel de terrain ; ils sont prouvés par les tests de la CI. D2 reste à confirmer par le responsable HSE du pilote.
+
+## 9. Exécution du 31-12-2026 : migration 0122 (vue maintenance en une passe)
+
+Accord du propriétaire le 31-12. `main` = `1ebd4834` : #1169 (migration 0122, `CREATE OR REPLACE VIEW` de
+`mart_vehicle_maintenance_day`, mêmes colonnes et lignes, test d'équivalence contre 0116) et docs #1170 ; 9/9
+contrôles verts sur chaque PR.
+
+| Heure (UTC) | Étape | Résultat |
+|---|---|---|
+| 04:53–04:55 | Images signées, run 52904582840 | api `sha256:7bf76f69…`, web `sha256:93531b84…` |
+| 04:56 | `/opt/minefleet` placé sur `1ebd4834` ; `plan` | PLAN OK (signatures, SBOM, base en 0121, PostgreSQL non touché) |
+| 04:57–04:59 | `apply` (sans `sudo`) | RELEASE OK : sauvegarde fraîche, 0121 → 0122, api et web remplacés, 11 contrôles avant et après |
+
+Après : api sur `7bf76f69…`, 0 réponse 5xx, `/api/v1/health` 200, vue en place (définition en une passe).
+**Retour arrière** : `staging-release.sh rollback` remet l'application `74dab9b1` ; le schéma reste en 0122, que ce
+code lit à l'identique (mêmes colonnes). Aucune donnée touchée par la migration.
