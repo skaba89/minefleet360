@@ -5,8 +5,8 @@ réglage `mission_reopen_window`), pour faire ressaisir une étape refusée par 
 des types d'événement (`ck_me_type`, 0012) change : aucune table, aucune donnée modifiée ; le journal
 `mission_event` reste en ajout seul.
 
-Retour : la contrainte de 0012 est remise ; il échoue volontairement si un événement `REOPENED` a déjà été
-écrit (le journal est en ajout seul : on ne l'efface pas pour revenir en arrière).
+Retour : la liste de 0012 est remise en `NOT VALID` : les événements `REOPENED` déjà écrits restent (le journal
+est en ajout seul, on ne l'efface pas pour revenir en arrière), mais le code d'avant ne peut plus en écrire.
 
 Revision ID: 0124
 Revises: 0123
@@ -30,7 +30,7 @@ DOWNGRADE = r"""
 ALTER TABLE mission_event DROP CONSTRAINT ck_me_type;
 ALTER TABLE mission_event ADD CONSTRAINT ck_me_type CHECK (event_type IN (
   'CREATED','DEPARTED','ARRIVED_LOADING','LOADED','ARRIVED_UNLOADING','UNLOADED','COMPLETED','SUSPENDED',
-  'RESUMED','REASSIGNED','CANCELLED'));
+  'RESUMED','REASSIGNED','CANCELLED')) NOT VALID;
 """
 
 
