@@ -206,6 +206,7 @@ export const MISSION_EVENTS: Record<string, string> = {
   RESUMED: "Reprise",
   REASSIGNED: "Réaffectation",
   CANCELLED: "Annulation",
+  REOPENED: "Réouverture",
 };
 
 export const MISSION_REASONS: Record<string, string> = {

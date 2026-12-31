@@ -107,6 +107,8 @@ class Settings(BaseSettings):
     payload_alert_percent: int = Field(default=110, ge=100, le=200)  # RM-076, à valider (HSE)
     mission_max_rotations: int = Field(default=100, ge=1, le=1000)  # revue L2A-R-04
     rotation_min_cycle: timedelta = timedelta(minutes=5)  # en deçà : cycle suspect (indicateurs)
+    # D4-B (décision F3 du 31-12) : réouverture d'une mission terminée admise jusqu'à 72 h après sa fin.
+    mission_reopen_window: timedelta = timedelta(hours=72)
     indicators_max_period: timedelta = timedelta(days=92)
     # Compteurs (lot 2c, RM-101, RM-103) : valeurs de développement à valider avec l'atelier.
     meter_backdate_tolerance: timedelta = timedelta(days=7)

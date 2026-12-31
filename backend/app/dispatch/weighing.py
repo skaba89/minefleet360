@@ -23,10 +23,10 @@ from app.core.errors import AppError
 from app.core.http import PageParams
 from app.core.idempotency import IdempotencyClaim, complete
 from app.core.logging import security_logger
+from app.dispatch.completion import last_completion
 from app.dispatch.models import (
     Material,
     Mission,
-    MissionEvent,
     Rotation,
     SiteLocation,
     WeighingTicket,
@@ -617,14 +617,14 @@ def indicators(
             .group_by(Mission.site_id, Mission.material_id, Rotation.vehicle_id)
         )
     ).all()
+    done = last_completion()  # D4-B : dernière fin, missions terminées seulement (F1, F2)
     missions = db.execute(
         scoped(
             select(Mission.site_id, Mission.material_id, func.count(func.distinct(Mission.mission_id)))
-            .join(MissionEvent, MissionEvent.mission_id == Mission.mission_id)
+            .join(done, done.c.mission_id == Mission.mission_id)
             .where(
-                MissionEvent.event_type == "COMPLETED",
-                MissionEvent.occurred_at >= start,
-                MissionEvent.occurred_at < end,
+                done.c.completed_at >= start,
+                done.c.completed_at < end,
             )
             .group_by(Mission.site_id, Mission.material_id)
         )

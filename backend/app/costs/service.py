@@ -42,8 +42,9 @@ from sqlalchemy import and_, exists, func, select
 from app.authz.dependencies import Authorized
 from app.authz.principal import evaluate
 from app.costs.models import LabourRate
+from app.dispatch.completion import last_completion
 from app.dispatch.contracts import measured_loads, rotations_without_valid_weighing
-from app.dispatch.models import Mission, MissionEvent
+from app.dispatch.models import Mission
 from app.fleet.contracts import metered_progress
 from app.fleet.models import Vehicle, VehicleMeterReading
 from app.fuel.models import FuelIssue, FuelIssueDecision, FuelPurchaseOrder, FuelPurchaseReceipt
@@ -382,15 +383,15 @@ def vehicle_costs(
     )
     loads = measured_loads(db, tonnage_ids, start, end)
     unmeasured = rotations_without_valid_weighing(db, tonnage_ids, start, end)
+    done = last_completion()  # D4-B : dernière fin, missions terminées seulement (F1, F2)
     missions = dict(
         db.execute(
             select(Mission.vehicle_id, func.count(func.distinct(Mission.mission_id)))
-            .join(MissionEvent, MissionEvent.mission_id == Mission.mission_id)
+            .join(done, done.c.mission_id == Mission.mission_id)
             .where(
                 Mission.vehicle_id.in_(ids),
-                MissionEvent.event_type == "COMPLETED",
-                MissionEvent.occurred_at >= start,
-                MissionEvent.occurred_at < end,
+                done.c.completed_at >= start,
+                done.c.completed_at < end,
             )
             .group_by(Mission.vehicle_id)
         ).all()

@@ -30,6 +30,7 @@ from sqlalchemy import and_, exists, func, select
 
 from app.authz.dependencies import Authorized
 from app.costs.service import CENT, SEVERITY, site_totals, vehicle_costs
+from app.dispatch.completion import last_completion
 from app.dispatch.models import Mission, MissionEvent, Rotation, WeighingTicket, WeighingTicketDecision
 from app.finance.models import ContractTariff
 from app.fleet.models import VehicleMeterReading
@@ -205,10 +206,11 @@ def _mixed_basis(
         .join(WeighingTicket, WeighingTicket.mission_id == Mission.mission_id)
         .where(Mission.mission_id.in_(mission_ids), ~_decided("VOIDED"))
     ).all()
+    done = last_completion()  # D4-B : dernière fin, missions terminées seulement (F1, F2)
     finished = auth.db.execute(
-        select(Mission.mission_id, Mission.contract_id, func.min(MissionEvent.occurred_at))
-        .join(MissionEvent, MissionEvent.mission_id == Mission.mission_id)
-        .where(Mission.mission_id.in_(mission_ids), MissionEvent.event_type == "COMPLETED")
+        select(Mission.mission_id, Mission.contract_id, func.max(done.c.completed_at))
+        .join(done, done.c.mission_id == Mission.mission_id)
+        .where(Mission.mission_id.in_(mission_ids))
         .group_by(Mission.mission_id, Mission.contract_id)
     ).all()
     bases: dict[uuid.UUID, set[str]] = defaultdict(set)
@@ -240,20 +242,20 @@ def contract_revenues(
             *scope, WeighingTicket.weighed_at >= start, WeighingTicket.weighed_at < end, ~_decided("VOIDED")
         )
     ).all()
+    done = last_completion()  # D4-B : dernière fin, missions terminées seulement (F1, F2)
     completed = db.execute(
         select(
             Mission.contract_id,
             Mission.site_id,
-            func.min(MissionEvent.occurred_at),
+            func.max(done.c.completed_at),
             Mission.mission_id,
             Mission.vehicle_id,
         )
-        .join(MissionEvent, MissionEvent.mission_id == Mission.mission_id)
+        .join(done, done.c.mission_id == Mission.mission_id)
         .where(
             *scope,
-            MissionEvent.event_type == "COMPLETED",
-            MissionEvent.occurred_at >= start,
-            MissionEvent.occurred_at < end,
+            done.c.completed_at >= start,
+            done.c.completed_at < end,
         )
         .group_by(Mission.mission_id, Mission.contract_id, Mission.site_id, Mission.vehicle_id)
     ).all()
@@ -353,14 +355,14 @@ def contract_revenues(
 def _uncontracted(
     auth: Authorized, start: datetime, end: datetime, sites: frozenset[uuid.UUID] | None
 ) -> dict[uuid.UUID, int]:
+    done = last_completion()  # D4-B : dernière fin, missions terminées seulement (F1, F2)
     stmt = (
         select(Mission.site_id, func.count(func.distinct(Mission.mission_id)))
-        .join(MissionEvent, MissionEvent.mission_id == Mission.mission_id)
+        .join(done, done.c.mission_id == Mission.mission_id)
         .where(
             Mission.contract_id.is_(None),
-            MissionEvent.event_type == "COMPLETED",
-            MissionEvent.occurred_at >= start,
-            MissionEvent.occurred_at < end,
+            done.c.completed_at >= start,
+            done.c.completed_at < end,
         )
         .group_by(Mission.site_id)
     )
