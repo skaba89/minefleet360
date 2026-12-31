@@ -42,7 +42,7 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | technique : GO ; métier : PARTIEL | version `10eeb33b` / 0123 en service depuis le 31-12 06h01 (règles D1–D6, lectures analytiques accélérées 0122–0123), 11 contrôles automatiques OK (§ 5 à § 10) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
+| Recette | technique : GO ; métier : PARTIEL | version `8d76d78e` / 0124 en service depuis le 31-12 08h32 (règles D1–D6, D4-B réouverture, lectures analytiques 0122–0123), 11 contrôles automatiques OK (§ 5 à § 11) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 incomplète |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
@@ -160,3 +160,20 @@ contrôles verts sur la PR.
 Après : api sur `2d9dfea4…`, 0 réponse 5xx, `/api/v1/health` 200, les deux formes de la fonction présentes.
 **Retour arrière** : `staging-release.sh rollback` remet l'application `1ebd4834`, qui appelle la forme à deux
 paramètres ; le schéma reste en 0123. Aucune donnée touchée.
+
+## 11. Exécution du 31-12-2026 (matin) : D4-B, migration 0124 ; démo mise à jour
+
+Accord du propriétaire le 31-12 (« oui installe sur la recette puis la démo »). `main` = `8d76d78e` : #1176
+(réouverture d'une mission terminée, règles F1–F3, migration 0124 qui élargit `ck_me_type`) ; 13 contrôles verts.
+
+| Heure (UTC) | Étape | Résultat |
+|---|---|---|
+| 08:27–08:29 | Images signées, run 52931337914 | api `sha256:b9bced6b…`, web `sha256:13b19e5e…` |
+| 08:30 | Recette : `/opt/minefleet` sur `8d76d78e` ; `plan` | PLAN OK (base en 0123, PostgreSQL non touché) |
+| 08:30–08:32 | Recette : `apply` (sans `sudo`) | RELEASE OK : sauvegarde fraîche, 0123 → 0124, 11 contrôles avant et après |
+| 08:33–08:35 | Démo : sauvegarde (144 tables), migration seule, API et web remplacés | 0124, `demo verify` 41/41, IA de la démo toujours branchée ; données et comptes de 07h07 conservés |
+
+Après : 0 réponse 5xx sur les deux, `/api/v1/health` 200, contrainte `ck_me_type` avec `REOPENED`. **Retour arrière**
+recette : `staging-release.sh rollback` remet l'application `10eeb33b` ; schéma laissé en 0124. Démo : sauvegarde
+`~/minefleet-demo/sauvegarde-20261231-avant-8d76d78e`. Réouverture non essayée à l'écran ni avec un téléphone réel.
+
