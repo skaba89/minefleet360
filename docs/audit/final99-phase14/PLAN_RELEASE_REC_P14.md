@@ -42,7 +42,7 @@ remplacement. Aucune durée n'est garantie.
 | Environnement | Verdict | Motif |
 |---|---|---|
 | Développement (`main`) | GO si 9/9 sur la tête | contrôles requis |
-| Recette | technique : GO ; métier : PARTIEL | version `1ebd4834` / 0122 en service depuis le 31-12 (règles D1–D6, vue maintenance en une passe), 11 contrôles automatiques OK (§ 5 à § 9) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
+| Recette | technique : GO ; métier : PARTIEL | version `10eeb33b` / 0123 en service depuis le 31-12 06h01 (règles D1–D6, lectures analytiques accélérées 0122–0123), 11 contrôles automatiques OK (§ 5 à § 10) ; [R1–R6](../preuves/staging/RECETTE_R1R6_2026-12-26.md) : R3, R5 et R6 PASS, le reste partiel |
 | Pilote fermé | préparation seulement (GO conditionnel) | essais physiques, avis juridique, recette R1–R6 incomplète |
 | Commercial | **NO-GO** | audit externe, second hôte, tarifs, contrat et SLA absents |
 
@@ -144,3 +144,19 @@ contrôles verts sur chaque PR.
 Après : api sur `7bf76f69…`, 0 réponse 5xx, `/api/v1/health` 200, vue en place (définition en une passe).
 **Retour arrière** : `staging-release.sh rollback` remet l'application `74dab9b1` ; le schéma reste en 0122, que ce
 code lit à l'identique (mêmes colonnes). Aucune donnée touchée par la migration.
+
+## 10. Exécution du 31-12-2026 (matin) : migration 0123 (disponibilité filtrée par engin)
+
+Accord du propriétaire le 31-12 (« oui installe maintenant »). `main` = `10eeb33b` : #1172 (migration 0123, forme
+`(date, date, uuid)` de `app.mart_vehicle_availability_day`, la forme `(date, date)` conservée et déléguée) ;
+contrôles verts sur la PR.
+
+| Heure (UTC) | Étape | Résultat |
+|---|---|---|
+| 05:58–05:59 | Images signées, run 52912164440 | api `sha256:2d9dfea4…`, web `sha256:83f9b09e…` |
+| 05:59 | `/opt/minefleet` placé sur `10eeb33b` ; `plan` | PLAN OK (signatures, SBOM, base en 0122, PostgreSQL non touché) |
+| 05:59–06:01 | `apply` (sans `sudo`) | RELEASE OK : sauvegarde fraîche, 0122 → 0123, api et web remplacés, 11 contrôles avant et après |
+
+Après : api sur `2d9dfea4…`, 0 réponse 5xx, `/api/v1/health` 200, les deux formes de la fonction présentes.
+**Retour arrière** : `staging-release.sh rollback` remet l'application `1ebd4834`, qui appelle la forme à deux
+paramètres ; le schéma reste en 0123. Aucune donnée touchée.
