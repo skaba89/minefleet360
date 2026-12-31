@@ -175,5 +175,20 @@ Accord du propriétaire le 31-12 (« oui installe sur la recette puis la démo �
 
 Après : 0 réponse 5xx sur les deux, `/api/v1/health` 200, contrainte `ck_me_type` avec `REOPENED`. **Retour arrière**
 recette : `staging-release.sh rollback` remet l'application `10eeb33b` ; schéma laissé en 0124. Démo : sauvegarde
-`~/minefleet-demo/sauvegarde-20261231-avant-8d76d78e`. Réouverture non essayée à l'écran ni avec un téléphone réel.
+`~/minefleet-demo/sauvegarde-20261231-avant-8d76d78e`.
+
+**Essai D4-B sur la démo (31-12, 09:16 UTC, accord du propriétaire)**, par l'API avec un compte régulateur fictif
+(`demo-bauxite`, mot de passe jamais affiché) :
+
+| Étape | Résultat |
+|---|---|
+| Mission DEMO-CAM-003 (engin pris par une autre mission en cours) | réouverture refusée en 409, mission restée terminée |
+| Mission DEMO-CAM-005, terminée le 30-12 08:43, réouverture sans motif | 422 `STATUS_REASON_REQUIRED` |
+| Réouverture, motif « Erreur de saisie » | 200, mission en `EN_ROUTE_EMPTY` ; fin retenue (F1) : aucune |
+| Nouvelle fin | 200, `COMPLETED` ; fin retenue (F2) : 31-12 09:16, la nouvelle |
+| Journal d'audit | `mission.reopened` (motif ENTRY_ERROR, COMPLETED → EN_ROUTE_EMPTY) puis `mission.completed` |
+
+0 réponse 5xx. Effet laissé sur la démo : DEMO-CAM-005 terminée de nouveau, fin au 31-12 09:16, réouverture dans sa
+chronologie. Non fait : essai à l'écran et avec un téléphone réel ; le code exact du refus de DEMO-CAM-003 n'a pas été
+affiché (409, engin occupé d'après la liste des missions en cours).
 
