@@ -157,4 +157,8 @@ même runner, même volume) :
 
 Les autres faits n'ont pas bougé (écarts de quelques pour cent, bruit du runner). Disponibilité
 d'un engin : la fonction calculait toute la flotte puis l'appel filtrait l'engin ; corrigé par la migration 0123
-(filtre engin dans la fonction, mêmes lignes, équivalence testée par engin), mesure à relancer après fusion.
+(filtre engin dans la fonction, mêmes lignes, équivalence testée par engin ; #1172). **Remesuré le 31-12**
+(run 52910910847, commit `10eeb33b`) : disponibilité d'un engin sur 366 jours **101,6 → 11,4 ms** au p95, 366 = 366
+lignes. Ce passage du runner était plus lent dans l'ensemble : les faits NON modifiés (production, rotations)
+prennent 11 à 17 % de plus, la flotte entière sur 366 jours aussi (111 → 129 ms) ; l'écart est attribué au
+runner, pas au correctif, sans preuve plus forte qu'une comparaison sur deux passages.
