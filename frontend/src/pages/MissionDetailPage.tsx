@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { ApiError, call, read, type Schemas } from "../api/client";
@@ -22,6 +22,7 @@ import { accountOf, queueWeighingTicket } from "../lib/hseOfflineSync";
 import { submitWeighingTicket } from "../lib/offlineFieldSubmit";
 import { listForAccount, type OutboxEntry } from "../lib/offline-outbox";
 import { DEFERRABLE, pendingEventsOf, projectMission, queueMissionEvent, rejectedEventsOf, type ProgressEvent } from "../lib/offlineMissionEvents";
+import { canStillReopen } from "../lib/missionReopen";
 import { can } from "../lib/permissions";
 import { formatDateTime } from "../lib/time";
 import { useSites } from "../site/SiteContext";
@@ -52,7 +53,7 @@ function nextSteps(m: { status: string; rotations_completed: number }): EventTyp
   }
 }
 
-type Panel = "suspend" | "cancel" | "reassign" | null;
+type Panel = "suspend" | "cancel" | "reassign" | "reopen" | null;
 
 export function MissionDetailPage() {
   const { missionId = "" } = useParams();
@@ -206,6 +207,11 @@ export function MissionDetailPage() {
                     Annuler la mission
                   </button>
                 )}
+                {online && canStillReopen(m, Date.now()) && (
+                  <button type="button" disabled={pending} onClick={() => setPanel("reopen")} data-testid="mission-reopen">
+                    Rouvrir la mission
+                  </button>
+                )}
               </div>
             )}
             {error !== null && panel === null && <ErrorMessage error={error} />}
@@ -263,6 +269,21 @@ export function MissionDetailPage() {
                 onCancel={() => setPanel(null)}
                 onSubmit={(reason) => send("CANCELLED", { reason_code: reason })}
               />
+            )}
+            {panel === "reopen" && (
+              <ReasonForm
+                title="Rouvrir la mission terminée"
+                submitLabel="Rouvrir"
+                initial="ENTRY_ERROR"
+                onCancel={() => setPanel(null)}
+                onSubmit={(reason) => send("REOPENED", { reason_code: reason })}
+              >
+                <p className="small muted">
+                  La mission repart au retour à vide : le conducteur peut ressaisir une rotation, puis la terminer de
+                  nouveau. Tant qu'elle n'est pas terminée de nouveau, elle ne compte plus dans le chiffre d'affaires, les
+                  coûts ni les indicateurs ; ensuite, seule sa dernière fin compte. Possible jusqu'à 72 h après la fin.
+                </p>
+              </ReasonForm>
             )}
             {panel === "reassign" && (
               <Reassign
@@ -385,16 +406,20 @@ function ReasonForm({
   title,
   submitLabel,
   danger,
+  initial = "BREAKDOWN",
+  children,
   onCancel,
   onSubmit,
 }: {
   title: string;
   submitLabel: string;
   danger?: boolean;
+  initial?: Reason;
+  children?: ReactNode;
   onCancel: () => void;
   onSubmit: (reason: Reason) => Promise<unknown>;
 }) {
-  const [reason, setReason] = useState<Reason>("BREAKDOWN");
+  const [reason, setReason] = useState<Reason>(initial);
   return (
     <ActionForm title={title} submitLabel={submitLabel} danger={danger} onCancel={onCancel} onSubmit={() => onSubmit(reason)}>
       <label>
@@ -403,6 +428,7 @@ function ReasonForm({
           <Options map={MISSION_REASONS} />
         </select>
       </label>
+      {children}
     </ActionForm>
   );
 }

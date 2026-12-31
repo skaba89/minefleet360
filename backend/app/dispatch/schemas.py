@@ -36,6 +36,8 @@ EventType = Literal[
     "RESUMED",
     "REASSIGNED",
     "CANCELLED",
+    # D4-B : réouverture d'une mission terminée par le régulateur (motif obligatoire, jamais hors ligne).
+    "REOPENED",
 ]
 # Motifs codés (pas de texte libre : pas de donnée personnelle dans un motif).
 MissionReason = Literal[

@@ -618,7 +618,7 @@ def record_event(
             db.commit()
             return out
     check_version(version, mission.row_version)
-    if mission.status in TERMINAL:
+    if mission.status in TERMINAL and not (body.event_type == "REOPENED" and mission.status == "COMPLETED"):
         raise AppError("MISSION_STATE_INVALID", details={"status": mission.status})
     if (
         body.expected_vehicle_assignment_id is not None
@@ -715,6 +715,29 @@ def record_event(
         mission.vehicle_assignment_id = facts.vehicle_assignment_id
         mission.vehicle_id, mission.driver_id = facts.vehicle_id, facts.driver_id
         mission.status_before_suspension = "ASSIGNED"  # reprise depuis le départ, avec le nouvel engin
+    elif kind == "REOPENED":
+        # D4-B (décisions du 31-12) : le régulateur rouvre une mission terminée pour faire ressaisir une
+        # étape refusée.
+        # F3 : jusqu'à `mission_reopen_window` (72 h) après la DERNIÈRE fin ; motif obligatoire ; jamais en
+        # saisie différée (refusé par le schéma). Reprise au retour à vide : le conducteur peut ouvrir une
+        # nouvelle rotation ou terminer à nouveau. F1/F2 (finances, coûts, indicateurs) : seule compte la
+        # dernière fin d'une mission terminée (`dispatch.contracts.last_completion`).
+        if source != "COMPLETED":
+            raise AppError("MISSION_STATE_INVALID", details={"status": source, "event": kind})
+        if reason is None:
+            raise AppError("STATUS_REASON_REQUIRED")
+        finished = db.execute(
+            select(func.max(MissionEvent.occurred_at)).where(
+                MissionEvent.mission_id == mission.mission_id, MissionEvent.event_type == "COMPLETED"
+            )
+        ).scalar_one()
+        # Heure du serveur, pas l'heure déclarée : un antidatage ne prolonge pas le délai.
+        if finished is None or auth.clock.now() - finished > get_settings().mission_reopen_window:
+            raise AppError(
+                "MISSION_STATE_INVALID", details={"status": source, "reason": "reopen_window_elapsed"}
+            )
+        _ensure_can_run(auth, mission)
+        mission.status, mission.status_reason = "EN_ROUTE_EMPTY", None
     elif kind == "CANCELLED":
         if source not in ("PLANNED", "ASSIGNED", "SUSPENDED"):
             raise AppError("MISSION_STATE_INVALID", details={"status": source, "event": kind})

@@ -39,7 +39,8 @@ from sqlalchemy import and_, func, or_, select
 
 from app.authz.dependencies import Authorized
 from app.costs.service import vehicle_costs
-from app.dispatch.models import Mission, MissionEvent, Rotation, WeighingTicket
+from app.dispatch.completion import last_completion
+from app.dispatch.models import Mission, Rotation, WeighingTicket
 from app.finance.revenue import _decided, _measured, contract_revenues
 
 Driver = Literal["HOURS", "KM", "TONNES", "ROTATIONS"]
@@ -662,20 +663,20 @@ def read_inputs(
                 )
             )
     scope = [] if sites is None else [Mission.site_id.in_(sites)]
+    done = last_completion()  # D4-B : dernière fin, missions terminées seulement (F1, F2)
     completed = db.execute(
         select(
             Mission.mission_id,
             Mission.contract_id,
             Mission.vehicle_id,
             Mission.site_id,
-            func.min(MissionEvent.occurred_at),
+            func.max(done.c.completed_at),
         )
-        .join(MissionEvent, MissionEvent.mission_id == Mission.mission_id)
+        .join(done, done.c.mission_id == Mission.mission_id)
         .where(
             *scope,
-            MissionEvent.event_type == "COMPLETED",
-            MissionEvent.occurred_at >= start,
-            MissionEvent.occurred_at < end,
+            done.c.completed_at >= start,
+            done.c.completed_at < end,
         )
         .group_by(Mission.mission_id, Mission.contract_id, Mission.vehicle_id, Mission.site_id)
     ).all()
