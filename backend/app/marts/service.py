@@ -1,8 +1,8 @@
 """API analytique des data marts (FINAL99 P11-11), en LECTURE SEULE (DATA_ENGINEERING_ARCHITECTURE.md §10.8).
 
 Aucun calcul n'est refait ici : les lignes sont lues dans les vues des migrations 0116, 0121 (fait
-rotations, P12-12) et 0122 (maintenance en une passe) par `read_mart_page`, qui s'exécutent sous la RLS de
-l'appelant (sa société seulement).
+rotations, P12-12), 0122 et 0123 (performance, mêmes lignes) par `read_mart_page`, qui s'exécutent sous la
+RLS de l'appelant (sa société seulement).
 Les droits par site, que la base ne porte pas, sont appliqués ici : `site_id` hors périmètre → 404
 (indiscernable d'un site absent), sinon seules les lignes des sites couverts par la permission sont lues.
 Export CSV borné et journalisé, sans personne ni identifiant technique (codes de site, de lieu et de
@@ -159,6 +159,7 @@ FACTS: dict[str, FactSpec] = {
                 "Site actuel de l'engin (pas l'historique des affectations).",
                 "Le jour en cours est partiel : durée de service arrêtée à l'instant du calcul.",
             ),
+            "0123",  # 0116 + filtre engin dans la fonction (P14-04), mêmes lignes
         ),
         FactSpec(
             "rotations",

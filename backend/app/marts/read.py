@@ -134,7 +134,8 @@ _PAGED: dict[str, str] = {
         " ORDER BY f.day, f.site_id, f.vehicle_id LIMIT :limit OFFSET :offset"
     ),
     "availability": (
-        "WITH f AS (SELECT * FROM app.mart_vehicle_availability_day(:start, :end))"
+        # Forme à trois paramètres (0123) : l'engin est filtré DANS la fonction (NULL = toute la flotte).
+        "WITH f AS (SELECT * FROM app.mart_vehicle_availability_day(:start, :end, CAST(:vehicle AS uuid)))"
         " SELECT f.*, ds.code AS site_code, dv.fleet_number, count(*) OVER () AS total_rows"
         " FROM f JOIN mart_dim_site ds ON ds.site_id = f.site_id"
         " LEFT JOIN mart_dim_vehicle dv ON dv.vehicle_id = f.vehicle_id"

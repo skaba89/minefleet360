@@ -117,14 +117,16 @@ def test_views_run_with_the_caller_rls_and_are_read_only() -> None:
                 assert row.relkind == "v", view
                 assert "security_invoker=true" in (row.reloptions or []), view
                 assert (row.sel, row.write, row.public_sel) == (True, False, False), view
-            function = conn.execute(
-                text(
-                    "SELECT prosecdef, has_function_privilege('public', oid, 'EXECUTE') AS public_exec"
-                    " FROM pg_proc"
-                    " WHERE oid = to_regprocedure('app.mart_vehicle_availability_day(date, date)')"
-                )
-            ).one()
-            assert (function.prosecdef, function.public_exec) == (False, False)
+            for signature in ("date, date", "date, date, uuid"):  # 0116, et filtre engin de 0123
+                function = conn.execute(
+                    text(
+                        "SELECT prosecdef, has_function_privilege('public', oid, 'EXECUTE') AS public_exec,"
+                        " has_function_privilege('mf_app', oid, 'EXECUTE') AS app_exec"
+                        " FROM pg_proc WHERE oid = to_regprocedure(:f)"
+                    ),
+                    {"f": f"app.mart_vehicle_availability_day({signature})"},
+                ).one()
+                assert (function.prosecdef, function.public_exec, function.app_exec) == (False, False, True)
     finally:
         owner.dispose()
 
@@ -534,6 +536,27 @@ def test_availability_and_maintenance_reconcile_with_reliability(
         b=last,
     )
     assert {r["rule_version"] for r in availability} == {"mart-availability-1"}
+    # 0123 : la forme filtrée sur un engin rend exactement ses lignes de la forme complète, et NULL la flotte.
+    for vehicle in {str(r["vehicle_id"]) for r in availability}:
+        assert [
+            dict(r)
+            for r in _rows(
+                w.t.tenant_id,
+                "SELECT * FROM app.mart_vehicle_availability_day(:a, :b, CAST(:v AS uuid)) ORDER BY day",
+                a=first,
+                b=last,
+                v=vehicle,
+            )
+        ] == [dict(r) for r in availability if str(r["vehicle_id"]) == vehicle], vehicle
+    assert [
+        dict(r)
+        for r in _rows(
+            w.t.tenant_id,
+            "SELECT * FROM app.mart_vehicle_availability_day(:a, :b, NULL) ORDER BY day, vehicle_id",
+            a=first,
+            b=last,
+        )
+    ] == [dict(r) for r in availability]
     assert {r["rule_version"] for r in maintenance} == {"mart-maintenance-1"}
     assert len(availability) == 5 * 5  # 5 engins × 5 jours, y compris les jours sans événement
 
@@ -713,6 +736,12 @@ def test_migration_aller_retour() -> None:
                 assert conn.scalar(text("SELECT to_regclass(:v)"), {"v": f"public.{view}"}) is None
             assert (
                 conn.scalar(text("SELECT to_regprocedure('app.mart_vehicle_availability_day(date, date)')"))
+                is None
+            )
+            assert (
+                conn.scalar(
+                    text("SELECT to_regprocedure('app.mart_vehicle_availability_day(date, date, uuid)')")
+                )
                 is None
             )
     finally:
