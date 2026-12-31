@@ -746,7 +746,7 @@ technique). Aucune dimension contrat n'est donc créée.
 | `mart_site_production_day` | vue | `(tenant_id, site_id, day, material_id)` | `rotation`, `mission`, `weighing_ticket`, `weighing_ticket_decision` |
 | `mart_vehicle_fuel_day` | vue | `(tenant_id, vehicle_id, site_id, day)` | `fuel_issue`, `fuel_issue_decision` |
 | `mart_vehicle_maintenance_day` | vue | `(tenant_id, vehicle_id, day)` | `work_order`, `work_order_labour`, `spare_part_movement` |
-| `app.mart_vehicle_availability_day(from, to)` | fonction | `(tenant_id, vehicle_id, day)` | `work_order`, `mart_dim_vehicle` |
+| `app.mart_vehicle_availability_day(from, to[, vehicle])` | fonction | `(tenant_id, vehicle_id, day)` | `work_order`, `mart_dim_vehicle` |
 | `mart_rotation` (0121, P12-12, §10.9) | vue | `(tenant_id, rotation_id)` : une ligne par rotation terminée | `rotation`, `mission`, `mart_dim_site` |
 
 - **Sécurité** : vues `WITH (security_invoker = true)` : la RLS forcée des tables lues s'applique au rôle qui lit
@@ -1001,6 +1001,11 @@ règle `mart-maintenance-1`. La définition de 0116 joignait son CTE à son prop
 était matérialisé sur tout l'historique et relu par ligne (coût quadratique en OT clôturés ; 106 ms filtré sur
 un site contre 11 ms pour la société sur le jeu `bench-marts`). Équivalence testée contre le texte de 0116
 (`test_maintenance_single_pass_returns_the_rows_of_the_0116_definition`). `0122` révise `0121` ; une seule tête.
+
+**0123 (P14-04, 31-12-2026)** : `app.mart_vehicle_availability_day(from, to, vehicle)` filtre l'engin DANS la
+fonction (101 ms au p95 pour un engin sur 366 jours, presque le coût de la flotte, faute de filtre visible du
+planificateur). Même corps et même règle `mart-availability-1` ; la forme `(from, to)` reste et délègue avec
+`NULL`. L'API paginée passe l'engin demandé. `0123` révise `0122` ; une seule tête.
 
 ## 11. Saisies terrain rejouées dans le journal d'ingestion (P11-09)
 

@@ -156,5 +156,5 @@ même runner, même volume) :
 | 366 j, un engin | 8,9 ms | 4,8 ms | 27 = 27 |
 
 Les autres faits n'ont pas bougé (écarts de quelques pour cent, bruit du runner). Disponibilité
-d'un engin : la fonction calcule toute la flotte puis l'appel filtre l'engin ; correctif possible (paramètre
-engin) non entrepris, coût actuel linéaire.
+d'un engin : la fonction calculait toute la flotte puis l'appel filtrait l'engin ; corrigé par la migration 0123
+(filtre engin dans la fonction, mêmes lignes, équivalence testée par engin), mesure à relancer après fusion.
