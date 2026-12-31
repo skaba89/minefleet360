@@ -69,6 +69,43 @@ la fin, tout nouvel événement est refusé (l.621-622) : une rotation refusée 
 **Recommandation : C**, A d'abord (simple, sans changement de règle serveur), B ensuite si le pilote le demande. Effort :
 A faible, B moyen (nouvel état, droits, audit).
 
+### D4-B — Préparation de la réouverture côté serveur (31-12, rien de codé)
+
+D4-A est en service (blocage sur le téléphone, #1163). D4-B reste soumis à la demande du pilote ; cette préparation
+sert à décider vite le jour où elle viendra. **Elle touche des règles financières : les choix F1 et F2 sont des
+décisions humaines** (propriétaire et responsable financier du pilote), pas des choix techniques.
+
+**Ce qu'il faudrait construire** (estimation : moyen, une PR serveur + une PR écran) :
+- un événement `REOPENED` sur `POST /missions/{id}/events`, admis seulement depuis `COMPLETED`, motif obligatoire
+  (`reason_code`), envoyé par le régulateur (`dispatch.mission.progress` : OPS_MANAGER, DISPATCHER du site), jamais
+  depuis la file du téléphone (`deferred` refusé) ;
+- mission remise en `EN_ROUTE_EMPTY` : le conducteur peut ressaisir une rotation (`ARRIVED_LOADING` …) puis terminer à
+  nouveau ; les étapes refusées gardées par le téléphone (D4-A) se renvoient telles quelles, leur identifiant client
+  n'ayant jamais été enregistré ;
+- migration : `REOPENED` ajouté aux contraintes de `mission_event.event_type` (0012) ; aucune donnée modifiée ;
+- refus propre si l'engin ou le conducteur a entre-temps une autre mission en cours (contrainte « une mission en cours
+  par engin et par conducteur », vérifiée au `flush`) ;
+- audit `mission.reopened` (avant/après, motif) ; bouton « Rouvrir » sur le détail de mission pour le régulateur.
+
+**Effets à décider** : six lectures comptent une mission terminée par son événement `COMPLETED`, qui resterait en base
+après une réouverture :
+
+| Lecture | Fichier | Effet sans règle |
+|---|---|---|
+| chiffre d'affaires par mission | `backend/app/finance/revenue.py:211, 254, 361` | mission rouverte encore comptée ; date = PREMIÈRE fin (`min`) |
+| répartition des coûts par mission | `backend/app/finance/allocation.py:676` | idem, première fin |
+| coût par engin (missions terminées) | `backend/app/costs/service.py:391` | idem |
+| missions terminées par site et matière | `backend/app/dispatch/weighing.py:625` | idem |
+| qualité des données | `backend/app/data_quality/service.py:169` | lit le statut courant : mission rouverte exclue |
+
+- **F1 — Une mission rouverte compte-t-elle comme terminée pendant la réouverture ?** Recommandation : **non** ; les
+  lectures ci-dessus ne retiendraient que la dernière fin non suivie d'une réouverture.
+- **F2 — Quelle date de fin pour le chiffre d'affaires et les coûts ?** Recommandation : **la dernière fin** ; un
+  chiffre déjà communiqué pour une période peut donc changer (aucune période n'est verrouillée aujourd'hui dans
+  l'application ; un verrou de période serait un autre chantier).
+- **F3 — Délai maximal de réouverture ?** Recommandation : **72 h** après la fin, valeur de travail à confirmer par
+  l'exploitation ; au-delà, correction par une nouvelle mission.
+
 ## D5 — Horloge du téléphone : 5 s pour le carburant, 5 min ailleurs
 
 **Constat.** La demande de ravitaillement (`backend/app/fuel/service.py:1220`) refuse une heure en avance de plus de 5 s ;
@@ -104,6 +141,6 @@ eux-mêmes ne peuvent être qualifiés qu'avec des données réelles (voir P14-0
 | D1 premier point GPS | B : confirmer par le point suivant | moyen | propriétaire |
 | D2 saut impossible | B : pas d'alerte de zone, position suspecte | moyen | propriétaire et HSE |
 | D3 traceur et changement de site | A : rattachement déplacé, audité | moyen | propriétaire |
-| D4 mission terminée | C : blocage sur le téléphone, puis réouverture | faible, puis moyen | propriétaire et exploitation |
+| D4 mission terminée | C : blocage sur le téléphone (fait), puis réouverture (D4-B préparée : F1–F3 à trancher) | faible, puis moyen | propriétaire, exploitation et finance |
 | D5 horloge carburant | A : 5 min et quarantaine | faible | propriétaire |
 | D6 prédictif | A : âge maximal du dernier relevé | faible | propriétaire et exploitant |
