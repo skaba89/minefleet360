@@ -336,8 +336,8 @@ def test_live_fast_return_opens_an_overspeed_alert(
     assert fast and len(fast) < len(emitters)
     report = live.FeedReport(trackers=len(emitters))
     now = datetime.now(UTC)
-    # Phase de l'engin d'indice 1 : 11 min ; 46 min plus tard il est à 57 min du cycle, sur le retour rapide.
-    live.tick(emitters, send, now, now - timedelta(minutes=46), report)
+    # Phase de l'engin d'indice 1 : 11 min ; 24 min plus tard il est à 35 min du cycle, sur le retour rapide.
+    live.tick(emitters, send, now, now - timedelta(minutes=24), report)
     assert report.accepted == report.sent, report.refused
     # Premier espace DEMO : ses mots de passe ne sont pas renouvelés par les autres tests du module.
     ops = next(c for c in demo.credentials if c.tenant == TENANTS[0].code and c.role == "OPS_MANAGER")
@@ -626,11 +626,11 @@ def test_overspeed_journey_alert_control_tower_closure_history_and_no_automatic_
         assert page.status_code == 200, page.text
         return [s for s in page.json()["items"] if s["source"] == "GPS_ALERT" and s["code"] == "OVERSPEED"]
 
-    at(30, 3)  # route chargée, ≈ 31 km/h : sous la limite (referme une alerte laissée par un test précédent)
+    at(12, 3)  # route chargée, ≈ 31 km/h : sous la limite (referme une alerte laissée par un test précédent)
     known = {a["gps_alert_id"] for a in overspeed()}
     assert all(a["closed_at"] is not None for a in overspeed())
-    at(55, 6)  # retour à vide trop rapide, ≈ 48 km/h
-    at(57, 9)
+    at(33, 6)  # retour à vide trop rapide, ≈ 48 km/h
+    at(35, 9)
     opened = [a for a in overspeed() if a["gps_alert_id"] not in known]
     assert len(opened) == 1
     alert = opened[0]
@@ -643,7 +643,7 @@ def test_overspeed_journey_alert_control_tower_closure_history_and_no_automatic_
     assert signal["vehicle_fleet_number"] == fast.fleet_number and signal["state"] == "NEW"
     assert signal["source_state"] == "ONGOING" and signal["link"].startswith("/flotte-gps/alertes")
 
-    at(5, 12)  # attente au chargement, à l'arrêt : l'alerte se ferme d'elle-même
+    at(3, 12)  # attente au chargement, à l'arrêt : l'alerte se ferme d'elle-même
     closed = next(a for a in overspeed() if a["gps_alert_id"] == alert["gps_alert_id"])
     assert closed["closed_at"] is not None and closed["peak_speed_kmh"] == alert["peak_speed_kmh"]
     ended = [s for s in tower() if s["signal_id"] == alert["gps_alert_id"]]

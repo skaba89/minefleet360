@@ -41,21 +41,22 @@ from app.seed import _Actor, _user_id
 
 LOCAL_API = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$")
 Leg = tuple[float, tuple[float, float], tuple[float, float]]
-# Cycle d'un aller-retour (minutes) : attente et chargement, route chargée (~31 km/h), attente au pont-bascule
-# et déchargement, retour à vide (~36 km/h). Piste de 7,2 km : vitesses fictives mais plausibles pour une
-# piste minière limitée à 40 km/h (limite DEMO posée par `demo seed`, voir gps.DEMO_SPEED_LIMIT_KMH).
+# Cycle d'un aller-retour (minutes) : chargement, route chargée (~31 km/h), pont-bascule et déchargement,
+# retour à vide (~36 km/h). Piste de 7,2 km : vitesses fictives mais plausibles pour une piste minière limitée
+# à 40 km/h (limite DEMO posée par `demo seed`, voir gps.DEMO_SPEED_LIMIT_KMH). Attentes de 6 et 8 min :
+# pendant une présentation, environ deux engins sur trois roulent à tout instant.
 LEGS: tuple[Leg, ...] = (
-    (22.0, LOAD, LOAD),
+    (6.0, LOAD, LOAD),
     (14.0, LOAD, DUMP),
-    (14.0, DUMP, DUMP),
+    (8.0, DUMP, DUMP),
     (12.0, DUMP, LOAD),
 )
 # Un engin sur trois rentre à vide trop vite (~48 km/h pendant 9 min) : l'alerte « Excès de vitesse » du
 # moteur d'alertes réel s'ouvre puis se referme. Même durée de cycle : les rotations restent alignées.
 FAST_LEGS: tuple[Leg, ...] = (
-    (22.0, LOAD, LOAD),
+    (6.0, LOAD, LOAD),
     (14.0, LOAD, DUMP),
-    (17.0, DUMP, DUMP),
+    (11.0, DUMP, DUMP),
     (9.0, DUMP, LOAD),
 )
 CYCLE = sum(minutes for minutes, _, _ in LEGS)
