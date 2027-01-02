@@ -65,6 +65,10 @@ def _demo_tenant_ids() -> dict[str, uuid.UUID]:
 
 
 def verify_demo(anchor: date | None = None) -> list[Check]:
+    """Contrôles de cohérence du jeu DEMO.
+
+    Sans `anchor`, chaque société est vérifiée au jour de son chargement (ancrage par défaut de `demo seed`) :
+    les contrôles restent justes quand les données vieillissent."""
     checks: list[Check] = []
     ids = _demo_tenant_ids()
     for spec in TENANTS:
@@ -75,16 +79,17 @@ def verify_demo(anchor: date | None = None) -> list[Check]:
             )
             continue
         checks.append(Check(spec.code, "société marquée DEMO", tenant.is_demo, f"is_demo={tenant.is_demo}"))
+        day = anchor or tenant.created_at.date()
         others = {code: tid for code, tid in ids.items() if code != spec.code}
         checks.extend(_isolation(spec.code, tenant.tenant_id, others))
         checks.extend(_rotations_weighed(spec.code, tenant.tenant_id))
-        checks.extend(_tonnage_matches_indicators(spec.code, tenant.tenant_id, anchor))
+        checks.extend(_tonnage_matches_indicators(spec.code, tenant.tenant_id, day))
         checks.extend(_fuel_balances(spec.code, tenant.tenant_id))
         checks.extend(_breakdowns_immobilize(spec.code, tenant.tenant_id))
-        checks.extend(_costs_recomputed(spec.code, tenant.tenant_id, anchor))
-        checks.extend(_revenue_recomputed(spec.code, tenant.tenant_id, anchor))
+        checks.extend(_costs_recomputed(spec.code, tenant.tenant_id, day))
+        checks.extend(_revenue_recomputed(spec.code, tenant.tenant_id, day))
         checks.extend(_tyres_consistent(spec.code, tenant.tenant_id))
-        checks.extend(_gps_matches_rotations(spec.code, tenant.tenant_id, anchor))
+        checks.extend(_gps_matches_rotations(spec.code, tenant.tenant_id, day))
     return checks
 
 
